@@ -88,7 +88,7 @@
 | Python | **218 文件 / 106,925 行** | `app/` 62,205 + `tests/` 33,424（31%）+ `scripts/` 11,296 |
 | 前端 | 62 文件 / 19,569 行 | React 19 + TS + Vite + TanStack Query |
 | 总计 | **126,494 行** | |
-| 数据表 | **35 张** | `migrations/*.sql` 35 个迁移；PLAN 文档仍写 11 张 |
+| 数据表 | **42 张** | `migrations/*.sql` 38 个迁移（最新 `038_sim_experiment`）；PLAN 文档仍写 11 张 |
 | CLI 命令 | **34 个** | Typer |
 | HTTP 接口 | **63 个** | FastAPI，统一信封 `{data,meta}` / `{error}` |
 | SPA 路由 | **21 条** | 20 个页面 + 404 |
@@ -172,7 +172,7 @@
 ### 5.1 分层与依赖方向
 
 ```
-config.py ─► db.py ─► models.py        （配置 → 连接/事务/迁移 → 35 张 Core Table）
+config.py ─► db.py ─► models.py        （配置 → 连接/事务/迁移 → 42 张 Core Table）
                 │
                 ├─► data/              日历·多源·增量同步·闸门
                 ├─► analysis/          评分·信号·组合·基金·回测·计划
@@ -210,7 +210,7 @@ config.py ─► db.py ─► models.py        （配置 → 连接/事务/迁�
 | # | 决策 | 理由 | 反悔成本 |
 | --- | --- | --- | --- |
 | D1 | 只用 PostgreSQL | 需要窗口函数、`ON CONFLICT`、`NUMERIC` 精度 | 低 |
-| D2 | SQLAlchemy 2.0 **Core**，无 ORM/Alembic；迁移是 `*.sql` + `schema_version` 启动自动执行 | 手写 SQL 可审计 | 中（35 个迁移在用） |
+| D2 | SQLAlchemy 2.0 **Core**，无 ORM/Alembic；迁移是 `*.sql` + `schema_version` 启动自动执行 | 手写 SQL 可审计 | 中（38 个迁移在用） |
 | D3 | 金额 `NUMERIC(20,6)`/`NUMERIC(24,2)`，绝不用浮点 | 会计恒等式必须零误差闭合 | 极低 |
 | D4 | 交易日历写入区间内**每一天**（含休市 False） | 否则分不清"周末"与"没拉到" | 中（历史数据已按此录入） |
 | D5 | 指数与 ETF 统一按不复权入库，读时复权 | 新浪兜底只有不复权；写库口径统一后读路径可控 | 高（已产生 `none` 双键存量 38,130 行，需迁移 023） |
@@ -344,6 +344,13 @@ config.py ─► db.py ─► models.py        （配置 → 连接/事务/迁�
 | **R7** | **执行 ETF-only 迁移**：P0 冻结 → P1 拔入口 → P2 停摄取 → P3 拆实现 → P4 处置数据 → P5 删表 | D11：场外两个脏口径与日频账本不共存 | 前端无基金池入口；`pytest` 全绿；`fund_nav` 归档后 F 账户权益可复算 | 5-8 天 |
 | **R8** | **模拟仓实验臂**：`sim_experiment` 表 + `trial_id` 登记 + 统一评估（基准/同期对齐/IR/DSR） | D12：现在只能同池同区间手工比 | `sim compare --json` 输出 dsr；同参数重复建臂 `trial_id` 不增；`sim_account` 行数不变 | 4-6 天 |
 | **R9** | **回测边界落地**：`afc backtest` 输出区间与「是否落在 holdout 内」警告；§10 写进 CLI 帮助 | D13 | 越界区间直接拒绝；每次回测有 trials 记录 | 1 天 |
+
+**执行进度（2026-11-23 23:35）**：
+
+- **R7 ETF-only**：P0（冻结 F 账户 / 清空自选基金 / 换掉账户里的场外代码）、P1（删 `/api/funds*` 与基金池页，选基页改为「选 ETF」，CLI 三命令保留命令名报停用）、P2（自动刷新与定时链路去掉 universe_fund / peer_rank）已完成，提交 `c020484`。P3 部分完成：`price_metrics` / `window_return` 已搬到 `app/analysis/series.py`（`81aaee5`）。P4/P5 等 037 全量导入之后。
+- **R8 模拟仓实验臂**：038 迁移已应用（`sim_experiment` / `sim_experiment_arm` / `sim_arm_metrics`），CLI `afc sim-lab {new,arm,run,evaluate,show}` 可用；`compare_accounts` 已过滤 `kind='production'`。Sim.tsx 的实验 Tab 与「每臂跑完自动追加 trial」未做。
+- **R9 回测边界**：未开工。
+- **W1 基线**（`afc baseline capture/update`）、**036 身份**、**037 导入框架**已完成；037 的全量股票日 K 正在灌入（数据包约 1,750 万行，进度见 `data/audit/import_stock.log`）。
 
 **明确不建议做的事**（写出来，防止下一轮又想起来）：
 
