@@ -34,6 +34,9 @@ DEFAULT_TRIALS_PATH = ROOT / "data" / "trials.jsonl"
 KIND_PARAM_TRIAL = "param_trial"
 KIND_EVALUATION = "evaluation"
 KIND_FAMILY_ESTIMATE = "family_estimate"
+#: 模拟仓实验臂（docs/design/sim-experiment-lab.md §5）；必须计入族规模，否则新增的
+#: 实验会继续抬高 FWER 而不进 SR0 分母，等于自欺。
+KIND_SIM_EXPERIMENT = "sim_experiment"
 
 
 def _canonical(value: Any) -> str:

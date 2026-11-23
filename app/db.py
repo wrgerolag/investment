@@ -353,6 +353,7 @@ def raw_connection(engine: Engine | None = None, *, settings: AppSettings | None
         conn.close()
 
 
+@contextmanager
 def writer(engine: Engine | None = None, *, settings: AppSettings | None = None) -> Iterator[Any]:
     """长任务写入器：返回底层 DBAPI 连接，支持 `writer.commit()` 手动分批提交。
 
@@ -366,8 +367,12 @@ def writer(engine: Engine | None = None, *, settings: AppSettings | None = None)
     eng = engine or get_engine(settings, for_long_task=True)
     with eng.connect() as conn:
         raw = conn.connection  # SQLAlchemy 2.0: 返回 DBAPI 连接（Fairy 代理）
-        yield raw
-        conn.commit()
+        try:
+            yield raw
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
 
 
 # ---------------------------------------------------------------------------

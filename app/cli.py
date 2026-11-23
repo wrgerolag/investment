@@ -4466,6 +4466,518 @@ def etf_returns_command(
         )
 
 
+# ---------------------------------------------------------------------------
+# 离线数据包导入（迁移 037）
+# ---------------------------------------------------------------------------
+
+
+def _parse_years(value: str | None) -> list[int] | None:
+    """解析 --years：`2000-2026`、`2020,2021` 或 `2020`；None 表示全部。"""
+    if not value:
+        return None
+    text_value = value.strip().replace("，", ",")
+    if "," not in text_value and text_value.count("-") == 1:
+        start_text, end_text = text_value.split("-", 1)
+        start_year, end_year = int(start_text), int(end_text)
+        if start_year > end_year:
+            raise typer.BadParameter(f"--years 区间反了：{value}")
+        return list(range(start_year, end_year + 1))
+    years = sorted({int(part) for part in text_value.split(",") if part.strip()})
+    if not years:
+        raise typer.BadParameter(f"--years 解析不出年份：{value}")
+    return years
+
+
+@app.command("import-package")
+def import_package(
+    kind: Annotated[
+        str,
+        typer.Option("--kind", help="导入种类：stock-daily / etf-daily / stock-factor / etf-factor"),
+    ],
+    root: Annotated[Path, typer.Option("--root", help="数据包根目录（含 全A日K/ 或 ETF日线/）")],
+    config: Annotated[Path | None, typer.Option("--config", "-c")] = None,
+    years: Annotated[str | None, typer.Option("--years", help="股票日K年份：2000-2026 或 2020,2021")] = None,
+    dry_run: Annotated[bool, typer.Option("--dry-run", help="只解析计数，不写库")] = False,
+    limit: Annotated[int | None, typer.Option("--limit", help="最多读取/写入多少行（冒烟用）")] = None,
+    force: Annotated[bool, typer.Option("--force", help="忽略 import_run 已完成记录，重跑同一源")] = False,
+    jobs: Annotated[int, typer.Option("--jobs", help="并发处理多少个源文件（写库时每线程独立连接）")] = 1,
+    verify: Annotated[bool, typer.Option("--verify", help="导入结束后立即跑十条校验")] = False,
+) -> None:
+    """导入离线数据包（全A日K / ETF 日线 / 后复权因子）。
+
+    写入口径（设计 §4，写死）：只写不复权价（adjust='none'，src='pkg:...'）+ 后复权
+    累计因子；厂商前复权因子文件一律拒绝，前复权价由读取层现算。
+
+    每个源文件一个事务：失败的源整体回滚并记 import_run，不静默跳过；已完成的源
+    默认跳过（--force 重跑）。
+    """
+    from app.data.import_pkg import KINDS, run, verify_all
+
+    if kind not in KINDS:
+        raise typer.BadParameter(f"--kind 只能是：{', '.join(KINDS)}")
+    settings = _settings(config)
+    _ensure_schema(settings)
+    wanted_years = _parse_years(years)
+    if not root.exists():
+        typer.secho(f"\n[路径不存在] {root}\n", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2)
+
+    typer.secho(
+        f"\n=== 导入数据包 ({kind}) ===",
+        fg=typer.colors.CYAN,
+        bold=True,
+    )
+    typer.echo(f"  root={root}  years={wanted_years or '全部'}  dry_run={dry_run}  limit={limit or '不限'}")
+    report = run(
+        kind,
+        root,
+        years=wanted_years,
+        dry_run=dry_run,
+        limit=limit,
+        force=force,
+        jobs=max(1, jobs),
+        settings=settings,
+    )
+    payload = report.as_dict()
+    typer.echo(
+        f"  读取 {payload['rows_read']} 行，写入 {payload['rows_written']} 行，"
+        f"跳过 {payload['skipped']} 行，状态 {payload['status']}"
+    )
+    for part in payload.get("parts") or []:
+        typer.echo(
+            f"    - {part['kind']}: read={part['rows_read']} written={part['rows_written']} "
+            f"status={part['status']} {part['elapsed_seconds']}s"
+        )
+        for message in part.get("error_samples") or []:
+            typer.secho(f"      ! {message}", fg=typer.colors.YELLOW)
+        for row in (part.get("detail") or {}).get("samples") or []:
+            typer.echo(f"      样例 {row}")
+    if dry_run:
+        typer.secho("\n  dry_run：未写库。去掉 --dry-run 才会真正导入。", fg=typer.colors.YELLOW)
+
+    if verify:
+        checks = verify_all(settings)
+        typer.secho("\n=== 十条校验 ===", fg=typer.colors.CYAN, bold=True)
+        failed = 0
+        for check in checks:
+            typer.secho(f"  {check.format()}", fg=typer.colors.GREEN if check.ok else typer.colors.RED)
+            failed += 0 if check.ok else 1
+        summary = "全部通过" if not failed else f"{failed} 条未通过"
+        typer.secho(
+            f"\n结论：{summary}（共 {len(checks)} 条）",
+            fg=typer.colors.GREEN if not failed else typer.colors.YELLOW,
+            bold=True,
+        )
+        if failed:
+            raise typer.Exit(code=1)
+
+
+@app.command("calendar-backfill")
+def calendar_backfill(
+    config: Annotated[Path | None, typer.Option("--config", "-c")] = None,
+    since: Annotated[str, typer.Option("--since", help="补齐起点（含），默认 2000-01-01")] = "2000-01-01",
+    until: Annotated[str, typer.Option("--until", help="补齐终点（含），默认 2017-12-31")] = "2017-12-31",
+    dry_run: Annotated[bool, typer.Option("--dry-run", help="只统计不写入")] = False,
+) -> None:
+    """把交易日历补到数据包起点（现有日历只有 2018-01-01 之后）。
+
+    is_open 的判据是「库内该日有没有 adjust='none' 的行情」——即数据包实际出现过的
+    交易日。所以**必须先导入行情再补日历**；包内没有 1990 年代数据，1999 年及更早
+    仍不支持，这里不猜节假日。
+    """
+    from sqlalchemy import text as _text
+
+    from app.db import fetch_all, transaction
+
+    settings = _settings(config)
+    _ensure_schema(settings)
+    try:
+        start_day = date.fromisoformat(since)
+        end_day = date.fromisoformat(until)
+    except ValueError as exc:
+        raise typer.BadParameter(f"日期格式应为 YYYY-MM-DD：{exc}") from exc
+    if start_day > end_day:
+        raise typer.BadParameter("--since 晚于 --until")
+
+    engine = _engine(settings)
+    have = fetch_all(
+        _text("SELECT count(*) AS n FROM daily_bars WHERE adjust = 'none'"),
+        {},
+        engine=engine,
+    )[0]["n"]
+    if int(have) == 0:
+        typer.secho(
+            "\n库内没有 adjust='none' 的数据包行情，先跑：\n"
+            "  python -m app.cli import-package --kind stock-daily --root <包根目录>\n",
+            fg=typer.colors.RED,
+            err=True,
+        )
+        raise typer.Exit(code=1)
+
+    sql = _text(
+        """
+        WITH days AS (
+            SELECT d::date AS trade_date
+            FROM generate_series(CAST(:since AS date), CAST(:until AS date), INTERVAL '1 day') AS d
+        ), marked AS (
+            SELECT days.trade_date,
+                   EXISTS (
+                       SELECT 1 FROM daily_bars b
+                       WHERE b.trade_date = days.trade_date AND b.adjust = 'none'
+                   ) AS is_open
+            FROM days
+        )
+        INSERT INTO trade_calendar (trade_date, is_open, source, updated_at)
+        SELECT trade_date, is_open, 'pkg', now() FROM marked
+        ON CONFLICT (trade_date) DO NOTHING
+        """
+    )
+    params = {"since": start_day, "until": end_day}
+    if dry_run:
+        rows = fetch_all(
+            _text(
+                """
+                WITH days AS (
+                    SELECT d::date AS trade_date
+                    FROM generate_series(CAST(:since AS date), CAST(:until AS date), INTERVAL '1 day') AS d
+                )
+                SELECT count(*) AS days,
+                       count(*) FILTER (
+                           WHERE EXISTS (SELECT 1 FROM daily_bars b
+                                         WHERE b.trade_date = days.trade_date AND b.adjust = 'none')
+                       ) AS open_days
+                FROM days
+                """
+            ),
+            params,
+            engine=engine,
+        )[0]
+        typer.echo(f"dry_run：{rows['days']} 天，其中 {rows['open_days']} 天有数据（未写库）")
+        return
+
+    with transaction(settings=settings) as conn:
+        result = conn.execute(sql, params)
+        inserted = int(result.rowcount or 0)
+    total = fetch_all(
+        _text("SELECT count(*) AS n FROM trade_calendar WHERE is_open"),
+        {},
+        engine=engine,
+    )[0]["n"]
+    typer.secho(
+        f"补齐 {inserted} 天（{start_day} ~ {end_day}，已存在的日期保持原值）；"
+        f"当前 is_open 共 {total} 天",
+        fg=typer.colors.GREEN,
+        bold=True,
+    )
+
+
+# ---------------------------------------------------------------------------
+# sim-lab：模拟仓实验臂（预注册 -> 建臂 -> 跑 -> 统一评估 -> 只读回放）
+# 设计见 docs/design/sim-experiment-lab.md；表由 038_sim_experiment.sql 建。
+# ---------------------------------------------------------------------------
+
+lab_app = typer.Typer(
+    help="模拟仓策略试验场：预注册实验、按参数建臂、统一评估（038）",
+    no_args_is_help=True,
+)
+app.add_typer(lab_app, name="sim-lab")
+
+
+def _lab_params(pairs: list[str] | None) -> dict:
+    """把 --param key=value 解析成 dict（数字尽量转成 int/float）。"""
+    import json as _json
+
+    out: dict = {}
+    for pair in pairs or []:
+        text = str(pair or "").strip()
+        if not text:
+            continue
+        if "=" not in text:
+            raise typer.BadParameter(f"--param 需要 key=value：{text}")
+        key, raw = text.split("=", 1)
+        key = key.strip()
+        raw = raw.strip()
+        try:
+            value = _json.loads(raw)
+        except ValueError:
+            value = raw
+        out[key] = value
+    return out
+
+
+def _lab_pct(value: object, digits: int = 2) -> str:
+    if value is None:
+        return "   —  "
+    try:
+        return f"{float(value) * 100:+.{digits}f}%"
+    except (TypeError, ValueError):
+        return "   —  "
+
+
+def _lab_num(value: object, digits: int = 3) -> str:
+    if value is None:
+        return "   —  "
+    try:
+        return f"{float(value):.{digits}f}"
+    except (TypeError, ValueError):
+        return "   —  "
+
+
+@lab_app.command("new")
+def sim_lab_new(
+    experiment_id: Annotated[str, typer.Option("--id", help="实验 id，如 EXP-20261123-01")],
+    name: Annotated[str, typer.Option("--name", help="实验名")],
+    strategy: Annotated[str, typer.Option("--strategy", "-s", help="策略名（策略注册表里的名字）")],
+    start: Annotated[str, typer.Option("--start", help="窗口起 YYYY-MM-DD")],
+    end: Annotated[str, typer.Option("--end", help="窗口止 YYYY-MM-DD")],
+    universe: Annotated[list[str] | None, typer.Option("--universe", "-u", help="标的代码，可重复；缺省用配置池")] = None,
+    cash: Annotated[float | None, typer.Option("--cash", help="初始资金；缺省取 config 的 cash_per_strategy")] = None,
+    hypothesis: Annotated[str, typer.Option("--hypothesis", "-H", help="可证伪假设（先写死，跑完不许改）")] = "",
+    kpi: Annotated[str, typer.Option("--kpi", help="预注册主指标，缺省 excess_return")] = "",
+    rule: Annotated[str, typer.Option("--rule", help="判定规则（什么算成功/失败）")] = "",
+    notes: Annotated[str, typer.Option("--notes", help="备注")] = "",
+    config: Annotated[Path | None, typer.Option("--config", "-c")] = None,
+) -> None:
+    """预登记一个实验（status=draft）。**先登记再跑**，否则等于事后挑结果。"""
+    from app.sim.lab import DEFAULT_DECISION_RULE, DEFAULT_KPI, ExperimentSpec, create_experiment
+
+    settings = _settings(config)
+    try:
+        result = create_experiment(
+            settings,
+            ExperimentSpec(
+                key=experiment_id,
+                name=name,
+                strategy=strategy,
+                universe=list(universe or []),
+                params={},
+                start=start,
+                end=end,
+                notes=notes,
+                initial_cash=cash,
+                hypothesis=hypothesis,
+                kpi=kpi or DEFAULT_KPI,
+                decision_rule=rule or DEFAULT_DECISION_RULE,
+            ),
+        )
+    except ValueError as exc:
+        typer.secho(f"\n[实验登记失败] {exc}\n", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+
+    typer.secho(f"\n已登记实验 {result.get('experiment_id')}", fg=typer.colors.GREEN, bold=True)
+    typer.echo(f"  窗口: {result.get('window_start')} ~ {result.get('window_end')}")
+    typer.echo(f"  策略: {strategy}  初始资金: {result.get('initial_cash')}")
+    typer.echo(f"  主指标: {kpi or DEFAULT_KPI}")
+    if result.get("sample_out"):
+        typer.secho(
+            "  ! 该窗口与 holdout 重叠：结论只能进 observe，不能进 accept（设计 §11）",
+            fg=typer.colors.YELLOW,
+        )
+    typer.echo("\n下一步： python -m app.cli sim-lab arm " + str(experiment_id) + " --param k=v")
+
+
+@lab_app.command("arm")
+def sim_lab_arm(
+    experiment_id: Annotated[str, typer.Argument(help="实验 id")],
+    param: Annotated[list[str] | None, typer.Option("--param", "-p", help="参数 key=value，可重复")] = None,
+    config: Annotated[Path | None, typer.Option("--config", "-c")] = None,
+) -> None:
+    """给实验加一个参数臂：建 sim_account(kind=experiment) + sim_experiment_arm。"""
+    from app.sim.lab import add_arm
+
+    settings = _settings(config)
+    params = _lab_params(param)
+    try:
+        result = add_arm(settings, experiment_id, params)
+    except ValueError as exc:
+        typer.secho(f"\n[建臂失败] {exc}\n", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+
+    typer.secho(f"\n已加臂 {result.get('account_id')}", fg=typer.colors.GREEN, bold=True)
+    typer.echo(f"  param_hash: {result.get('param_hash')}")
+    typer.echo(f"  参数: {params}")
+
+
+@lab_app.command("run")
+def sim_lab_run(
+    experiment_id: Annotated[str, typer.Argument(help="实验 id")],
+    max_arms: Annotated[int | None, typer.Option("--max-arms", help="最多跑几个臂（硬闸）")] = None,
+    max_seconds: Annotated[int | None, typer.Option("--max-seconds", help="最多跑多少秒")] = None,
+    fail_fast: Annotated[bool, typer.Option("--fail-fast", help="某臂失败就整体停")] = False,
+    config: Annotated[Path | None, typer.Option("--config", "-c")] = None,
+) -> None:
+    """把还没 done 的臂逐个重放（幂等：已 done 的跳过，重跑不翻倍）。"""
+    from app.sim.lab import run_experiment
+
+    settings = _settings(config)
+    try:
+        result = run_experiment(
+            settings,
+            experiment_id,
+            max_arms=max_arms,
+            max_seconds=max_seconds,
+            fail_fast=fail_fast,
+        )
+    except (ValueError, RuntimeError) as exc:
+        typer.secho(f"\n[运行失败] {exc}\n", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+
+    typer.secho(
+        f"\n实验 {experiment_id}：status={result.get('status')}，"
+        f"跑 {result.get('n_ran')} / 跳过 {result.get('n_skipped')} / 失败 {result.get('n_failed')}，"
+        f"用时 {result.get('elapsed_seconds')}s",
+        fg=typer.colors.CYAN,
+        bold=True,
+    )
+    for record in result.get("ran") or []:
+        mark = "OK " if record.get("status") == "done" else "!! "
+        typer.echo(f"  {mark}{record.get('account_id')}  {record.get('status')}  {record.get('reason') or ''}")
+    for record in result.get("skipped") or []:
+        typer.echo(f"  -- {record.get('account_id')}  skipped: {record.get('reason') or ''}")
+    for note in result.get("notes") or []:
+        typer.secho(f"  {note}", fg=typer.colors.YELLOW)
+    typer.echo("\n下一步： python -m app.cli sim-lab evaluate " + str(experiment_id))
+
+
+@lab_app.command("evaluate")
+def sim_lab_evaluate(
+    experiment_id: Annotated[str, typer.Argument(help="实验 id")],
+    register: Annotated[bool, typer.Option("--register", help="把 done 臂写进 data/trials.jsonl")] = False,
+    config: Annotated[Path | None, typer.Option("--config", "-c")] = None,
+) -> None:
+    """统一评估（基准/超额/IR/DSR/缺口），写 sim_arm_metrics；可选登记登记册。"""
+    from app.analysis import trials as trials_mod
+    from app.sim.lab import evaluate_experiment, show_experiment
+
+    settings = _settings(config)
+    try:
+        result = evaluate_experiment(settings, experiment_id)
+    except ValueError as exc:
+        typer.secho(f"\n[评估失败] {exc}\n", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+
+    summary = result.get("summary") or {}
+    typer.secho(f"\n实验 {experiment_id} 统一评估", fg=typer.colors.CYAN, bold=True)
+    typer.echo(
+        f"  基准: {summary.get('benchmark_code') or '无'}  "
+        f"族规模: {summary.get('family_size')}（历史 {summary.get('n_historical')} + 本实验臂）"
+    )
+    header = f"{'账户':28s} {'状态':8s} {'总收益':>9s} {'基准':>9s} {'超额':>9s} {'夏普':>7s} {'DSR':>7s} {'回撤':>9s} {'缺口':>5s}  三态"
+    typer.echo(header)
+    typer.echo("-" * len(header))
+    for record in result.get("arms") or []:
+        if record.get("metrics_written"):
+            line = (
+                f"{str(record.get('account_id'))[:28]:28s} {'done':8s} "
+                f"{_lab_pct(record.get('total_return')):>9s} "
+                f"{_lab_pct(record.get('benchmark_return')):>9s} "
+                f"{_lab_pct(record.get('excess_return')):>9s} "
+                f"{_lab_num(record.get('sharpe')):>7s} "
+                f"{_lab_num(record.get('dsr')):>7s} "
+                f"{_lab_pct(record.get('max_drawdown')):>9s} "
+                f"{str(record.get('gap_days') if record.get('gap_days') is not None else '—'):>5s}  "
+                f"{str(record.get('verdict') or '')}"
+            )
+        else:
+            line = (
+                f"{str(record.get('account_id'))[:28]:28s} {str(record.get('status')):8s}"
+                f"  {record.get('reason') or '未写入指标'}"
+            )
+        typer.echo(line)
+
+    if register:
+        view = show_experiment(settings, experiment_id, include_equity=False)
+        brief = {str(arm.get("account_id")): arm for arm in view.get("arms") or []}
+        created = 0
+        for record in result.get("arms") or []:
+            if not record.get("metrics_written"):
+                continue
+            arm = brief.get(str(record.get("account_id"))) or {}
+            _row, is_new = trials_mod.record_trial(
+                script="app.cli sim-lab",
+                kind=trials_mod.KIND_SIM_EXPERIMENT,
+                family=experiment_id,
+                account=str(record.get("account_id")),
+                strategy=str(arm.get("strategy") or ""),
+                params=arm.get("params") or {},
+                window=[str(view.get("window_start")), str(view.get("window_end"))],
+                metrics={
+                    key: record.get(key)
+                    for key in (
+                        "total_return",
+                        "benchmark_return",
+                        "excess_return",
+                        "sharpe",
+                        "dsr",
+                        "max_drawdown",
+                        "ir",
+                        "gap_days",
+                        "verdict",
+                    )
+                },
+                n_obs=record.get("n_years"),
+                note="sim-lab evaluate 登记",
+            )
+            created += int(is_new)
+        typer.secho(f"\n登记册新增 {created} 条（kind=sim_experiment）", fg=typer.colors.GREEN)
+        counts = trials_mod.cumulative_family_size()
+        typer.echo(f"  当前累计族规模 N={counts.get('n_total')}（SR0/DSR 的分母）")
+
+    typer.secho("\n下一步： python -m app.cli sim-lab show " + str(experiment_id), fg=typer.colors.CYAN)
+
+
+@lab_app.command("show")
+def sim_lab_show(
+    experiment_id: Annotated[str, typer.Argument(help="实验 id")],
+    no_equity: Annotated[bool, typer.Option("--no-equity", help="不打印净值曲线")] = False,
+    json_out: Annotated[Path | None, typer.Option("--json", help="导出 JSON 到文件")] = None,
+    config: Annotated[Path | None, typer.Option("--config", "-c")] = None,
+) -> None:
+    """只读回放：实验 -> 臂 -> 净值曲线 -> 指标 -> 交易。不写任何表。"""
+    import json as _json
+
+    from app.sim.lab import show_experiment
+
+    settings = _settings(config)
+    try:
+        view = show_experiment(settings, experiment_id, include_equity=not no_equity)
+    except ValueError as exc:
+        typer.secho(f"\n[读取失败] {exc}\n", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+
+    typer.secho(f"\n{view.get('name')}（{view.get('experiment_id')}）", fg=typer.colors.CYAN, bold=True)
+    typer.echo(f"  假设: {view.get('hypothesis')}")
+    typer.echo(f"  主指标: {view.get('kpi')}  判定: {view.get('decision_rule')}")
+    typer.echo(f"  窗口: {view.get('window_start')} ~ {view.get('window_end')}  初始资金: {view.get('initial_cash')}")
+    summary = view.get("summary") or {}
+    typer.echo(
+        f"  臂: {summary.get('n_arms')}（done {summary.get('n_done')} / failed {summary.get('n_failed')}"
+        f" / pending {summary.get('n_pending')} / skipped {summary.get('n_skipped')}）"
+        f"  有指标 {summary.get('n_with_metrics')}  最大缺口 {summary.get('max_gap_days')}"
+    )
+    for arm in view.get("arms") or []:
+        metric = arm.get("metrics") or {}
+        typer.echo("")
+        typer.echo(f"  [{arm.get('account_id')}] {arm.get('strategy')} {arm.get('params')} status={arm.get('status')}")
+        if metric:
+            typer.echo(
+                f"    收益 {_lab_pct(metric.get('total_return'))}  基准 {_lab_pct(metric.get('benchmark_return'))}"
+                f"  超额 {_lab_pct(metric.get('excess_return'))}  夏普 {_lab_num(metric.get('sharpe'))}"
+                f"  DSR {_lab_num(metric.get('dsr'))}  回撤 {_lab_pct(metric.get('max_drawdown'))}"
+                f"  IR {_lab_num(metric.get('ir'))}  缺口 {metric.get('gap_days')}"
+            )
+        if arm.get("fail_reason"):
+            typer.secho(f"    失败原因: {arm.get('fail_reason')}", fg=typer.colors.RED)
+        equity = arm.get("equity") or []
+        if equity:
+            first, last = equity[0], equity[-1]
+            typer.echo(f"    净值: {len(equity)} 天 {first.get('date')} {first.get('equity')} -> {last.get('date')} {last.get('equity')}")
+
+    if json_out:
+        json_out.write_text(_json.dumps(view, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
+        typer.secho(f"\n已导出 JSON： {json_out}", fg=typer.colors.GREEN)
+
+
 if __name__ == "__main__":
     try:
         app()

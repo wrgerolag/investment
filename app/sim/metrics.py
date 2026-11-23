@@ -378,7 +378,18 @@ def compare_accounts(settings: Any) -> list[PerformanceMetrics]:
 
     from app.db import read_df
 
-    accounts = read_df(text("SELECT id FROM sim_account WHERE status <> 'closed' ORDER BY id"))
+    # 生产看板只列 production：实验臂（038 的 kind='experiment'）不参与生产对比，
+    # 否则一个实验跑 20 个臂就会把「我的持仓表现」挤出前三名。
+    accounts = read_df(
+        text(
+            """
+            SELECT id FROM sim_account
+            WHERE status <> 'closed'
+              AND COALESCE(kind, 'production') = 'production'
+            ORDER BY id
+            """
+        )
+    )
     out: list[PerformanceMetrics] = []
     for row in accounts.to_dict("records"):
         metrics = summarize_account(settings, str(row["id"]))

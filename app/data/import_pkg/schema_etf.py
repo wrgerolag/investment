@@ -254,7 +254,7 @@ def bar_columns() -> tuple[str, ...]:
         "volume",
         "amount",
         "adjust",
-        "source",
+        "src",
     )
 
 

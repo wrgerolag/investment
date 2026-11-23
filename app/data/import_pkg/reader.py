@@ -131,6 +131,10 @@ def exchange_of(raw: Any) -> str | None:
     head = text.split(".", 1)[0]
     if head in EXCHANGES and len(text) > len(head):
         return head
+    # 前缀式（分钟线文件名 sh600099）：两字母交易所 + 6 位数字
+    for prefix in EXCHANGES:
+        if text.startswith(prefix) and len(text) == len(prefix) + 6 and text[len(prefix) :].isdigit():
+            return prefix
     return None
 
 
@@ -284,7 +288,6 @@ def read_csv_table(handle: IO[str], *, name: str = "") -> CsvTable:
     if header is None:
         raise ReaderError(f"{name or '<stream>'}: 文件为空，读不到表头")
     header_lower = [cell.lower() for cell in header]
-    first_line = header_line
 
     def _rows() -> Iterator[tuple[list[str], int]]:
         for row in reader:
