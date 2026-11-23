@@ -1,0 +1,12 @@
+# 统一以 LF 存储；Windows 检出处按 core.autocrlf 处理
+* text=auto
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.zip binary
+*.woff binary
+*.woff2 binary

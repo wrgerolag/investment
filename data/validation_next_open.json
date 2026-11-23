@@ -1,0 +1,988 @@
+{
+  "generated_at": "2026-11-19",
+  "generated_by": "python scripts/validate_strategies.py --out data/validation.json",
+  "train_window": [
+    "2020-01-02",
+    "2022-12-31"
+  ],
+  "valid_window": [
+    "2023-01-02",
+    "2026-10-15"
+  ],
+  "selection": {
+    "selected_on": "train",
+    "window": [
+      "2020-01-02",
+      "2022-12-31"
+    ],
+    "rule": "训练段总收益最大（max_total_return）；失效参数不参与选择，保留当前配置",
+    "source": "data/selected_params.json"
+  },
+  "sensitivity_window": [
+    "2020-01-02",
+    "2022-12-31"
+  ],
+  "fill": "next_open",
+  "regime_target_vol_overridden": false,
+  "train": [
+    {
+      "account": "A-trend-guard",
+      "strategy": "trend-guard",
+      "segment": "训练",
+      "start": "2020-01-02",
+      "end": "2022-12-31",
+      "days": 728,
+      "total_return": -0.02,
+      "annual_return": -0.0067,
+      "max_drawdown": -0.0977,
+      "sharpe": -0.283,
+      "trades": 31,
+      "t_stat": -0.07,
+      "p_value": 0.5281,
+      "significant_at_5pct": false,
+      "win_rate": 0.4706,
+      "profit_factor": 0.76
+    },
+    {
+      "account": "B-inv-vol",
+      "strategy": "inv-vol",
+      "segment": "训练",
+      "start": "2020-01-02",
+      "end": "2022-12-31",
+      "days": 728,
+      "total_return": 0.0198,
+      "annual_return": 0.0066,
+      "max_drawdown": -0.0607,
+      "sharpe": -0.375,
+      "trades": 23,
+      "t_stat": 0.362,
+      "p_value": 0.3586,
+      "significant_at_5pct": false,
+      "win_rate": 0.5,
+      "profit_factor": 7.062
+    },
+    {
+      "account": "C-dual-momentum",
+      "strategy": "dual-momentum",
+      "segment": "训练",
+      "start": "2020-01-02",
+      "end": "2022-12-31",
+      "days": 728,
+      "total_return": 0.1078,
+      "annual_return": 0.0349,
+      "max_drawdown": -0.1146,
+      "sharpe": 0.214,
+      "trades": 144,
+      "t_stat": 0.786,
+      "p_value": 0.2159,
+      "significant_at_5pct": false,
+      "win_rate": 0.9293,
+      "profit_factor": 1.784
+    },
+    {
+      "account": "E-advice",
+      "strategy": "advice-follow",
+      "segment": "训练",
+      "start": "2020-01-02",
+      "end": "2022-12-31",
+      "days": 728,
+      "total_return": 0.0,
+      "annual_return": 0.0,
+      "max_drawdown": 0.0,
+      "sharpe": null,
+      "trades": 0,
+      "t_stat": null,
+      "p_value": null,
+      "significant_at_5pct": false,
+      "win_rate": null,
+      "profit_factor": null
+    }
+  ],
+  "valid": [
+    {
+      "account": "A-trend-guard",
+      "strategy": "trend-guard",
+      "segment": "验证",
+      "start": "2023-01-02",
+      "end": "2026-10-15",
+      "days": 914,
+      "total_return": -0.0146,
+      "annual_return": -0.0039,
+      "max_drawdown": -0.1526,
+      "sharpe": -0.316,
+      "trades": 64,
+      "t_stat": -0.045,
+      "p_value": 0.518,
+      "significant_at_5pct": false,
+      "win_rate": 0.5,
+      "profit_factor": 0.914
+    },
+    {
+      "account": "B-inv-vol",
+      "strategy": "inv-vol",
+      "segment": "验证",
+      "start": "2023-01-02",
+      "end": "2026-10-15",
+      "days": 914,
+      "total_return": 0.0004,
+      "annual_return": 0.0001,
+      "max_drawdown": -0.0236,
+      "sharpe": -1.283,
+      "trades": 30,
+      "t_stat": 0.03,
+      "p_value": 0.4882,
+      "significant_at_5pct": false,
+      "win_rate": 0.4706,
+      "profit_factor": 1.091
+    },
+    {
+      "account": "C-dual-momentum",
+      "strategy": "dual-momentum",
+      "segment": "验证",
+      "start": "2023-01-02",
+      "end": "2026-10-15",
+      "days": 914,
+      "total_return": 0.2071,
+      "annual_return": 0.0515,
+      "max_drawdown": -0.1119,
+      "sharpe": 0.418,
+      "trades": 159,
+      "t_stat": 1.291,
+      "p_value": 0.0983,
+      "significant_at_5pct": false,
+      "win_rate": 0.9266,
+      "profit_factor": 3.317
+    },
+    {
+      "account": "E-advice",
+      "strategy": "advice-follow",
+      "segment": "验证",
+      "start": "2023-01-02",
+      "end": "2026-10-15",
+      "days": 914,
+      "total_return": 0.0,
+      "annual_return": 0.0,
+      "max_drawdown": 0.0,
+      "sharpe": null,
+      "trades": 0,
+      "t_stat": null,
+      "p_value": null,
+      "significant_at_5pct": false,
+      "win_rate": null,
+      "profit_factor": null
+    }
+  ],
+  "sensitivity": [
+    {
+      "account": "A-trend-guard",
+      "strategy": "trend-guard",
+      "param": "slow_window",
+      "value": 90,
+      "total_return": -0.0273,
+      "annual_return": -0.0092,
+      "max_drawdown": -0.1032,
+      "sharpe": -0.306,
+      "trades": 32,
+      "window": [
+        "2020-01-02",
+        "2022-12-31"
+      ]
+    },
+    {
+      "account": "A-trend-guard",
+      "strategy": "trend-guard",
+      "param": "slow_window",
+      "value": 120,
+      "total_return": -0.02,
+      "annual_return": -0.0067,
+      "max_drawdown": -0.0977,
+      "sharpe": -0.283,
+      "trades": 31,
+      "window": [
+        "2020-01-02",
+        "2022-12-31"
+      ]
+    },
+    {
+      "account": "A-trend-guard",
+      "strategy": "trend-guard",
+      "param": "slow_window",
+      "value": 150,
+      "total_return": 0.0255,
+      "annual_return": 0.0085,
+      "max_drawdown": -0.0854,
+      "sharpe": -0.102,
+      "trades": 36,
+      "window": [
+        "2020-01-02",
+        "2022-12-31"
+      ]
+    },
+    {
+      "account": "A-trend-guard",
+      "strategy": "trend-guard",
+      "param": "target_vol",
+      "value": 0.09,
+      "total_return": 0.0032,
+      "annual_return": 0.0011,
+      "max_drawdown": -0.0752,
+      "sharpe": -0.253,
+      "trades": 27,
+      "window": [
+        "2020-01-02",
+        "2022-12-31"
+      ]
+    },
+    {
+      "account": "A-trend-guard",
+      "strategy": "trend-guard",
+      "param": "target_vol",
+      "value": 0.12,
+      "total_return": -0.02,
+      "annual_return": -0.0067,
+      "max_drawdown": -0.0977,
+      "sharpe": -0.283,
+      "trades": 31,
+      "window": [
+        "2020-01-02",
+        "2022-12-31"
+      ]
+    },
+    {
+      "account": "A-trend-guard",
+      "strategy": "trend-guard",
+      "param": "target_vol",
+      "value": 0.16,
+      "total_return": -0.052,
+      "annual_return": -0.0177,
+      "max_drawdown": -0.1236,
+      "sharpe": -0.336,
+      "trades": 32,
+      "window": [
+        "2020-01-02",
+        "2022-12-31"
+      ]
+    },
+    {
+      "account": "A-trend-guard",
+      "strategy": "trend-guard",
+      "param": "rebalance_days",
+      "value": 10,
+      "total_return": -0.0049,
+      "annual_return": -0.0017,
+      "max_drawdown": -0.1368,
+      "sharpe": -0.177,
+      "trades": 42,
+      "window": [
+        "2020-01-02",
+        "2022-12-31"
+      ]
+    },
+    {
+      "account": "A-trend-guard",
+      "strategy": "trend-guard",
+      "param": "rebalance_days",
+      "value": 20,
+      "total_return": -0.02,
+      "annual_return": -0.0067,
+      "max_drawdown": -0.0977,
+      "sharpe": -0.283,
+      "trades": 31,
+      "window": [
+        "2020-01-02",
+        "2022-12-31"
+      ]
+    },
+    {
+      "account": "A-trend-guard",
+      "strategy": "trend-guard",
+      "param": "rebalance_days",
+      "value": 40,
+      "total_return": -0.0209,
+      "annual_return": -0.0071,
+      "max_drawdown": -0.1259,
+      "sharpe": -0.253,
+      "trades": 24,
+      "window": [
+        "2020-01-02",
+        "2022-12-31"
+      ]
+    },
+    {
+      "account": "B-inv-vol",
+      "strategy": "inv-vol",
+      "param": "vol_window",
+      "value": 40,
+      "total_return": 0.0178,
+      "annual_return": 0.0059,
+      "max_drawdown": -0.0608,
+      "sharpe": -0.396,
+      "trades": 24,
+      "window": [
+        "2020-01-02",
+        "2022-12-31"
+      ]
+    },
+    {
+      "account": "B-inv-vol",
+      "strategy": "inv-vol",
+      "param": "vol_window",
+      "value": 60,
+      "total_return": 0.0198,
+      "annual_return": 0.0066,
+      "max_drawdown": -0.0607,
+      "sharpe": -0.375,
+      "trades": 23,
+      "window": [
+        "2020-01-02",
+        "2022-12-31"
+      ]
+    },
+    {
+      "account": "B-inv-vol",
+      "strategy": "inv-vol",
+      "param": "vol_window",
+      "value": 90,
+      "total_return": 0.0198,
+      "annual_return": 0.0066,
+      "max_drawdown": -0.0607,
+      "sharpe": -0.375,
+      "trades": 23,
+      "window": [
+        "2020-01-02",
+        "2022-12-31"
+      ]
+    },
+    {
+      "account": "B-inv-vol",
+      "strategy": "inv-vol",
+      "param": "momentum_window",
+      "value": 60,
+      "total_return": 0.0161,
+      "annual_return": 0.0054,
+      "max_drawdown": -0.0486,
+      "sharpe": -0.49,
+      "trades": 27,
+      "window": [
+        "2020-01-02",
+        "2022-12-31"
+      ]
+    },
+    {
+      "account": "B-inv-vol",
+      "strategy": "inv-vol",
+      "param": "momentum_window",
+      "value": 120,
+      "total_return": 0.0198,
+      "annual_return": 0.0066,
+      "max_drawdown": -0.0607,
+      "sharpe": -0.375,
+      "trades": 23,
+      "window": [
+        "2020-01-02",
+        "2022-12-31"
+      ]
+    },
+    {
+      "account": "B-inv-vol",
+      "strategy": "inv-vol",
+      "param": "momentum_window",
+      "value": 180,
+      "total_return": -0.0,
+      "annual_return": -0.0,
+      "max_drawdown": -0.0639,
+      "sharpe": -0.645,
+      "trades": 21,
+      "window": [
+        "2020-01-02",
+        "2022-12-31"
+      ]
+    },
+    {
+      "account": "B-inv-vol",
+      "strategy": "inv-vol",
+      "param": "smoothing",
+      "value": 0.2,
+      "total_return": 0.006,
+      "annual_return": 0.002,
+      "max_drawdown": -0.0622,
+      "sharpe": -0.574,
+      "trades": 24,
+      "window": [
+        "2020-01-02",
+        "2022-12-31"
+      ]
+    },
+    {
+      "account": "B-inv-vol",
+      "strategy": "inv-vol",
+      "param": "smoothing",
+      "value": 0.35,
+      "total_return": 0.0198,
+      "annual_return": 0.0066,
+      "max_drawdown": -0.0607,
+      "sharpe": -0.375,
+      "trades": 23,
+      "window": [
+        "2020-01-02",
+        "2022-12-31"
+      ]
+    },
+    {
+      "account": "B-inv-vol",
+      "strategy": "inv-vol",
+      "param": "smoothing",
+      "value": 0.6,
+      "total_return": 0.0265,
+      "annual_return": 0.0088,
+      "max_drawdown": -0.056,
+      "sharpe": -0.288,
+      "trades": 19,
+      "window": [
+        "2020-01-02",
+        "2022-12-31"
+      ]
+    },
+    {
+      "account": "C-dual-momentum",
+      "strategy": "dual-momentum",
+      "param": "lookback_days",
+      "value": 60,
+      "total_return": -0.0167,
+      "annual_return": -0.0056,
+      "max_drawdown": -0.1792,
+      "sharpe": -0.271,
+      "trades": 127,
+      "window": [
+        "2020-01-02",
+        "2022-12-31"
+      ]
+    },
+    {
+      "account": "C-dual-momentum",
+      "strategy": "dual-momentum",
+      "param": "lookback_days",
+      "value": 120,
+      "total_return": 0.1078,
+      "annual_return": 0.0349,
+      "max_drawdown": -0.1146,
+      "sharpe": 0.214,
+      "trades": 144,
+      "window": [
+        "2020-01-02",
+        "2022-12-31"
+      ]
+    },
+    {
+      "account": "C-dual-momentum",
+      "strategy": "dual-momentum",
+      "param": "lookback_days",
+      "value": 180,
+      "total_return": 0.145,
+      "annual_return": 0.0464,
+      "max_drawdown": -0.0844,
+      "sharpe": 0.354,
+      "trades": 145,
+      "window": [
+        "2020-01-02",
+        "2022-12-31"
+      ]
+    },
+    {
+      "account": "C-dual-momentum",
+      "strategy": "dual-momentum",
+      "param": "top_n",
+      "value": 1,
+      "total_return": 0.1078,
+      "annual_return": 0.0349,
+      "max_drawdown": -0.1146,
+      "sharpe": 0.214,
+      "trades": 144,
+      "window": [
+        "2020-01-02",
+        "2022-12-31"
+      ]
+    },
+    {
+      "account": "C-dual-momentum",
+      "strategy": "dual-momentum",
+      "param": "top_n",
+      "value": 2,
+      "total_return": 0.1078,
+      "annual_return": 0.0349,
+      "max_drawdown": -0.1146,
+      "sharpe": 0.214,
+      "trades": 144,
+      "window": [
+        "2020-01-02",
+        "2022-12-31"
+      ]
+    },
+    {
+      "account": "C-dual-momentum",
+      "strategy": "dual-momentum",
+      "param": "top_n",
+      "value": 3,
+      "total_return": 0.1078,
+      "annual_return": 0.0349,
+      "max_drawdown": -0.1146,
+      "sharpe": 0.214,
+      "trades": 144,
+      "window": [
+        "2020-01-02",
+        "2022-12-31"
+      ]
+    },
+    {
+      "account": "C-dual-momentum",
+      "strategy": "dual-momentum",
+      "param": "switch_buffer",
+      "value": 0.0,
+      "total_return": 0.1078,
+      "annual_return": 0.0349,
+      "max_drawdown": -0.1146,
+      "sharpe": 0.214,
+      "trades": 144,
+      "window": [
+        "2020-01-02",
+        "2022-12-31"
+      ]
+    },
+    {
+      "account": "C-dual-momentum",
+      "strategy": "dual-momentum",
+      "param": "switch_buffer",
+      "value": 0.02,
+      "total_return": 0.1078,
+      "annual_return": 0.0349,
+      "max_drawdown": -0.1146,
+      "sharpe": 0.214,
+      "trades": 144,
+      "window": [
+        "2020-01-02",
+        "2022-12-31"
+      ]
+    },
+    {
+      "account": "C-dual-momentum",
+      "strategy": "dual-momentum",
+      "param": "switch_buffer",
+      "value": 0.05,
+      "total_return": 0.1078,
+      "annual_return": 0.0349,
+      "max_drawdown": -0.1146,
+      "sharpe": 0.214,
+      "trades": 144,
+      "window": [
+        "2020-01-02",
+        "2022-12-31"
+      ]
+    }
+  ],
+  "full": [
+    {
+      "account": "A-trend-guard",
+      "strategy": "trend-guard",
+      "segment": "全区间",
+      "start": "2020-01-02",
+      "end": "2026-10-15",
+      "days": 1642,
+      "total_return": -0.0164,
+      "annual_return": -0.0024,
+      "max_drawdown": -0.1908,
+      "sharpe": -0.224,
+      "trades": 84,
+      "t_stat": 0.034,
+      "p_value": 0.4865,
+      "significant_at_5pct": false,
+      "win_rate": 0.4565,
+      "profit_factor": 0.933
+    },
+    {
+      "account": "B-inv-vol",
+      "strategy": "inv-vol",
+      "segment": "全区间",
+      "start": "2020-01-02",
+      "end": "2026-10-15",
+      "days": 1642,
+      "total_return": 0.0166,
+      "annual_return": 0.0025,
+      "max_drawdown": -0.0727,
+      "sharpe": -0.692,
+      "trades": 55,
+      "t_stat": 0.288,
+      "p_value": 0.3868,
+      "significant_at_5pct": false,
+      "win_rate": 0.4706,
+      "profit_factor": 1.949
+    },
+    {
+      "account": "C-dual-momentum",
+      "strategy": "dual-momentum",
+      "segment": "全区间",
+      "start": "2020-01-02",
+      "end": "2026-10-15",
+      "days": 1642,
+      "total_return": 0.0613,
+      "annual_return": 0.0089,
+      "max_drawdown": -0.2092,
+      "sharpe": -0.084,
+      "trades": 355,
+      "t_stat": 0.376,
+      "p_value": 0.3533,
+      "significant_at_5pct": false,
+      "win_rate": 0.9208,
+      "profit_factor": 1.166
+    },
+    {
+      "account": "E-advice",
+      "strategy": "advice-follow",
+      "segment": "全区间",
+      "start": "2020-01-02",
+      "end": "2026-10-15",
+      "days": 1642,
+      "total_return": 0.0,
+      "annual_return": 0.0,
+      "max_drawdown": 0.0,
+      "sharpe": null,
+      "trades": 0,
+      "t_stat": null,
+      "p_value": null,
+      "significant_at_5pct": false,
+      "win_rate": null,
+      "profit_factor": null
+    }
+  ],
+  "warnings": [
+    {
+      "type": "ineffective_param",
+      "diagnosis": "unidentifiable_in_universe",
+      "account": "C-dual-momentum",
+      "param": "top_n",
+      "values": [
+        1,
+        2,
+        3
+      ],
+      "total_return": 0.1078,
+      "note": "多档取值回测结果完全相同，疑似该参数未生效（需复核覆盖路径）（可能是当前标的池/市况下同时通过闸门的标的不足，参数没有发挥作用的空间；扩池或市况变化后需复测）"
+    },
+    {
+      "type": "ineffective_param",
+      "diagnosis": "unidentifiable_in_universe",
+      "account": "C-dual-momentum",
+      "param": "switch_buffer",
+      "values": [
+        0.0,
+        0.02,
+        0.05
+      ],
+      "total_return": 0.1078,
+      "note": "多档取值回测结果完全相同，疑似该参数未生效（需复核覆盖路径）（可能是当前标的池/市况下同时通过闸门的标的不足，参数没有发挥作用的空间；扩池或市况变化后需复测）"
+    }
+  ],
+  "oos_eval_count": 4,
+  "fill_comparison": {
+    "close": {
+      "train": [
+        {
+          "account": "A-trend-guard",
+          "strategy": "trend-guard",
+          "segment": "训练",
+          "start": "2020-01-02",
+          "end": "2022-12-31",
+          "days": 728,
+          "total_return": -0.02,
+          "annual_return": -0.0067,
+          "max_drawdown": -0.0977,
+          "sharpe": -0.283,
+          "trades": 31,
+          "t_stat": -0.07,
+          "p_value": 0.5281,
+          "significant_at_5pct": false,
+          "win_rate": 0.4706,
+          "profit_factor": 0.76
+        },
+        {
+          "account": "B-inv-vol",
+          "strategy": "inv-vol",
+          "segment": "训练",
+          "start": "2020-01-02",
+          "end": "2022-12-31",
+          "days": 728,
+          "total_return": 0.0198,
+          "annual_return": 0.0066,
+          "max_drawdown": -0.0607,
+          "sharpe": -0.375,
+          "trades": 23,
+          "t_stat": 0.362,
+          "p_value": 0.3586,
+          "significant_at_5pct": false,
+          "win_rate": 0.5,
+          "profit_factor": 7.062
+        },
+        {
+          "account": "C-dual-momentum",
+          "strategy": "dual-momentum",
+          "segment": "训练",
+          "start": "2020-01-02",
+          "end": "2022-12-31",
+          "days": 728,
+          "total_return": 0.1078,
+          "annual_return": 0.0349,
+          "max_drawdown": -0.1146,
+          "sharpe": 0.214,
+          "trades": 144,
+          "t_stat": 0.786,
+          "p_value": 0.2159,
+          "significant_at_5pct": false,
+          "win_rate": 0.9293,
+          "profit_factor": 1.784
+        },
+        {
+          "account": "E-advice",
+          "strategy": "advice-follow",
+          "segment": "训练",
+          "start": "2020-01-02",
+          "end": "2022-12-31",
+          "days": 728,
+          "total_return": 0.0,
+          "annual_return": 0.0,
+          "max_drawdown": 0.0,
+          "sharpe": null,
+          "trades": 0,
+          "t_stat": null,
+          "p_value": null,
+          "significant_at_5pct": false,
+          "win_rate": null,
+          "profit_factor": null
+        }
+      ],
+      "valid": [
+        {
+          "account": "A-trend-guard",
+          "strategy": "trend-guard",
+          "segment": "验证",
+          "start": "2023-01-02",
+          "end": "2026-10-15",
+          "days": 914,
+          "total_return": -0.0146,
+          "annual_return": -0.0039,
+          "max_drawdown": -0.1526,
+          "sharpe": -0.316,
+          "trades": 64,
+          "t_stat": -0.045,
+          "p_value": 0.518,
+          "significant_at_5pct": false,
+          "win_rate": 0.5,
+          "profit_factor": 0.914
+        },
+        {
+          "account": "B-inv-vol",
+          "strategy": "inv-vol",
+          "segment": "验证",
+          "start": "2023-01-02",
+          "end": "2026-10-15",
+          "days": 914,
+          "total_return": 0.0004,
+          "annual_return": 0.0001,
+          "max_drawdown": -0.0236,
+          "sharpe": -1.283,
+          "trades": 30,
+          "t_stat": 0.03,
+          "p_value": 0.4882,
+          "significant_at_5pct": false,
+          "win_rate": 0.4706,
+          "profit_factor": 1.091
+        },
+        {
+          "account": "C-dual-momentum",
+          "strategy": "dual-momentum",
+          "segment": "验证",
+          "start": "2023-01-02",
+          "end": "2026-10-15",
+          "days": 914,
+          "total_return": 0.2071,
+          "annual_return": 0.0515,
+          "max_drawdown": -0.1119,
+          "sharpe": 0.418,
+          "trades": 159,
+          "t_stat": 1.291,
+          "p_value": 0.0983,
+          "significant_at_5pct": false,
+          "win_rate": 0.9266,
+          "profit_factor": 3.317
+        },
+        {
+          "account": "E-advice",
+          "strategy": "advice-follow",
+          "segment": "验证",
+          "start": "2023-01-02",
+          "end": "2026-10-15",
+          "days": 914,
+          "total_return": 0.0,
+          "annual_return": 0.0,
+          "max_drawdown": 0.0,
+          "sharpe": null,
+          "trades": 0,
+          "t_stat": null,
+          "p_value": null,
+          "significant_at_5pct": false,
+          "win_rate": null,
+          "profit_factor": null
+        }
+      ]
+    },
+    "next_open": {
+      "train": [
+        {
+          "account": "A-trend-guard",
+          "strategy": "trend-guard",
+          "segment": "训练",
+          "start": "2020-01-02",
+          "end": "2022-12-31",
+          "days": 728,
+          "total_return": -0.0147,
+          "annual_return": -0.0049,
+          "max_drawdown": -0.1011,
+          "sharpe": -0.266,
+          "trades": 31,
+          "t_stat": -0.035,
+          "p_value": 0.5139,
+          "significant_at_5pct": false,
+          "win_rate": 0.4706,
+          "profit_factor": 0.83
+        },
+        {
+          "account": "B-inv-vol",
+          "strategy": "inv-vol",
+          "segment": "训练",
+          "start": "2020-01-02",
+          "end": "2022-12-31",
+          "days": 728,
+          "total_return": 0.0225,
+          "annual_return": 0.0075,
+          "max_drawdown": -0.0593,
+          "sharpe": -0.352,
+          "trades": 23,
+          "t_stat": 0.41,
+          "p_value": 0.341,
+          "significant_at_5pct": false,
+          "win_rate": 0.5,
+          "profit_factor": 8.111
+        },
+        {
+          "account": "C-dual-momentum",
+          "strategy": "dual-momentum",
+          "segment": "训练",
+          "start": "2020-01-02",
+          "end": "2022-12-31",
+          "days": 728,
+          "total_return": 0.0549,
+          "annual_return": 0.0181,
+          "max_drawdown": -0.1281,
+          "sharpe": 0.018,
+          "trades": 127,
+          "t_stat": 0.437,
+          "p_value": 0.3312,
+          "significant_at_5pct": false,
+          "win_rate": 0.9205,
+          "profit_factor": 1.321
+        },
+        {
+          "account": "E-advice",
+          "strategy": "advice-follow",
+          "segment": "训练",
+          "start": "2020-01-02",
+          "end": "2022-12-31",
+          "days": 728,
+          "total_return": 0.0,
+          "annual_return": 0.0,
+          "max_drawdown": 0.0,
+          "sharpe": null,
+          "trades": 0,
+          "t_stat": null,
+          "p_value": null,
+          "significant_at_5pct": false,
+          "win_rate": null,
+          "profit_factor": null
+        }
+      ],
+      "valid": [
+        {
+          "account": "A-trend-guard",
+          "strategy": "trend-guard",
+          "segment": "验证",
+          "start": "2023-01-02",
+          "end": "2026-10-15",
+          "days": 914,
+          "total_return": 0.0228,
+          "annual_return": 0.006,
+          "max_drawdown": -0.1475,
+          "sharpe": -0.172,
+          "trades": 65,
+          "t_stat": 0.237,
+          "p_value": 0.4062,
+          "significant_at_5pct": false,
+          "win_rate": 0.5,
+          "profit_factor": 1.178
+        },
+        {
+          "account": "B-inv-vol",
+          "strategy": "inv-vol",
+          "segment": "验证",
+          "start": "2023-01-02",
+          "end": "2026-10-15",
+          "days": 914,
+          "total_return": 0.0015,
+          "annual_return": 0.0004,
+          "max_drawdown": -0.0223,
+          "sharpe": -1.258,
+          "trades": 30,
+          "t_stat": 0.065,
+          "p_value": 0.4743,
+          "significant_at_5pct": false,
+          "win_rate": 0.4706,
+          "profit_factor": 1.178
+        },
+        {
+          "account": "C-dual-momentum",
+          "strategy": "dual-momentum",
+          "segment": "验证",
+          "start": "2023-01-02",
+          "end": "2026-10-15",
+          "days": 914,
+          "total_return": 0.1474,
+          "annual_return": 0.0374,
+          "max_drawdown": -0.1252,
+          "sharpe": 0.231,
+          "trades": 164,
+          "t_stat": 0.875,
+          "p_value": 0.1907,
+          "significant_at_5pct": false,
+          "win_rate": 0.886,
+          "profit_factor": 2.351
+        },
+        {
+          "account": "E-advice",
+          "strategy": "advice-follow",
+          "segment": "验证",
+          "start": "2023-01-02",
+          "end": "2026-10-15",
+          "days": 914,
+          "total_return": 0.0,
+          "annual_return": 0.0,
+          "max_drawdown": 0.0,
+          "sharpe": null,
+          "trades": 0,
+          "t_stat": null,
+          "p_value": null,
+          "significant_at_5pct": false,
+          "win_rate": null,
+          "profit_factor": null
+        }
+      ]
+    },
+    "note": "next_open 为保守对照口径（近似），不改变 close 主口径的结论"
+  }
+}

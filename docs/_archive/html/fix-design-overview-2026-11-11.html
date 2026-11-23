@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>胜率优化 · 修复方案总览 · 2026-11-11</title>
+<style>
+  :root {
+    --bg: #f7f8fa; --card: #fff; --ink: #1a2230; --ink2: #4a5568; --ink3: #718096;
+    --line: #e2e8f0; --red: #c0392b; --red-bg: #fdecea; --blue: #2b6cb0;
+    --blue-bg: #ebf4fb; --amber: #b7791f; --amber-bg: #fff7e6;
+    --green: #2e9e6b; --green-bg: #e8f6ef;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-size: 15px; line-height: 1.75;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 32px 24px 72px; }
+  header { border-bottom: 2px solid var(--ink); padding-bottom: 16px; margin-bottom: 26px; }
+  .kicker { font-size: 12px; letter-spacing: 2px; color: var(--ink3); }
+  h1 { font-size: 27px; margin: 8px 0 4px; }
+  .meta { font-size: 13px; color: var(--ink3); }
+  h2 { font-size: 20px; margin: 40px 0 14px; padding-left: 12px; border-left: 4px solid var(--ink); }
+  h3 { font-size: 16px; margin: 22px 0 8px; }
+  .tldr { background: var(--card); border: 1px solid var(--line); border-left: 5px solid var(--red);
+    border-radius: 10px; padding: 20px 24px; }
+  .tldr .lead { font-size: 18px; font-weight: 700; line-height: 1.6; }
+  .tldr .sub { color: var(--ink2); margin-top: 10px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; margin: 14px 0; }
+  .callout { background: var(--blue-bg); border-left: 4px solid var(--blue); border-radius: 6px; padding: 13px 16px; margin: 14px 0; }
+  .counter { background: var(--amber-bg); border-left: 4px solid var(--amber); border-radius: 6px; padding: 13px 16px; margin: 14px 0; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 13.5px; }
+  th, td { border: 1px solid var(--line); padding: 9px 11px; text-align: left; vertical-align: top; }
+  th { background: #f1f4f8; font-weight: 700; }
+  code { background: #eef1f5; padding: 1px 5px; border-radius: 4px; font-size: 12.5px; color: #8b3a2f; }
+  .tag { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 10px; }
+  .tag.p0 { background: var(--red-bg); color: var(--red); }
+  .tag.p1 { background: var(--amber-bg); color: var(--amber); }
+  .tag.p2 { background: var(--blue-bg); color: var(--blue); }
+  .tag.ok { background: var(--green-bg); color: var(--green); }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 16px 0; }
+  .phase { background: var(--card); border: 1px solid var(--line); border-top: 4px solid var(--red); border-radius: 8px; padding: 16px; }
+  .phase.b { border-top-color: var(--blue); }
+  .phase.c { border-top-color: var(--amber); }
+  .phase h4 { margin: 0 0 4px; font-size: 15px; }
+  .phase .when { font-size: 12px; color: var(--ink3); margin-bottom: 10px; }
+  .phase ul { margin: 0; padding-left: 18px; font-size: 13px; }
+  .phase li { margin: 5px 0; }
+  .dep { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px; margin: 16px 0; }
+  .dep svg { width: 100%; height: auto; display: block; }
+  .decision { display: grid; grid-template-columns: 64px 1fr; gap: 12px; padding: 10px 0; border-bottom: 1px dashed var(--line); }
+  .decision:last-child { border-bottom: none; }
+  .decision .id { font-weight: 700; color: var(--blue); font-size: 14px; }
+  .decision .txt { font-size: 13.5px; }
+  .disclaimer { margin-top: 46px; padding: 16px 18px; background: #eef1f5; border-radius: 8px; font-size: 12.5px; color: var(--ink2); }
+  .srcnote { font-size: 11.5px; color: var(--ink3); margin-top: 8px; }
+  @media (max-width: 780px) { .grid3 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="kicker">Fix Design / Engineering Spec</div>
+  <h1>胜率优化 · 修复方案总览</h1>
+  <div class="meta">2026-11-11 · 上游：docs/system-optimization-audit-2026-11-11.html · 权威规格：docs/fix-design-2026-11-11.md</div>
+</header>
+
+<div class="tldr">
+  <div class="lead">六项全局决策 + 十三项修复（F01–F13），按「先修期望结构 → 再建反馈闭环 → 最后重做验证」三阶段推进。</div>
+  <div class="sub">方案是<strong>设计规格，不含实施</strong>。所有改动落点精确到文件与函数签名，数据契约集中在一次可回滚的迁移 018，配置集中在新增的 <code>execution:</code> 节。程序不下单、不接券商 API、不引入外部数据源的边界不变。</div>
+  <div class="sub" style="margin-top:10px;padding:9px 12px;background:#e8f6ef;border-left:4px solid #2e9e6b">
+    <strong>实施状态（2026-11-11 同日）：F01–F13 已全部落地。</strong>
+    实际改动、与规格的 6 处差异（freshness 显式传参、近5年回撤用代理值、
+    theme 未回填时上界等价线性求和、actual 未平仓按最近成交价估值、
+    回滚脚本移至 <code>migrations/rollback/</code>、温度硬闸门默认关闭）
+    见规格文档 §9「实施记录」。
+  </div>
+</div>
+
+<div class="counter">
+  <strong>先修正一个认知：固定单与浮动单要分开。</strong><br>
+  现有注释写「跟踪止盈的触发价取决于未来最高价，无法提前挂固定价的条件单」。这只对<strong>最终吊灯离场</strong>成立。首档止盈后把剩余仓位止损上移到成本价、次档后上移到首档价，都是<strong>生成日就能算出的固定价</strong>，可以随条件单一起提前挂。真正需要每日改单的只有剩余 1/3 仓位的吊灯线。这正是 F01 的设计支点，也是「让盈利奔跑」能落地的原因。
+</div>
+
+<h2>一、六项全局决策</h2>
+<div class="card">
+  <div class="decision"><div class="id">D1</div><div class="txt"><strong>双轨记账</strong>：<code>replay</code>（行情回放）与 <code>actual</code>（用户真实成交）分离，字段 <code>outcome_source</code> 标识；报表默认展示 actual，replay 改标题「策略回放（非实盘成绩）」。</div></div>
+  <div class="decision"><div class="id">D2</div><div class="txt"><strong>闸门统一为 PlanGate</strong>：所有硬约束返回结构化结果；被拒一律 <code>shares=0</code> + <code>blocked=首因</code>，且 <code>tradable</code> 显式排除 <code>blocked</code>。终结「只写 risks 文本」。</div></div>
+  <div class="decision"><div class="id">D3</div><div class="txt"><strong>出场参数单一真源</strong>：新增 <code>ExecutionSettings</code>，止损倍数、止盈阶梯、盈亏比门槛、反追高阈值全部从配置注入，不再写死。</div></div>
+  <div class="decision"><div class="id">D4</div><div class="txt"><strong>预算单一真源</strong>：新增 <code>target_budget()</code>，消除同温度下 80% / 72% / 80% 三种权益比例。</div></div>
+  <div class="decision"><div class="id">D5</div><div class="txt"><strong>验证流程改干净</strong>：参数只在训练段选、验证段只评估一次；失效参数报警而非静默打印相同数字；<code>validation.json</code> 补胜率字段。</div></div>
+  <div class="decision"><div class="id">D6</div><div class="txt"><strong>固定价 / 浮动价二分表述</strong>：报告分别列「可提前挂的固定单」与「需每日改单」，不再把整条跟踪止盈笼统判为不可执行。</div></div>
+</div>
+
+<h2>二、依赖与关键路径</h2>
+<div class="dep">
+<svg viewBox="0 0 680 300" xmlns="http://www.w3.org/2000/svg" role="img">
+  <title>修复方案三阶段依赖</title>
+  <desc>阶段一建立配置与数据契约，阶段二修复盈亏比与风控结构，阶段三建立反馈闭环与验证流程。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+  <rect x="40" y="56" width="160" height="176" rx="12" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.5"/>
+  <text x="56" y="82" font-size="13" font-weight="500" fill="#2C2C2A">阶段 1 · 契约</text>
+  <text x="56" y="110" font-size="12" fill="#5F5E5A">§3 配置契约</text>
+  <text x="56" y="134" font-size="12" fill="#5F5E5A">PlanGate 框架</text>
+  <text x="56" y="158" font-size="12" fill="#5F5E5A">tradable 语义</text>
+  <text x="56" y="182" font-size="12" fill="#5F5E5A">迁移 018</text>
+  <text x="56" y="206" font-size="12" fill="#5F5E5A">双轨字段</text>
+
+  <rect x="260" y="56" width="160" height="176" rx="12" fill="#FCEBEB" stroke="#A32D2D" stroke-width="0.5"/>
+  <text x="276" y="82" font-size="13" font-weight="500" fill="#791F1F">阶段 2 · 期望结构</text>
+  <text x="276" y="110" font-size="12" fill="#A32D2D">F02 盈亏比硬门槛</text>
+  <text x="276" y="134" font-size="12" fill="#A32D2D">F01 出场规则</text>
+  <text x="276" y="158" font-size="12" fill="#A32D2D">F04 风控顺序</text>
+  <text x="276" y="182" font-size="12" fill="#A32D2D">F06 趋势闸门</text>
+  <text x="276" y="206" font-size="12" fill="#A32D2D">F09 新鲜度闸门</text>
+
+  <rect x="480" y="56" width="160" height="176" rx="12" fill="#E6F1FB" stroke="#185FA5" stroke-width="0.5"/>
+  <text x="496" y="82" font-size="13" font-weight="500" fill="#0C447C">阶段 3 · 反馈验证</text>
+  <text x="496" y="110" font-size="12" fill="#185FA5">F03 关联键</text>
+  <text x="496" y="134" font-size="12" fill="#185FA5">F10 归因报表</text>
+  <text x="496" y="158" font-size="12" fill="#185FA5">F05 样本外验证</text>
+  <text x="496" y="182" font-size="12" fill="#185FA5">F07 / F08 组合层</text>
+  <text x="496" y="206" font-size="12" fill="#185FA5">F12 / F13 收尾</text>
+
+  <path d="M204 144 L254 144" fill="none" stroke="#888780" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <path d="M424 144 L474 144" fill="none" stroke="#888780" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <text x="40" y="262" font-size="12" fill="#5F5E5A">关键路径 A：§3 → F02 → F01 / F04 / F06 → F09</text>
+  <text x="40" y="282" font-size="12" fill="#5F5E5A">关键路径 B：迁移 018 → F03 → F10 / F11（可与 A 并行）</text>
+</svg>
+<div class="srcnote">两条关键路径可并行：A 不需要数据库迁移，B 依赖迁移 018。F05 验证流程独立，可全程并行推进。</div>
+</div>
+
+<h2>三、三阶段落地</h2>
+<div class="grid3">
+  <div class="phase">
+    <h4>阶段 1 · 让盈利奔跑</h4>
+    <div class="when">第 1–30 天 · 不动数据库</div>
+    <ul>
+      <li>§3 配置契约与 <code>ExecutionSettings</code></li>
+      <li>F02 盈亏比 1.5:1 硬门槛 + PlanGate</li>
+      <li>F01 结构化出场规则、保本位移、吊灯回放</li>
+      <li>F04 heat 顺序重排与 <code>reduce_only</code></li>
+      <li>F06 趋势闸门与反追高收紧</li>
+      <li>F09 stale 冻结 + 日报新鲜度横幅</li>
+    </ul>
+  </div>
+  <div class="phase b">
+    <h4>阶段 2 · 让系统看得见自己</h4>
+    <div class="when">第 31–60 天 · 迁移 018 上线</div>
+    <ul>
+      <li>F03 <code>trades.plan_id</code> + 滑点字段</li>
+      <li>标记执行收集真实成交价，报表拆双轨</li>
+      <li>F10 按信号类型的胜率与盈亏比</li>
+      <li>F11 校准台账与归因单列</li>
+      <li>逾期未执行提醒、<code>skipped</code> 终态</li>
+    </ul>
+  </div>
+  <div class="phase c">
+    <h4>阶段 3 · 让验证可信</h4>
+    <div class="when">第 61–90 天</div>
+    <ul>
+      <li>F05 训练段选参 + 滚动 walk-forward</li>
+      <li>F07 主题/相关性去重、账户池分离</li>
+      <li>F08 预算单一真源 + 温度有效性验证</li>
+      <li>F12 双均线延后一根 K 线、现金 carry</li>
+      <li>F13 空产物清理与文档数字对齐</li>
+    </ul>
+  </div>
+</div>
+
+<h2>四、数据契约 · 迁移 018</h2>
+<table>
+  <thead><tr><th>表</th><th>新增</th><th>用途</th></tr></thead>
+  <tbody>
+    <tr><td><code>trades</code></td><td><code>plan_id</code> / <code>suggested_price</code> / <code>slippage_pct</code> / <code>exec_source</code></td><td>把真实成交与建议配对，量化执行滑点</td></tr>
+    <tr><td><code>trade_plan</code></td><td><code>exit_rules_json</code> / <code>trailing_json</code> / <code>outcome_source</code> / <code>actual_fill_price</code> / <code>slippage_pct</code></td><td>结构化出场规则；区分回放与实盘</td></tr>
+    <tr><td><code>instruments</code></td><td><code>theme</code> / <code>theme_source</code></td><td>主题集中度与相关性去重</td></tr>
+    <tr><td>新表</td><td><code>position_adjustment</code></td><td>人工校准留痕，供归因显式排除</td></tr>
+  </tbody>
+</table>
+<div class="srcnote">全部 <code>ADD COLUMN IF NOT EXISTS</code> / <code>CREATE TABLE IF NOT EXISTS</code>，可重入；回滚脚本只 DROP 新列新表。历史行 <code>plan_id=NULL</code> 归入「无法归因」桶并显式计数，不用回放数据补空。SQLite 镜像建表语句必须同步补列。</div>
+
+<h2>五、配置契约 · 新增 <code>execution:</code> 节</h2>
+<table>
+  <thead><tr><th>组</th><th>关键项</th><th>默认值</th><th>替代的硬编码</th></tr></thead>
+  <tbody>
+    <tr><td>盈亏比</td><td><code>min_risk_reward</code></td><td>1.5</td><td><code>order_plan.py:669</code> 的 1.0 软警告</td></tr>
+    <tr><td>止损</td><td><code>stop_atr_multiple.{stock,etf,fund,long_term_fund}</code></td><td>1.5 / 1.5 / 1.5 / 6.0</td><td><code>indicators.py:48-52</code> 常量</td></tr>
+    <tr><td>止盈</td><td><code>take_profit_ladder</code></td><td>[[3.0, 0.33], [6.0, 0.33]]</td><td>2ATR/4ATR × 33%（与止损几乎等距）</td></tr>
+    <tr><td>跟踪</td><td><code>trailing_atr_multiple</code> / <code>breakeven_after_tier1</code></td><td>3.0 / true</td><td>只有文本没有执行</td></tr>
+    <tr><td>入场</td><td><code>trend_gate_enabled</code> / <code>overheat_ret_1y</code> / <code>overheat_action</code></td><td>true / 0.30 / reject</td><td>无闸门 / 0.60 双条件 / 只扣分</td></tr>
+    <tr><td>组合</td><td><code>max_theme_weight</code> / <code>missing_stop_risk_proxy</code></td><td>0.25 / 0.15</td><td>无主题约束 / 漏计风险</td></tr>
+    <tr><td>时间</td><td><code>max_holding_days</code> / <code>stop_confirm</code></td><td>null / intraday</td><td>无时间止损、无确认模式</td></tr>
+  </tbody>
+</table>
+<div class="srcnote">另改：<code>RiskBudgetSettings.max_positions</code>、<code>ScoringSettings.cash_by_regime</code>、<code>SimulationSettings.cash_annual_yield</code>（默认 0 保持兼容）；四处单票上限统一到 <code>risk_budget.max_weight_per_position</code>。</div>
+
+<h2>六、验收矩阵（摘要）</h2>
+<table>
+  <thead><tr><th>修复</th><th>可证伪的验收标准</th></tr></thead>
+  <tbody>
+    <tr><td><span class="tag p0">P0</span> F01 出场</td><td>构造行情（入场 10 / 止损 9 / 首档 11 / 次档 12 / 最高 13 / 回落 11.5）下 <code>outcome="trailing_exit"</code>，分档加权净收益与手工计算一致；报告含固定单与浮动单两段且价格正确</td></tr>
+    <tr><td><span class="tag p0">P0</span> F02 盈亏比</td><td><code>rr=1.2</code> → blocked、<code>shares=0</code>、不进风险预算；改 <code>min_risk_reward=1.0</code> 后通过</td></tr>
+    <tr><td><span class="tag p0">P0</span> F03 闭环</td><td>滑点符号按买卖分侧正确；报表默认 actual；用户确认的 outcome 不被回放覆盖；撤销成交回退计划状态</td></tr>
+    <tr><td><span class="tag p0">P0</span> F04 风控</td><td>持仓占满预算时新开仓全部 blocked；无止损持仓被估算计入并标注「估算」；缩放后仍超限则 reduce_only</td></tr>
+    <tr><td><span class="tag p1">P1</span> F05 验证</td><td>敏感性窗口 = 训练段；<code>ineffective_param</code> 报警；<code>validation.json</code> 含非空 <code>win_rate</code>；验证段只评估一次</td></tr>
+    <tr><td><span class="tag p1">P1</span> F06–F08</td><td>下降趋势 buy 被拒、涨幅 40% 候选被剔除；3 只同主题只留 1 只且落选留痕；三处预算数值一致</td></tr>
+    <tr><td><span class="tag p2">P2</span> F09–F13</td><td>stale 时无 tradable 计划且日报首屏含固定声明句；逾期条数进日报；双均线信号延后一根 K 线；空产物清理</td></tr>
+  </tbody>
+</table>
+<div class="srcnote">全局回归底线：现有 1282 passed / 8 skipped 不得减少；<code>ruff check app/ tests/ scripts/</code> 零告警；<code>npm run build</code> 通过；迁移 018 在 PostgreSQL 与 SQLite 镜像双跑通过。</div>
+
+<h2>七、明确不做</h2>
+<div class="card">
+  <table style="margin:0"><tbody>
+    <tr><td>不接券商 API、不自动挂单、不实现撤单重挂状态机</td><td>程序不下单的产品边界不变</td></tr>
+    <tr><td>不引入付费或外部行情数据源</td><td>趋势、量能、相关性全部用本地 <code>daily_bars</code></td></tr>
+    <tr><td>不把 LLM / 事件因子接回决策链路</td><td>IC −0.006、命中率 49.5%，已正确下线</td></tr>
+    <tr><td>不让反馈结果自动改写配置参数</td><td>只产出人工确认建议，避免自动过拟合</td></tr>
+    <tr><td>不在本方案内重做选股模型</td><td>F05 只把验证流程改干净；结论可能是「某策略无优势应下线」，届时按下线处理而非继续调参</td></tr>
+  </tbody></table>
+</div>
+
+<div class="callout">
+  <strong>对结果保持诚实：</strong>阶段 1 不提高信号命中率，但通过修复盈亏比结构直接改善期望收益，确定性最高；阶段 2 上线真实成交反馈后，报表上的胜率<strong>短期可能下降</strong>——因为开始计入滑点与漏执行，这是真实水平显现；阶段 3 可能得出「策略无统计优势」的结论。三项完成前，任何「胜率提升到 X%」的数字都不可信。
+</div>
+
+<div class="disclaimer">
+  <strong>免责声明</strong>：以上内容基于公开数据和量化分析，仅供参考，不构成投资建议。市场有风险，投资需谨慎。任何投资决策应结合个人风险承受能力、资金状况和投资目标独立判断，必要时咨询持牌专业机构。过往表现不预示未来收益。
+</div>
+</div>
+</body>
+</html>

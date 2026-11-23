@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ashare-fund-copilot · 金融专业视角功能与流程审查</title>
+<style>
+  :root{
+    --bg:#f7f8fa; --card:#ffffff; --ink:#1a1d24; --sub:#5b6472; --line:#e3e7ee;
+    --red:#b3261e; --redbg:#fdecea; --amber:#9a6700; --amberbg:#fff6e0;
+    --green:#1b7f4b; --greenbg:#e8f5ee; --blue:#1f5fa8; --bluebg:#eaf1fb;
+    --mono:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;line-height:1.7;font-size:14.5px}
+  .wrap{max-width:1080px;margin:0 auto;padding:32px 22px 80px}
+  header h1{font-size:26px;margin:0 0 6px}
+  header .meta{color:var(--sub);font-size:13px;margin-bottom:24px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px 22px;margin:0 0 18px;box-shadow:0 1px 2px rgba(20,30,50,.03)}
+  h2{font-size:19px;margin:34px 0 14px;padding-left:11px;border-left:4px solid var(--blue)}
+  h3{font-size:15.5px;margin:22px 0 8px}
+  p{margin:8px 0}
+  .tldr{background:linear-gradient(180deg,#fff,#fbfcfe);border-left:5px solid var(--red)}
+  .tldr .verdict{font-size:16.5px;font-weight:700;color:var(--red);margin-bottom:8px}
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:16px 0}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
+  .kpi .n{font-family:var(--mono);font-size:21px;font-weight:700;color:var(--red)}
+  .kpi .l{font-size:12px;color:var(--sub);margin-top:4px}
+  table{width:100%;border-collapse:collapse;margin:10px 0;font-size:13.5px}
+  th,td{border:1px solid var(--line);padding:9px 11px;text-align:left;vertical-align:top}
+  th{background:#f2f5f9;font-weight:600}
+  td.num{font-family:var(--mono);text-align:right}
+  .tag{display:inline-block;padding:1px 8px;border-radius:20px;font-size:11.5px;font-weight:600;white-space:nowrap}
+  .p0{background:var(--redbg);color:var(--red)}
+  .p1{background:var(--amberbg);color:var(--amber)}
+  .good{background:var(--greenbg);color:var(--green)}
+  .info{background:var(--bluebg);color:var(--blue)}
+  .bars{margin:14px 0}
+  .bar-row{display:flex;align-items:center;gap:10px;margin:9px 0}
+  .bar-row .lab{width:210px;font-size:13px;color:var(--sub);text-align:right;flex-shrink:0}
+  .bar-track{flex:1;background:#eef1f6;border-radius:5px;height:22px;position:relative;overflow:hidden}
+  .bar-fill{height:100%;border-radius:5px;display:flex;align-items:center;justify-content:flex-end;padding-right:8px;color:#fff;font-family:var(--mono);font-size:12px;font-weight:600}
+  .bar-fill.a{background:#c9ced8}.bar-fill.b{background:#e0a33a}.bar-fill.c{background:var(--red)}
+  .note{background:var(--bluebg);border-left:4px solid var(--blue);padding:10px 14px;border-radius:0 8px 8px 0;margin:12px 0;font-size:13px}
+  .warn{background:var(--amberbg);border-left:4px solid var(--amber);padding:10px 14px;border-radius:0 8px 8px 0;margin:12px 0;font-size:13px}
+  .disclaimer{background:#f0f1f3;border:1px solid var(--line);border-radius:8px;padding:12px 16px;color:var(--sub);font-size:12.5px;margin-top:30px}
+  code{font-family:var(--mono);background:#f0f2f6;padding:1px 5px;border-radius:4px;font-size:12.5px}
+  .src{color:var(--sub);font-size:12px}
+  ul{margin:8px 0 8px 4px;padding-left:20px}li{margin:4px 0}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media(max-width:760px){.kpis,.grid2{grid-template-columns:1fr}.bar-row .lab{width:120px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>ashare-fund-copilot · 金融专业视角功能与流程审查</h1>
+  <div class="meta">审查日期 2026-11-20 · 口径：项目自身可复现产物 + 生效配置 + 源码实地核查 · 仅审查与建议，未改动任何代码或数据</div>
+</header>
+
+<div class="card tldr">
+  <div class="verdict">一句话结论：这是一份“工程诚实度远超同类个人项目、但金融结论尚未成立”的系统——短板不在功能多少，而在“没有任何统计证据支持策略有正超额，且已验证的最优参数至今未在生产生效”。</div>
+  <p>把项目当成“投研纪律执行 + 成本控制 + 诚实记账”的工具，它是优秀的；把它当成“能稳定跑赢”、尤其是能实现用户“保守 + 年化 20%”目标的工具，当前证据不支持。最该做的不是继续加信号，而是<b>先补上干净的样本外验证、把验证结论接回生产参数、并把因子体系从单腿动量扩到估值/质量/红利</b>。</p>
+  <div class="kpis">
+    <div class="kpi"><div class="n">0.296</div><div class="l">DSR（门槛 0.95）· 不晋级</div></div>
+    <div class="kpi"><div class="n">0.62</div><div class="l">置换检验 p（最佳 Sharpe）</div></div>
+    <div class="kpi"><div class="n">−0.66</div><div class="l">Walk-forward OOS t 值</div></div>
+    <div class="kpi"><div class="n">5 处</div><div class="l">已验证参数未在生产生效</div></div>
+  </div>
+  <div class="src">来源：<code>data/admission_report.json</code>（2026-11-19）、<code>data/walk_forward.json</code>（2026-11-13）、<code>config.yaml</code>（当日核对）</div>
+</div>
+
+<div class="card" style="border-left:5px solid var(--green)">
+  <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
+    <span class="tag good">修复进展 2026-11-20</span>
+    <b>代码层可修的四类问题已落地；研究结论类问题不能靠代码"修好"</b>
+  </div>
+  <table>
+    <tr><th style="width:34%">问题</th><th style="width:12%">状态</th><th>落地内容</th></tr>
+    <tr><td>验证—生产脱节（5 处参数未回接且无披露）</td><td><span class="tag good">已修</span></td><td>新增参数一致性闸门：<code>afc doctor</code> / <code>afc param-check</code> / <code>GET /api/param-consistency</code> / 总览横幅；按准入三态定性，<b>不自动改配置</b>（未准入解不上生产）。</td></tr>
+    <tr><td>组合波动是 Σwσ 近似、回撤是"各自离高点"平均</td><td><span class="tag good">已修</span></td><td>Ledoit-Wolf 收缩协方差 + 复制组合净值回撤，并披露方法（<code>covariance_shrinkage</code> / <code>replica_current_weights</code>）。</td></tr>
+    <tr><td>缺尾部风险画像（VaR/CVaR/压力测试）</td><td><span class="tag good">已修</span></td><td>历史 VaR/CVaR(95/99)、自举蒙特卡洛、5 个历史情景、压力期相关性；数据不覆盖的情景（2015/2018）如实标"不可用"。</td></tr>
+    <tr><td>标的池过小 → 参数不可识别</td><td><span class="tag good">已披露</span></td><td>闸门点名 A/C 2 只、B 3 只；扩池属研究项，不擅自改（会改变策略行为）。</td></tr>
+    <tr><td>无 alpha 证据 / holdout 已消费 / 纯动量因子 / 缺债券黄金</td><td><span class="tag p1">不可代码修复</span></td><td>属实证结论与数据缺口：需未来 6–12 个月前向纸面 + 多重检验准入 + 补数据；已在 README 与修复文档固定披露。</td></tr>
+  </table>
+  <div class="src">详细证据与验证记录：<code>docs/financial-review-fixes-2026-11-20.md</code></div>
+  <div style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px">
+    <span class="tag info">下一步执行结果 2026-11-20 下午</span>
+    <ul style="margin:8px 0 0;font-size:13px">
+      <li><b>前向纸面晋级闸门</b>：准入通过但纸面 &lt;120 天 → 一律"不回接属预期"；当前纸面 2/120 天，闸门已接入 doctor / param-check / API / 总览。</li>
+      <li><b>债券/黄金</b>：审查中"缺数据"的前提过时——511010/511260/511090/518880/159934/513100 已在库并同步至 2026-11-19；真正缺口是生产组合未使用（见扩池）。</li>
+      <li><b>出场规则 A/B</b>（6,074 只、7.5 万笔/臂）：止损纪律 vs 纯死叉，配对差 +2.89pp/标的（中位 +13.1pp）、单侧 p=0.003 → <b>显著为正但幅度有限</b>（≈0.44pp/年，盈亏因子略降）——保留止损有依据，它是降尾部手段而非收益引擎。</li>
+      <li><b>扩池影子实验</b>（不改生产配置）：C 池 2→7 只（+黄金/纳指/国债），6 年总收益 −2.7%→+32.5%、回撤 −19.7%→−10.0%、夏普 −0.27→+0.40，top_n 档位差 1.4pp→4.1pp（参数恢复可识别）；<b>全区间单段、非样本外，只支持"进入前向纸面跟踪"，不构成晋级证据</b>。</li>
+      <li><b>估值/质量/红利因子</b>：本地无财务数据，维持"不抢跑"排序，未执行。</li>
+    </ul>
+  </div>
+</div>
+
+<h2>0. 先厘清一个定位问题：目标与能力不匹配</h2>
+<div class="card">
+  <p>README / STRATEGY_RESEARCH 记载用户目标为“保守 + 年化 20%”。金融上这构成<b>不可能三角</b>：保守（低波动、最大回撤受限于 −15%）+ 年化 20%，隐含夏普比需长期 &gt; 1.0。而项目自测最佳夏普仅 <b>0.354</b>，且明确承认“3 年样本下最小可检测夏普约 1.13”——即<b>当前数据物理上既无法证明达标、实测也远未达标</b>（C 双动量全区间年化约 3.2%，同期沪深300ETF 约 +2.24%）。</p>
+  <div class="note">优化建议：把产品目标从“预测收益/提高胜率”改写为“用纪律和成本控制，在可承受回撤内尽量跟上宽基、并诚实披露不确定性”。这一定位调整已在项目的 win-rate-review 文档中提出，但尚未成为产品层面的正式口径，也未在总览/日报首屏固定呈现。</div>
+</div>
+
+<h2>1. 策略与 Alpha 层（核心短板）</h2>
+<div class="card">
+  <p>这是全项目最需要修的一层。以下问题按对“期望收益”的杀伤力排序。</p>
+  <div class="bars">
+    <div style="font-size:13px;color:var(--sub);margin-bottom:6px">夏普能力 vs 各类门槛（柱长为示意刻度，数值为实测/门槛）</div>
+    <div class="bar-row"><div class="lab">实测最佳夏普</div><div class="bar-track"><div class="bar-fill c" style="width:31%">0.354</div></div></div>
+    <div class="bar-row"><div class="lab">噪声基准 SR0</div><div class="bar-track"><div class="bar-fill b" style="width:66%">0.745</div></div></div>
+    <div class="bar-row"><div class="lab">最小可检测夏普</div><div class="bar-track"><div class="bar-fill b" style="width:100%">1.132</div></div></div>
+  </div>
+  <table>
+    <tr><th style="width:22%">问题</th><th style="width:9%">级别</th><th>事实与证据</th><th style="width:34%">优化方向</th></tr>
+    <tr><td>无统计显著正收益</td><td><span class="tag p0">P0</span></td><td>DSR 0.2959 &lt; 0.95；20 万次置换检验 p=0.62125；walk-forward 12 折 OOS 均值 −1.05%、t=−0.664、p=0.747；“luck_share_of_advantage”=1.106（优势可由运气完全解释）。</td><td>不要因回测好看上线新因子；把已落地的 U1 准入体系设为所有新增策略的强制闸门；在总览固定展示“当前无显著超额”状态。</td></tr>
+    <tr><td>胜率 92% 是统计假象</td><td><span class="tag p0">P0</span></td><td>全区间 PF 仅 1.166（A 策略 0.891），2026 年 OOS 胜率 90.9% 但收益 −2.2%——典型“小赚大赔”，期望为负。</td><td>考核指标从“胜率”改为“期望收益 / PF / 盈亏分布”；收紧“小赚快跑、大亏死扛”的出场结构（首档盈亏比已提至≈2:1，需验证其真实贡献）。</td></tr>
+    <tr><td>验证—生产脱节</td><td><span class="tag p0">P0</span></td><td>admission_report 记录 5 处最优参数未写入 config；今日核对 <code>config.yaml</code> 仍是旧值（A.slow_window 120 vs 150、A.rebalance_days 20 vs 10、A.target_vol 0.12 vs 0.09、B.smoothing 0.35 vs 0.6、C.lookback_days 120 vs 180）。</td><td>建立“参数冻结 + 单一真源 + 启动一致性断言”：生产配置与 <code>selected_params.json</code> 不符时启动即告警/拒绝，杜绝“验证的是一套、跑的是另一套”。</td></tr>
+    <tr><td>干净的样本外已被消费</td><td><span class="tag p0">P0</span></td><td><code>walk_forward_split_20261119.json</code> 明示 2025-01-01 起属“已消费 holdout”，不能再当独立样本外；12 折 OOS 被反复用于选参。</td><td>重建独立样本外：purged walk-forward + 参数冻结 + <b>前向纸面跟踪</b>（项目已有 paper_tracking 模块），用未来 6–12 个月真新鲜数据做裁决。</td></tr>
+    <tr><td>核心因子单腿且 IC 为负</td><td><span class="tag p0">P0</span></td><td><code>score_candidate</code> 全为价格动量/收益/回撤，零估值/质量/红利；<code>screen_factor_validation.json</code>：ret_1m/3m/6m/1y 平均 IC 全为负（−0.088~−0.007），|t| 均 &lt; 2。</td><td>引入估值（PE/PB 分位）、质量（ROE/现金流）、红利因子并做行业/市值中性化；在此之前，分数只能当“排序启发式”，不得当“预期收益估计”写入方案。</td></tr>
+    <tr><td>参数不可识别 / 过拟合风险</td><td><span class="tag p1">P1</span></td><td>C 的 <code>top_n</code>(1/2/3) 与 <code>switch_buffer</code>(0/0.02/0.05) 多档结果完全相同，诊断 <code>unidentifiable_in_universe</code>；135 次试验族错误率极高，最佳 Sharpe 低于噪声基准。</td><td>扩大 ETF 池（现每账户仅 2 只）后再谈参数识别；所有批量参数搜索强制走多重检验（DSR/Bonferroni）并登记试验簿。</td></tr>
+    <tr><td>市场温度权重未经验证</td><td><span class="tag p1">P1</span></td><td>五因子权重（趋势 .3/量能 .2/估值 .2/资金 .15/情绪 .15）为人工设定；“估值”仅是指数点位 3 年分位代理，未接 PE/PB；温度仓位闸门当前关闭（<code>temperature_gate_enabled: false</code>）。</td><td>先验证温度对未来收益/回撤的解释力，验证通过前维持“只展示、不硬约束仓位”的现状（这是正确选择）；不要把展示型指标偷偷接进决策。</td></tr>
+  </table>
+</div>
+
+<h2>2. 组合构建与资产配置层</h2>
+<div class="card">
+  <table>
+    <tr><th style="width:22%">问题</th><th style="width:9%">级别</th><th>事实与证据</th><th style="width:34%">优化方向</th></tr>
+    <tr><td>组合波动/回撤是近似代理</td><td><span class="tag p1">P1</span></td><td><code>estimate_portfolio_vol</code> 用 Σwσ（无协方差矩阵，保守上界）；<code>portfolio_drawdown_proxy</code> 按个股离一年高点加权，覆盖率 &lt;80% 不估计。</td><td>引入协方差矩阵（Ledoit-Wolf 收缩）与真正的组合回撤序列；在 UI 标“近似估计”，避免把代理当量化的风险承诺。</td></tr>
+    <tr><td>实质分散不足</td><td><span class="tag p1">P1</span></td><td>A/B/C 三账户 universe 各仅 2–3 只标的；A/C 高度集中。虽通过“universe 互不相交”解决了“假分散”，但组合层真实风险仍押在少数 ETF。</td><td>扩 ETF 池至 ≥5–8 只、覆盖红利/黄金/债券/海外等低相关资产，再谈风险平价；引入风险预算（按风险贡献而非资金比例）。</td></tr>
+    <tr><td>低相关资产缺失</td><td><span class="tag p1">P1</span></td><td>数据层无债券 ETF 日线、无黄金/QDII，全天候/股债负相关（约 −0.15~−0.20）的配置基础不具备。</td><td>优先补债券 ETF 与黄金日线；这是提升组合稳定性 ROI 最高的数据投入，且能直接支撑真正的多资产配置。</td></tr>
+    <tr><td>危机相关性未建模</td><td><span class="tag p1">P1</span></td><td>相关性窗口固定 60 天、阈值 0.80；压力情形下相关性从 0.3 跃升至 0.9 的常识未被纳入。</td><td>用滚动相关 + 压力相关性双口径，theme/相关性去重在危机情形下自动收紧上界。</td></tr>
+  </table>
+</div>
+
+<h2>3. 风控层</h2>
+<div class="card">
+  <table>
+    <tr><th style="width:22%">问题</th><th style="width:9%">级别</th><th>事实与证据</th><th style="width:34%">优化方向</th></tr>
+    <tr><td>组合回撤硬止损从未被检验</td><td><span class="tag p1">P1</span></td><td><code>portfolio_max_drawdown=−0.15</code> 在 4 年 OOS 从未触发；−6% 压力测试使 C 显著变差（p_worse=0.033），故阈值被正确保留 −15%。</td><td>保留 −15%（这是对的），但明确标注“未在样本内触发、属未检验风控”；用构造极端情景做压力测试，而非依赖历史是否触发。</td></tr>
+    <tr><td>缺完整尾部风险画像</td><td><span class="tag p1">P1</span></td><td>仅有波动率与最大回撤；无 VaR(95/99)、CVaR/ES、蒙特卡洛分布、偏度/峰度与 EVT 尾部判断。</td><td>补齐 VaR+CVaR+蒙特卡洛（1 万路径）+ 历史情景压力测试（2015/2018/2020/2022），回答“极端情况到底亏多少”，并避免正态假设低估肥尾（A 股常见超额峰度）。</td></tr>
+    <tr><td>单笔止损无独立有效性检验</td><td><span class="tag p1">P1</span></td><td>ATR 1.5×、止盈阶梯 [3ATR,33%]/[6ATR,33%]、3ATR 吊灯、min_risk_reward=1.5 均为规则设定，未找到独立显著性检验。</td><td>用同一验证框架检验出场规则对期望收益的贡献；否则“2:1 盈亏比”等只能当纪律，不能当“已证明有效”。</td></tr>
+    <tr><td>撮合为日线近似</td><td><span class="tag p2">P2</span></td><td>涨跌停/停牌为日线近似（非真实盘口），一字板与封板用 high==low / 收盘封极值判定。</td><td>在 UI 与报告中标注“近似撮合”；只有当引入股票/打板策略时才需升级为盘口数据，当前 ETF 为主无需重投。</td></tr>
+  </table>
+</div>
+
+<h2>4. 选股 / 选基与因子验证层</h2>
+<div class="card">
+  <table>
+    <tr><th style="width:22%">问题</th><th style="width:9%">级别</th><th>事实与证据</th><th style="width:34%">优化方向</th></tr>
+    <tr><td>4433 免费数据下降级为“池内排名”</td><td><span class="tag p1">P1</span></td><td>原池 8 只 &lt; MIN_POOL_SIZE=10 → <code>pass_4433</code> 恒 False；接同花顺才走全市场同类排名（需 API Key，留空则整链跳过）。</td><td>在前端显式区分“全市场真值/池内降级”并说明样本；把“池子多大/排第几/样本够否”固定展示，避免用户误读为结论。</td></tr>
+    <tr><td>因子验证截面太少</td><td><span class="tag p1">P1</span></td><td>仅 12 个截面，可检测 IC 下限约 0.10–0.13，物理上测不到 0.03 量级的有效因子；补退市股后结论未变（方向向下，可信）。</td><td>扩历史截面、补行业/市值中性化后再评估；测试阈值内“测不到”不等于“因子无效”，要在报告中说清。</td></tr>
+    <tr><td>数据依赖质量治理</td><td><span class="tag p2">P2</span></td><td>flow-audit 记录多起“内部空洞被判已覆盖、传输故障当无数据、水位可后退”等静默丢数，虽已全部修复，但说明数据层架构脆弱。</td><td>把“写入即做缺口校验、水位只进不退、失败不可伪装成无数据”固化为不可绕过的公共约束，并保留对拍工具常态化巡检。</td></tr>
+  </table>
+</div>
+
+<h2>5. 做得好、应保留的资产</h2>
+<div class="card">
+  <div class="grid2">
+    <div>
+      <h3>金融逻辑的诚实性</h3>
+      <ul>
+        <li><span class="tag good">优秀</span> 无未来函数：BarHistory 全路径裁剪 + <code>LookaheadError</code> 硬防护，T 日信号 T+1 成交。</li>
+        <li><span class="tag good">优秀</span> 细粒度成本：佣金/印花税(仅卖)/过户费/滑点/申赎费/FIFO 赎回费，场外基金未知价法 slip=0。</li>
+        <li><span class="tag good">优秀</span> 双口径收益（含分红 / 单位净值），逐日记录分红，缺记录时拒绝提供单位净值口径。</li>
+        <li><span class="tag good">优秀</span> 大量主动自我证伪文档（domain-review / win-rate-review / flow-audit / admission），偏差方向全部对用户诚实。</li>
+      </ul>
+    </div>
+    <div>
+      <h3>行为与工程纪律</h3>
+      <ul>
+        <li><span class="tag good">优秀</span> 程序不下单、待执行清单、双轨记账（actual/replay）、freshness 硬闸门、stale 拒绝生成计划。</li>
+        <li><span class="tag good">优秀</span> 红涨绿跌 + ▲▼ 不靠颜色单独表意、样本不足显式标注、数字等宽右对齐。</li>
+        <li><span class="tag good">优秀</span> 开机即追平（分析按行情水位、计划按 should_update），解决“晚开机当天不跑且不报错”。</li>
+        <li><span class="tag info">基础扎实</span> 全量 1749 passed / ruff 零告警 / 接口 53 GET 0 失败 / 页面契约 44/44。</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<h2>6. 优化路线图（按对期望收益的ROI排序）</h2>
+<div class="card">
+  <table>
+    <tr><th style="width:6%">序</th><th style="width:26%">动作</th><th>为什么排这个位置</th><th style="width:14%">前置数据</th></tr>
+    <tr><td>1</td><td><b>参数一致性闸门 + 生产回接</b></td><td>零成本、立刻消除“验证一套跑另一套”；让已有验证结论真正生效（或明示为何不生效）。</td><td>无</td></tr>
+    <tr><td>2</td><td><b>重建独立样本外 + 前向纸面跟踪</b></td><td>没有干净样本外，任何“优化”都是自欺；项目已有 paper_tracking 基础设施，边际成本低。</td><td>无（需 6–12 个月前瞻）</td></tr>
+    <tr><td>3</td><td><b>把 U1 多重检验准入设为强制闸门</b></td><td>防止新增因子用回测漂亮掩盖样本外失效，这是“避免负期望上线”的最高 ROI 防线。</td><td>无（已落地 U1）</td></tr>
+    <tr><td>4</td><td><b>扩 ETF/资产池 + 风险平价</b></td><td>解决“每账户 2 只”的假分散与参数不可识别；补债券/黄金后才能真正做多资产配置。</td><td>债券/黄金日线</td></tr>
+    <tr><td>5</td><td><b>动量评分重构（趋势质量 × R² / 波动条件化）</b></td><td>唯一直接的 alpha 杠杆：现有动量因子 |t|&lt;2 可能是“度量方式错”而非“动量无效”。</td><td>无</td></tr>
+    <tr><td>6</td><td><b>补估值/质量/红利因子 + 中性化</b></td><td>根治“只挑涨得多的、长期买贵”；需先解决财务数据缺口与因子验证基础设施。</td><td>财务数据、行业/市值</td></tr>
+    <tr><td>7</td><td><b>VaR/CVaR/蒙特卡洛 + 历史情景压力测试</b></td><td>完善风险画像，但不改变收益预期；在 alpha 未证成前优先级低于 1–6。</td><td>无</td></tr>
+  </table>
+  <div class="warn">顺序忠告：在第 1–3 项完成前，不要上线任何新因子或把任何展示型指标（如市场温度）接入仓位决策。项目自己在 <code>upgrade-from-reference-2026-11-19.md</code> 已得出同一结论——“在自建验证体系之前就上任何新因子，期望为负”。</div>
+</div>
+
+<div class="disclaimer">
+  <b>免责声明</b>：以上内容基于公开数据和量化分析，仅供参考，不构成投资建议。市场有风险，投资需谨慎。任何投资决策应结合个人风险承受能力、资金状况和投资目标独立判断，必要时咨询持牌专业机构。过往表现不预示未来收益。
+</div>
+
+</div>
+</body>
+</html>

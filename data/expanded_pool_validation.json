@@ -1,0 +1,177 @@
+{
+  "generated_at": "2026-11-20",
+  "window": [
+    "2020-11-20",
+    "2026-11-20"
+  ],
+  "pools": {
+    "orig": [
+      "159915",
+      "588000"
+    ],
+    "expanded": [
+      "159915",
+      "588000",
+      "510300",
+      "510500",
+      "518880",
+      "513100",
+      "511010"
+    ]
+  },
+  "base_params": {
+    "lookback_days": 120,
+    "top_n": 2,
+    "rebalance_days": 20,
+    "switch_buffer": 0.02,
+    "abs_momentum_floor": 0.0,
+    "target_vol": 0.12,
+    "regime_adaptive": true
+  },
+  "metrics": {
+    "total_return": {
+      "orig": -0.02666727288150128,
+      "expanded": 0.3247428234245995,
+      "delta": 0.35141009630610076
+    },
+    "max_drawdown": {
+      "orig": -0.19735430900905637,
+      "expanded": -0.10022089833962955,
+      "delta": 0.09713341066942682
+    },
+    "sharpe": {
+      "orig": -0.26625668010160985,
+      "expanded": 0.39575194995946306,
+      "delta": 0.6620086300610729
+    },
+    "trades": {
+      "orig": 273,
+      "expanded": 258,
+      "delta": -15
+    }
+  },
+  "identifiability": {
+    "orig_top_n_spread": 0.01426789449586896,
+    "orig_switch_buffer_spread": 0.058944687924750716,
+    "expanded_top_n_spread": 0.04047267234525154,
+    "expanded_switch_buffer_spread": 0.04510965680722534,
+    "note": "spread=0 表示多档结果完全相同（参数不可识别）；>0 表示档位有真实差异"
+  },
+  "sweep_expanded": [
+    {
+      "param": "top_n",
+      "value": 1,
+      "total_return": 0.365215495769851,
+      "sharpe": 0.46610423719082195,
+      "max_drawdown": -0.10556316404655208
+    },
+    {
+      "param": "top_n",
+      "value": 2,
+      "total_return": 0.3247428234245995,
+      "sharpe": 0.39575194995946306,
+      "max_drawdown": -0.10022089833962955
+    },
+    {
+      "param": "top_n",
+      "value": 3,
+      "total_return": 0.3377258573586739,
+      "sharpe": 0.4318225990870105,
+      "max_drawdown": -0.08326508467453941
+    },
+    {
+      "param": "top_n",
+      "value": "spread",
+      "total_return": 0.04047267234525154,
+      "identifiable": true
+    },
+    {
+      "param": "switch_buffer",
+      "value": 0.0,
+      "total_return": 0.3295928253768743,
+      "sharpe": 0.4044489869356512,
+      "max_drawdown": -0.10025095755644364
+    },
+    {
+      "param": "switch_buffer",
+      "value": 0.02,
+      "total_return": 0.3247428234245995,
+      "sharpe": 0.39575194995946306,
+      "max_drawdown": -0.10022089833962955
+    },
+    {
+      "param": "switch_buffer",
+      "value": 0.05,
+      "total_return": 0.28448316856964895,
+      "sharpe": 0.32960370150512497,
+      "max_drawdown": -0.0998968765017223
+    },
+    {
+      "param": "switch_buffer",
+      "value": "spread",
+      "total_return": 0.04510965680722534,
+      "identifiable": true
+    }
+  ],
+  "sweep_orig": [
+    {
+      "param": "top_n",
+      "value": 1,
+      "total_return": -0.01239937838563232,
+      "sharpe": -0.223019947546357,
+      "max_drawdown": -0.18536526976653123
+    },
+    {
+      "param": "top_n",
+      "value": 2,
+      "total_return": -0.02666727288150128,
+      "sharpe": -0.26625668010160985,
+      "max_drawdown": -0.19735430900905637
+    },
+    {
+      "param": "top_n",
+      "value": 3,
+      "total_return": -0.02666727288150128,
+      "sharpe": -0.26625668010160985,
+      "max_drawdown": -0.19735430900905637
+    },
+    {
+      "param": "top_n",
+      "value": "spread",
+      "total_return": 0.01426789449586896,
+      "identifiable": true
+    },
+    {
+      "param": "switch_buffer",
+      "value": 0.0,
+      "total_return": -0.02666727288150128,
+      "sharpe": -0.26625668010160985,
+      "max_drawdown": -0.19735430900905637
+    },
+    {
+      "param": "switch_buffer",
+      "value": 0.02,
+      "total_return": -0.02666727288150128,
+      "sharpe": -0.26625668010160985,
+      "max_drawdown": -0.19735430900905637
+    },
+    {
+      "param": "switch_buffer",
+      "value": 0.05,
+      "total_return": 0.032277415043249436,
+      "sharpe": -0.1480650211434942,
+      "max_drawdown": -0.19735430900905637
+    },
+    {
+      "param": "switch_buffer",
+      "value": "spread",
+      "total_return": 0.058944687924750716,
+      "identifiable": true
+    }
+  ],
+  "notes": [
+    "影子账户，persist=False，不写库、不改 config.yaml。",
+    "全区间单段评估，非样本外——本实验不构成晋级证据，只回答「扩池是否值得进入前向纸面」。",
+    "513100/513500 为 QDII（T+0、汇率敞口），511010 为国债 ETF：交易特征与 A 股 ETF 不同，实盘执行未建模。"
+  ]
+}

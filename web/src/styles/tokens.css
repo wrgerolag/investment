@@ -1,0 +1,115 @@
+/* ============================================================
+   Design Tokens v1.0 —— 唯一真源（与 docs/design/design-spec.html 一致）
+   组件样式零硬编码色值，全部引用这里的变量。
+   ============================================================ */
+:root {
+  /* 字体 */
+  --font-sans: Inter, "PingFang SC", "Microsoft YaHei", system-ui, -apple-system,
+    "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+
+  /* 中性阶 */
+  --bg-canvas: #f6f7f9;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f9fafb;
+  --bg-hover: #f2f4f7;
+  --border-default: #e4e7ec;
+  --border-strong: #d0d5dd;
+  --text-primary: #101828;
+  --text-secondary: #475467;
+  --text-tertiary: #667085;
+  --text-placeholder: #6e7681;
+  --text-disabled: #98a2b3;
+
+  /* 品牌 */
+  --brand-50: #eef2fe;
+  --brand-100: #dce3f9;
+  --brand-500: #3b5bdb;
+  --brand-600: #2b4acb;
+  --brand-700: #1e3aa8;
+
+  /* 行情色：红涨绿跌（A 股惯例） */
+  --up-50: #fdf0f0;
+  --up-100: #f8d7d7;
+  --up-500: #e5484d;
+  --up-600: #c62f2f;
+  --down-50: #ecfdf5;
+  --down-100: #d1fae5;
+  --down-500: #16a34a;
+  --down-600: #0a7a52;
+  --flat-600: #667085;
+
+  /* 状态色 */
+  --success-bg: #ecfdf5;
+  --success-border: #a7f3d0;
+  --success-text: #047857;
+  --warning-bg: #fffaeb;
+  --warning-border: #fedf89;
+  --warning-text: #b54708;
+  --danger-bg: #fef3f2;
+  --danger-border: #fecdca;
+  --danger-text: #b42318;
+  --info-bg: #eff8ff;
+  --info-border: #b2ccff;
+  --info-text: #175cd3;
+
+  /* 图表分类色 */
+  --cat-1: #2b4acb;
+  --cat-2: #7a5af8;
+  --cat-3: #0e9384;
+  --cat-4: #eaaa08;
+  --cat-5: #ee4d4d;
+  --cat-6: #f04438;
+  --cat-7: #12b76a;
+  --cat-8: #667085;
+
+  /* 形状 */
+  --r-sm: 4px;
+  --r-ctl: 6px;
+  --r-input: 8px;
+  --r-card: 10px;
+  --r-modal: 12px;
+  --shadow-xs: 0 1px 2px rgba(16, 24, 40, 0.05);
+  --shadow-sm: 0 1px 3px rgba(16, 24, 40, 0.1), 0 1px 2px rgba(16, 24, 40, 0.06);
+  --shadow-md: 0 4px 8px -2px rgba(16, 24, 40, 0.1), 0 2px 4px -2px rgba(16, 24, 40, 0.06);
+
+  /* ===== v1.1 证据层：观点轴（与行情红绿正交，只加不改） ===== */
+  /* 偏多 / 偏空 / 中性。符号 ＋ − · 必须与颜色同时出现，颜色不单独承担含义。 */
+  --evt-pos-600: #2b4acb;
+  --evt-pos-bg: #eef2fe;
+  --evt-pos-border: #dce3f9;
+  --evt-pos-bar: #3b5bdb;
+  --evt-neg-600: #9a3412;
+  --evt-neg-bg: #fff4ed;
+  --evt-neg-border: #fbd5be;
+  --evt-neg-bar: #c2410c;
+  --evt-neu-600: #475467;
+  --evt-neu-bg: #f2f4f7;
+  --evt-neu-border: #e4e7ec;
+  --dot-off: #e4e7ec;
+
+  /* 审计严重度：只有两档，不扩成三档 */
+  --sev-high-bg: #fef3f2;
+  --sev-high-fg: #b42318;
+  --sev-medium-bg: #fffaeb;
+  --sev-medium-fg: #b54708;
+
+  /* 图表 */
+  --chart-baseline: #e4e7ec;
+  --chart-grid: #eef1f4;
+
+  /* ===== 019 兼容别名 =====
+     审计发现若干组件引用了未定义的变量（--text-2/--text-3/--danger/
+     --border/--surface），导致 border / color / background 静默失效并
+     回退到硬编码色。这里统一映射到真源，而不是逐个改组件引用，
+     避免同一语义出现两套色值。 */
+  --text-2: var(--text-secondary);
+  --text-3: var(--text-tertiary);
+  --danger: var(--danger-text);
+  --border: var(--border-default);
+  --surface: var(--bg-surface);
+  --danger-700: #912018;
+  --overlay: rgba(16, 24, 40, 0.42);
+  --overlay-soft: rgba(16, 24, 40, 0.36);
+  --focus-ring-shadow: 0 0 0 3px rgba(43, 74, 203, 0.16);
+}

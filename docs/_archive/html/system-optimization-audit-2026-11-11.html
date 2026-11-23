@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>A股投研助手 · 胜率优化系统审查 · 2026-11-11</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+<style>
+  :root {
+    --bg: #f7f8fa;
+    --card: #ffffff;
+    --ink: #1a2230;
+    --ink-2: #4a5568;
+    --ink-3: #718096;
+    --line: #e2e8f0;
+    --red: #c0392b;
+    --red-soft: #fdecea;
+    --green: #2e9e6b;
+    --green-soft: #e8f6ef;
+    --amber: #b7791f;
+    --amber-soft: #fff7e6;
+    --blue: #2b6cb0;
+    --blue-soft: #ebf4fb;
+    --p0: #c0392b;
+    --p1: #b7791f;
+    --p2: #2b6cb0;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-size: 15px; line-height: 1.75;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 32px 24px 80px; }
+  header { border-bottom: 2px solid var(--ink); padding-bottom: 18px; margin-bottom: 28px; }
+  .kicker { font-size: 12px; letter-spacing: 2px; color: var(--ink-3); text-transform: uppercase; }
+  h1 { font-size: 28px; margin: 8px 0 6px; letter-spacing: -0.5px; }
+  .meta { font-size: 13px; color: var(--ink-3); }
+  h2 { font-size: 21px; margin: 44px 0 16px; padding-left: 12px; border-left: 4px solid var(--ink); }
+  h3 { font-size: 17px; margin: 26px 0 10px; }
+  p { margin: 10px 0; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 20px 22px; margin: 16px 0; }
+  .tldr { background: var(--card); border: 1px solid var(--line); border-left: 5px solid var(--red); border-radius: 10px; padding: 22px 24px; }
+  .tldr .lead { font-size: 19px; font-weight: 700; line-height: 1.6; }
+  .tldr .sub { color: var(--ink-2); margin-top: 10px; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 18px 0 8px; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  .stat .num { font-size: 26px; font-weight: 800; line-height: 1.2; font-variant-numeric: tabular-nums; }
+  .stat .lbl { font-size: 12px; color: var(--ink-3); margin-top: 6px; }
+  .stat .src { font-size: 11px; color: var(--ink-3); margin-top: 6px; border-top: 1px dashed var(--line); padding-top: 6px; }
+  .neg { color: var(--green); }
+  .pos { color: var(--red); }
+  .warn { color: var(--amber); }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 13.5px; }
+  th, td { border: 1px solid var(--line); padding: 9px 11px; text-align: left; vertical-align: top; }
+  th { background: #f1f4f8; font-weight: 700; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  code { background: #eef1f5; padding: 1px 5px; border-radius: 4px; font-size: 12.5px; color: #8b3a2f; }
+  .tag { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 10px; vertical-align: middle; }
+  .tag.p0 { background: var(--red-soft); color: var(--p0); }
+  .tag.p1 { background: var(--amber-soft); color: var(--p1); }
+  .tag.p2 { background: var(--blue-soft); color: var(--p2); }
+  .tag.ok { background: var(--green-soft); color: var(--green); }
+  .finding { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; margin: 14px 0; }
+  .finding .title { font-weight: 700; font-size: 16px; margin-bottom: 8px; }
+  .finding .ev { font-size: 12.5px; color: var(--ink-3); margin-top: 8px; }
+  .finding .fix { background: var(--green-soft); border-radius: 6px; padding: 9px 12px; margin-top: 10px; font-size: 13.5px; }
+  .finding .impact { background: var(--red-soft); border-radius: 6px; padding: 9px 12px; margin-top: 8px; font-size: 13.5px; }
+  .chartbox { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; margin: 16px 0; }
+  .chartbox .hd { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .chartbox .hd b { font-size: 15px; }
+  .btn { border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 4px 12px; font-size: 12px; cursor: pointer; color: var(--ink-2); }
+  .btn:hover { border-color: var(--ink-3); }
+  .chart { width: 100%; height: 320px; }
+  .fallback { padding: 40px 10px; text-align: center; color: var(--ink-3); font-size: 13px; }
+  .hidden { display: none; }
+  .srcnote { font-size: 11.5px; color: var(--ink-3); margin-top: 8px; }
+  .flow { display: flex; align-items: stretch; gap: 8px; flex-wrap: wrap; margin: 14px 0; }
+  .flow .node { flex: 1 1 150px; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 12px; text-align: center; }
+  .flow .node .t { font-weight: 700; font-size: 13px; }
+  .flow .node .d { font-size: 11.5px; color: var(--ink-3); margin-top: 4px; }
+  .flow .node.broken { border-color: var(--red); background: var(--red-soft); }
+  .flow .node.broken .t { color: var(--red); }
+  .flow .arrow { align-self: center; color: var(--red); font-weight: 800; font-size: 18px; }
+  .callout { background: var(--blue-soft); border-left: 4px solid var(--blue); border-radius: 6px; padding: 12px 16px; margin: 14px 0; }
+  .counter { background: var(--amber-soft); border-left: 4px solid var(--amber); border-radius: 6px; padding: 14px 16px; margin: 16px 0; }
+  .roadmap { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 16px 0; }
+  .phase { background: var(--card); border: 1px solid var(--line); border-top: 4px solid var(--p0); border-radius: 8px; padding: 16px; }
+  .phase.p1 { border-top-color: var(--p1); }
+  .phase.p2 { border-top-color: var(--p2); }
+  .phase h4 { margin: 0 0 8px; font-size: 15px; }
+  .phase ul { margin: 0; padding-left: 18px; font-size: 13px; }
+  .phase li { margin: 6px 0; }
+  .disclaimer { margin-top: 50px; padding: 16px 18px; background: #eef1f5; border-radius: 8px; font-size: 12.5px; color: var(--ink-2); }
+  @media (max-width: 780px) {
+    .stats, .roadmap { grid-template-columns: 1fr 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="kicker">System Audit / Win-Rate Optimization</div>
+  <h1>A股投研助手 · 胜率优化系统审查</h1>
+  <div class="meta">审查日期 2026-11-11 · 范围：信号验证 / 出场纪律 / 仓位风控 / 执行闭环 / 新增功能 · 方法：全库代码走查 + 权威验证产物复核</div>
+  <div class="meta" style="margin-top:10px;padding:10px 12px;background:#e8f6ef;border-left:4px solid #2e9e6b;color:#1a2230">
+    <strong>实施状态（2026-11-11 同日）：</strong>F01–F13 已按
+    <code>docs/fix-design-2026-11-11.md</code> 全部落地——结构化出场阶梯与吊灯回放、
+    PlanGate 硬闸门（盈亏比/趋势/浮亏不加仓/新鲜度/组合预算）、双轨记账与执行滑点、
+    组合风险顺序修正、主题去重、预算单一真源、样本外验证流程与回测口径。
+    本报告保留为**审查时点的现状快照**；带「已修复」标记的条目以代码与测试为准。
+  </div>
+</header>
+
+<div class="tldr">
+  <div class="lead">一句话结论：这套系统把「给出建议」做到了 90 分，但把「验证建议」停在了 30 分。提升胜率的最大杠杆不在调参，而在补上三个结构性断点——反馈闭环、出场纪律、验证可信度。</div>
+  <div class="sub">当前最危险的状态不是「信号不准」，而是<strong>系统无法知道自己的信号准不准</strong>，同时在盈利端提前离场、亏损端缺乏保护。在这种结构下，单纯提高入场胜率也未必提高期望收益。</div>
+</div>
+
+<div class="stats">
+  <div class="stat">
+    <div class="num warn">0.13 ~ 0.54</div>
+    <div class="lbl">三账户收益 t 检验 p 值区间——全部不显著</div>
+    <div class="src">data/validation.json · generated_at 2026-10-23</div>
+  </div>
+  <div class="stat">
+    <div class="num neg">−10.2% → +23.8%</div>
+    <div class="lbl">C 策略 lookback 由 60 改 120，全区间收益翻转</div>
+    <div class="src">validation.json sensitivity · 当前参数恰为最优档</div>
+  </div>
+  <div class="stat">
+    <div class="num neg">0 行</div>
+    <div class="lbl">移动止盈执行代码——只有一段说明文字</div>
+    <div class="src">order_plan.py:72 / plan_tracking.py 无 running_max</div>
+  </div>
+  <div class="stat">
+    <div class="num neg">0 个</div>
+    <div class="lbl">trades 表关联键——建议与真实成交无法配对</div>
+    <div class="src">app/models.py:207-229 · trades 无 plan_id</div>
+  </div>
+</div>
+
+<div class="counter">
+  <strong>先把目标说准：「胜率更高」不是最优目标。</strong><br>
+  期望收益 = 胜率 × 平均盈利 − (1 − 胜率) × 平均亏损。当前结构是<strong>首档 2ATR 卖掉 1/3（截断盈利）</strong>，而剩余仓位的移动止盈<strong>只有文字没有代码</strong>、止损不随浮盈上移（亏损无保护）。这是典型的「小赚就跑、大亏死扛」结构：即使把胜率从 55% 提到 65%，若盈亏比从 2:1 掉到 0.6:1，期望反而下降。因此优化顺序应是<strong>先修盈亏比结构 → 再提胜率 → 最后让系统自我验证</strong>。
+</div>
+
+<h2>一、五维审查总览</h2>
+<div class="chartbox">
+  <div class="hd"><b>系统各环节成熟度（基于代码审查的主观评分，满分 10）</b><button class="btn" id="t3">看数据表</button></div>
+  <div class="chart" id="chart3"></div>
+  <div id="table3" class="hidden">
+    <table><thead><tr><th>维度</th><th class="num">成熟度</th><th>判断依据</th></tr></thead><tbody>
+      <tr><td>数据可信</td><td class="num">7</td><td>成本模型、T+1、停牌、复权口径扎实；但 stale 不拦截</td></tr>
+      <tr><td>仓位风控</td><td class="num">5</td><td>风险预算框架正确；持仓加入顺序错、超限不阻断</td></tr>
+      <tr><td>出场纪律</td><td class="num">3</td><td>有止损止盈与阶梯；移动止盈空转、盈亏比软门槛</td></tr>
+      <tr><td>信号验证</td><td class="num">2</td><td>三账户 p 值全不显著；无因子 IC 验证；参数疑似过拟合</td></tr>
+      <tr><td>执行闭环</td><td class="num">2</td><td>建议与成交无关联键；滑点丢失；无归因与反馈回写</td></tr>
+    </tbody></table>
+  </div>
+  <div class="srcnote">评分为本次审查依据代码事实给出的定性判断，非量化测量。</div>
+</div>
+
+<h2>二、权威验证产物复核</h2>
+<p>复核对象是项目唯一权威回测产物 <code>data/validation.json</code>（生成时间 2026-10-23，命令 <code>python scripts/validate_strategies.py --out data/validation.json</code>；训练段 2020-01-02~2022-12-31，验证段 2023-01-02~2026-10-15）。结论：<strong>工程 plumbing 可信，信号统计优势未被证实。</strong></p>
+
+<div class="chartbox">
+  <div class="hd"><b>三账户分段总收益（%）——红涨绿跌</b><button class="btn" id="t1">看数据表</button></div>
+  <div class="chart" id="chart1"></div>
+  <div id="table1" class="hidden">
+    <table><thead><tr><th>账户</th><th class="num">训练段</th><th class="num">验证段</th><th class="num">全区间</th><th class="num">全区间 p 值</th><th class="num">交易数</th></tr></thead><tbody>
+      <tr><td>A 慢趋势</td><td class="num neg">−1.79%</td><td class="num neg">−1.16%</td><td class="num pos">+6.56%</td><td class="num">0.329</td><td class="num">141</td></tr>
+      <tr><td>B 逆波动</td><td class="num pos">+6.05%</td><td class="num pos">+2.83%</td><td class="num pos">+8.77%</td><td class="num">0.257</td><td class="num">194</td></tr>
+      <tr><td>C 双动量</td><td class="num pos">+13.06%</td><td class="num pos">+11.05%</td><td class="num pos">+23.84%</td><td class="num">0.132</td><td class="num">279</td></tr>
+    </tbody></table>
+  </div>
+  <div class="srcnote">来源：data/validation.json（generated_at 2026-10-23）。三个账户收益 t 检验 p 值均 &gt; 0.10，无法拒绝「收益来自随机」的原假设。全区间夏普：A −0.117 / B −0.106 / C 0.186。</div>
+</div>
+
+<div class="chartbox">
+  <div class="hd"><b>C 双动量 lookback 参数敏感性（全区间总收益 %）</b><button class="btn" id="t2">看数据表</button></div>
+  <div class="chart" id="chart2"></div>
+  <div id="table2" class="hidden">
+    <table><thead><tr><th>lookback_days</th><th class="num">60</th><th class="num">120（当前值）</th><th class="num">180</th></tr></thead><tbody>
+      <tr><td>全区间总收益</td><td class="num neg">−10.17%</td><td class="num pos">+23.84%</td><td class="num pos">+13.56%</td></tr>
+      <tr><td>全区间夏普</td><td class="num neg">−0.444</td><td class="num pos">0.186</td><td class="num pos">0.026</td></tr>
+    </tbody></table>
+  </div>
+  <div class="srcnote">来源：data/validation.json sensitivity。当前参数 120 恰好是全扫描最优档，60 与 180 显著更差甚至转负——过拟合的典型特征。另：<code>target_vol</code> 三档（0.09/0.12/0.16）收益完全相同（均 +6.56%），实为参数被 REGIME_BEHAVIOR 覆盖、未生效；README 将此误解释为「缩放被上限截断」。</div>
+</div>
+
+<div class="callout">
+  <strong>一个必须纠正的认知：</strong>项目文档称「样本外未过拟合」，依据是训练段与验证段都为正。但参数敏感性是在<strong>全区间</strong>扫描后选定 120 的——用测试集结果选参数，验证段就不再干净。正确做法是<strong>在训练段内冻结参数，再只在验证段跑一次</strong>；或做逐年滚动 walk-forward。这个修正不会让收益变好，但会让「到底有没有优势」这个问题有答案，而这是后续所有优化的地基。
+</div>
+
+<h2>三、P0 · 直接决定实盘期望的四项</h2>
+
+<div class="finding">
+  <div class="title"><span class="tag p0">P0-1</span> 移动止盈只有文字，没有一行执行代码</div>
+  <div class="ev">证据：<code>app/analysis/order_plan.py:66-72</code> 定义 <code>TAKE_PROFIT_ATR_LADDER=((2.0,0.33),(4.0,0.33))</code> 和 <code>TRAILING_ATR_MULTIPLE=3.0</code>，<code>:611-618</code> 生成 <code>trailing_stop_note</code> 文本；全库检索 <code>running_max</code> / 跟踪执行逻辑在 <code>plan_tracking.py</code> 中零命中，结局判定只看固定 <code>stop_price</code> 与第一档 <code>take_profit</code>（<code>:314</code> / <code>:332</code>），追踪层只取 <code>items[0]</code>（<code>:546</code>）。</div>
+  <div class="impact"><strong>对胜率的实际影响：</strong>2ATR 首档卖 1/3 锁利，剩下 2/3 既没有随价格上移的止损，也没有程序化离场，实际多半拿到止损或过期。盈利被截断、亏损被放任，盈亏比结构性坍塌。</div>
+  <div class="fix"><strong>最小修复：</strong>在 <code>track_one</code> 维护 <code>running_max</code>，实现 <code>close ≤ running_max − trailing_distance</code> 时对剩余仓位离场；第一档止盈触发后把剩余仓位止损上移到成本价，第二档后上移到 <code>entry+2ATR</code>；追踪层逐档处理而非只取首档。</div>
+</div>
+
+<div class="finding">
+  <div class="title"><span class="tag p0">P0-2</span> 盈亏比门槛形同虚设，首档止盈与止损几乎等距</div>
+  <div class="ev">证据：<code>order_plan.py:669-673</code> 当 <code>risk_reward &lt; 1.0</code> 时只 <code>plan.risks.append(...)</code>，不设 <code>blocked</code>、不减仓位、不跳过推荐；<code>plan.tradable</code>（<code>:222</code>）只看动作和股数。首档 2ATR ÷ 止损 2ATR ≈ 1:1，低波标的被最小止损距离挤压后甚至 &lt;1。</div>
+  <div class="impact"><strong>对胜率的实际影响：</strong>负期望交易照样落库、照样推荐。没有最低盈亏比门槛，胜率再高也只是在做无效换手。</div>
+  <div class="fix"><strong>最小修复：</strong>设 <code>MIN_RR=1.5</code>（默认）硬门槛，不足则 <code>blocked</code>；首档止盈拉到 3ATR 或把止损收至 1.5ATR；把盈亏比、止损倍数、止盈阶梯从常量下沉到 <code>config.yaml</code>（当前全部写死不可配）。</div>
+</div>
+
+<div class="finding">
+  <div class="title"><span class="tag p0">P0-3</span> 建议与成交没有关联键，系统永远不知道自己建议得对不对</div>
+  <div class="ev">证据：<code>app/models.py:207-229</code> 的 <code>trades</code> 表只有 <code>code/trade_date/side/price/shares/fee/amount/notes</code>，无 <code>plan_id</code> / <code>signal_id</code> / <code>slippage</code>。<code>mark_plan_executed</code>（<code>plan_tracking.py:573-666</code>）与 <code>mark_action_plan_status</code>（<code>action_plan.py:824</code>）均明确「只改状态、不写持仓」；前端 <code>web/src/pages/Plan.tsx:41</code> 调用 <code>trackPlan(id, {})</code> 传空对象，<code>fill_price</code> 缺失时系统把建议价原样回填（<code>plan_tracking.py:636-640</code>）。</div>
+  <div class="impact"><strong>对胜率的实际影响：</strong>页面上的「成交率 60%、胜率 55%」是<strong>行情回放成绩</strong>（<code>track_one</code> 只看后续 high/low，不读用户成交流水），会被误读为用户真实成绩。执行滑点从源头丢失，无法校准挂单价。</div>
+  <div class="fix"><strong>最小修复：</strong><code>trades</code> 增加 <code>plan_id</code> 与 <code>slippage_pct</code>；「标记已执行」弹窗收集 <code>fill_price/fill_date</code>；成交录入表单按计划带出建议价并写 <code>plan_id</code>；把 <code>PlanOutcomeReport</code> 拆成 <code>replayed_</code>（回放）与 <code>actual_</code>（真实成交）两轨，报表默认展示 actual。</div>
+</div>
+
+<div class="finding">
+  <div class="title"><span class="tag p0">P0-4</span> 风控「有表无闸」：持仓风险在缩放之后才加入，超限只写文案</div>
+  <div class="ev">证据：<code>trade_plan.py:608-617</code> 先 <code>scale_to_risk_budget(combined)</code> 只按新计划缩放，再 <code>portfolio_heat(combined)</code>，最后才 <code>_add_holdings_risk(...)</code>；超限唯一动作是 <code>:216</code> 的「已超限，建议缩减」文本。无止损持仓被 <code>continue</code> 跳过（<code>:79-110</code>），<code>:624-629</code> 自认「真实风险比这个数字更大」。市场温度也只对建议层生效，三个模拟仓完全不读温度；<code>stale</code> 只展示，评分/计划/日报都不检查。</div>
+  <div class="impact"><strong>对胜率的实际影响：</strong>现有持仓已吃满风险预算时，新开仓仍按「未超限」足额生成。系统性下跌中会一边报「风险超限」一边继续给买入参数，直接放大回撤。</div>
+  <div class="fix"><strong>最小修复：</strong>调整顺序为「构造含持仓的 heat → 判断是否超限 → 超限则先缩放/冻结新计划 → 重算 heat」；无止损持仓按保守代理（如市值 × 近 5 年最大回撤或 15%）计入并标注「估算」；<code>over_limit</code> 时把 <code>buy/add</code> 置为 <code>reduce_only</code>；<code>build_trade_plan</code> 入口遇 <code>stale</code> 则冻结新开仓。</div>
+</div>
+
+<h2>四、P1 · 放大或抑制上述效果</h2>
+
+<div class="finding">
+  <div class="title"><span class="tag p1">P1-5</span> 入场零趋势确认：所有推荐一律「回调买入」，下跌趋势中等于接飞刀</div>
+  <div class="ev">证据：<code>order_plan.py:481-494</code> 的 <code>entry_trigger</code> 由近 10 日低点与 <code>last−ATR</code> 取较大值算出，不含均线方向、量能判断；<code>trade_plan.py:516/567/597</code> 三处对股票、基金、加仓一律传 <code>entry_style="pullback"</code>，<code>breakout</code> 分支从未被主流程使用。反追高为「近 1 年涨幅 &gt;60% <strong>且</strong>同类前 15%」双条件，40%~50% 涨幅完全不触发，触发也只扣 6 分不构成剔除（<code>screener.py:91-96,370-397</code>）。</div>
+  <div class="impact"><strong>对胜率的实际影响：</strong>这是最直接压低入场胜率的设计——限价单「专挑下跌接货」。趋势与量能确认只存在于市场温度和模拟仓 regime，完全没进入真实推荐链路。</div>
+  <div class="fix"><strong>最小修复：</strong><code>build_order_plan</code> 入场前加闸门：收盘价在 60 日均线下方且均线向下则 <code>blocked</code>；回调触发要求当日量能不低于 20 日均量；反追高绝对下限降到 ~30% 并改为超阈值剔除。</div>
+</div>
+
+<div class="finding">
+  <div class="title"><span class="tag p1">P1-6</span> 组合无行业/主题相关性约束，A/B/C 三账户本质是同一笔动量下注</div>
+  <div class="ev">证据：个股在 <code>universe.py:182-184</code> 统一归为「权益主动」；全库无组合层相关性或行业集中度代码。三账户共用同一 <code>benchmark: "000300"</code> 与同一 <code>default_universe</code>（<code>config.yaml:227-233</code>，510300/510500/008163/...），核心信号都围绕 120 日动量。<code>planned_positions=8</code> 只是风险分母与文案（<code>trade_plan.py:393-395</code> 自述），不是持仓上限。单票上限有 4 套并存口径，其中 <code>risk_budget.max_weight_per_position</code> 定义后从未被引用。</div>
+  <div class="impact"><strong>对胜率的实际影响：</strong>名义 8 只、实质 1 个方向。相关性在极端行情会从 0.3 升到 0.9，分散收益大幅折扣；三账户同时进攻同时防守，看似多策略实为重复下注。</div>
+  <div class="fix"><strong>最小修复：</strong>给 <code>instruments</code> 增加 theme/industry 标签；同主题合计 ≤ 权益预算 25%，或 60 日收益相关 &gt; 0.8 的候选只留 1 只；让三账户使用不同 universe；统一单票上限到一处配置。</div>
+</div>
+
+<div class="finding">
+  <div class="title"><span class="tag p1">P1-7</span> 反馈不回写：系统能发现「2ATR 太紧」，但不会改参数</div>
+  <div class="ev">证据：<code>PlanOutcomeReport</code> 只按结局分组（<code>plan_tracking.py:144</code>），无按 <code>kind</code>/signal 的胜率与盈亏比；全库无基于预测结果调整 ATR 倍数、评分阈值或信号权重的代码；「自适应」一词命中的全是市场状态自适应（<code>trend_guard.py</code> 等），不是参数学习。唯一的「评估→判定→停用」闭环在事件因子上（<code>news_factor.py:265-271</code> 读 <code>research_trial.verdict</code>），且结论是 IC −0.006、命中率 49.5%，已正确下线。</div>
+  <div class="impact"><strong>对胜率的实际影响：</strong>系统永远用同一套参数。发现「止损被扫后迅速涨回」也只能写进文本提示，无法沉淀为规则。</div>
+  <div class="fix"><strong>最小修复：</strong>把事件因子的「假设→阈值→判定→登记 research_trial」范式推广到交易建议；按信号类型输出 <code>win_rate</code> / <code>profit_factor</code>；建立「反馈→参数」人工确认通道（不自动改，避免过拟合）。</div>
+</div>
+
+<div class="finding">
+  <div class="title"><span class="tag p1">P1-8</span> 市场温度与仓位映射：三套口径打架，且从未验证「防守档真的降低回撤」</div>
+  <div class="ev">证据：同一温度在文案层（<code>market_score.py:497-520</code>）、组合预算层（<code>portfolio.py:946-975</code> 用 0.9/0.8 魔法缩放）、可执行方案层（<code>action_plan.py:290-349</code>）给出不同权益比例（进攻 80%/72%/80%，防守 30%/24%/30%），现金比例 0%/25%/10% 与 15% 也不一致。温度历史分数只用于画趋势图（<code>backfill_scores.py</code> 自述），从未做「防守档 → 未来 20 日回撤」的检验。L-27「连续两天同向」只比字符串、不校验是否相邻交易日（<code>signals.py:201-227</code>）。</div>
+  <div class="impact"><strong>对胜率的实际影响：</strong>用户按一处数字执行，另一处风险假设失效；温度制度是否有效无法证伪，可能只是长期压低权益暴露而拖累收益。</div>
+  <div class="fix"><strong>最小修复：</strong>抽出 <code>target_budget(score)</code> 唯一函数三处共用；用已有 <code>market_score</code> 表做 walk-forward，按档位统计沪深300未来 20/60 日回撤分布，未显著优于恒定均衡档前把温度降级为展示信息；L-27 校验前一交易日。</div>
+</div>
+
+<h2>五、P2 · 执行质量与打磨</h2>
+<table>
+  <thead><tr><th>项</th><th>问题与证据</th><th>最小修复</th></tr></thead>
+  <tbody>
+    <tr><td><span class="tag p2">P2-9</span> 回测当日收盘成交</td><td><code>backtest.py:6-7</code> 明确「信号在收盘产生、按当日收盘价成交」，与 <code>signals.py:13</code> 的 T+1 口径矛盾，构成前视</td><td>信号延迟一根 K 线成交，或统一改走 <code>SimEngine</code>；增加「次日开盘成交」保守对照</td></tr>
+    <tr><td><span class="tag p2">P2-10</span> 日报无新鲜度横幅</td><td><code>render_report_markdown</code>（<code>__init__.py:224-482</code>）无 freshness 调用，Web 页面有红条但日报没有；也不显示 <code>expires_on</code></td><td>在日报顶部注入 stale 横幅与「数据截至 X」；每条建议旁显示有效期</td></tr>
+    <tr><td><span class="tag p2">P2-11</span> 忘记执行无提醒</td><td>调度器全部任务（<code>jobs.py:507-597</code>）无 pending 逾期扫描；pending 3 天后静默过期</td><td>日报顶部加「逾期未执行」待办区；补 <code>skipped</code> 终态与撤销成交时回退 plan 状态</td></tr>
+    <tr><td><span class="tag p2">P2-12</span> 现金 carry 未建模</td><td>防守档留 10%~25% 现金，回测中收益为 0（全库无 cash yield 代码），低估防守档收益</td><td>给 cash 加日度无风险收益率（货基 7 日年化代理）并纳入基准</td></tr>
+    <tr><td><span class="tag p2">P2-13</span> 残留空产物</td><td><code>data/validation_sensitivity.json</code> 的 train/valid/full 为空数组，与权威 <code>validation.json</code> 并存易误用</td><td>删除或重生成；README 明确唯一权威产物路径</td></tr>
+  </tbody>
+</table>
+
+<h2>六、本次新增功能的针对性审查</h2>
+<p>本轮审查范围包含上一阶段落地的三项功能，结论如下：</p>
+<table>
+  <thead><tr><th>功能</th><th>审查结论</th><th>可优化点</th></tr></thead><tbody>
+    <tr><td><strong>持仓金额自由调整</strong><br><code>/api/positions/adjust</code></td><td><span class="tag ok">设计合理</span> 折算价优先级、成本保留、备注留痕、不写成交流水均正确</td><td>它不产生成交流水，任何基于 <code>trades</code> 的胜率/归因统计都会漏掉它；建议在校准备注中记录原因并计入执行反馈台账。校准后若该标的无止损计划，需纳入 P0-4 的风险代理计算</td></tr>
+    <tr><td><strong>长短线日报清单</strong><br>「今日操作清单」</td><td><span class="tag ok">表达清晰</span> 长线次日执行 / 短线自行挂单的区分、非成交记录声明都到位</td><td>缺数据新鲜度横幅与有效期显示（P2-10）、缺逾期未执行提醒（P2-11）；条件单的<strong>跟踪止盈档位</strong>在报告里写了，但系统不跟踪（P0-1），需在文案上更明确「需手动改单」</td></tr>
+    <tr><td><strong>18:10 生成日报</strong></td><td><span class="tag ok">时点合理</span> 晚于 18:05 事件抽取、16:20 交易计划</td><td>报告在收盘后 3.5 小时生成、次日执行，中间隔夜跳空风险不受条件单保护；建议在报告中对「隔夜跳空按开盘价成交」做一次显式提示（追踪模块已有此记账口径）</td></tr>
+  </tbody>
+</table>
+
+<h2>七、90 天落地路线图</h2>
+<div class="roadmap">
+  <div class="phase">
+    <h4>阶段 1 · 让盈利奔跑（第 1–30 天）</h4>
+    <ul>
+      <li>P0-1 实现追踪止盈 + 保本位移</li>
+      <li>P0-2 盈亏比 1.5:1 硬门槛，参数下沉配置</li>
+      <li>P0-4 修正 heat 计算顺序，超限 reduce_only</li>
+      <li>为以上三项补回归测试</li>
+    </ul>
+  </div>
+  <div class="phase p1">
+    <h4>阶段 2 · 让系统看得见自己（第 31–60 天）</h4>
+    <ul>
+      <li>P0-3 trades 加 <code>plan_id</code> / 滑点字段</li>
+      <li>标记执行收集真实成交价，报表拆回放/真实双轨</li>
+      <li>P1-7 按信号类型统计胜率与盈亏比</li>
+      <li>P1-5 入场趋势闸门与反追高收紧</li>
+    </ul>
+  </div>
+  <div class="phase p2">
+    <h4>阶段 3 · 让验证可信（第 61–90 天）</h4>
+    <ul>
+      <li>参数在训练段冻结后仅验证段跑一次 + 滚动 walk-forward</li>
+      <li>P1-6 主题/相关性去重、账户 universe 分离</li>
+      <li>P1-8 温度预算单一真源 + 前瞻有效性检验</li>
+      <li>P2 全部打磨项与残留产物清理</li>
+    </ul>
+  </div>
+</div>
+
+<div class="callout">
+  <strong>预期收益的诚实说明：</strong>阶段 1 不提高「信号命中率」，但通过修复盈亏比结构直接改善期望收益，是三项中确定性最高的；阶段 2 让统计口径从「回放」变为「真实」，短期可能让报表上的胜率<strong>下降</strong>（因为开始计入滑点与漏执行），但这是真实水平的显现；阶段 3 可能得出「某策略其实没有优势」的结论，届时正确的动作是下线它，而不是继续调参。这三项都完成前，任何声称「胜率提升到 X%」的数字都不可信。
+</div>
+
+<div class="disclaimer">
+  <strong>免责声明</strong>：以上内容基于公开数据和量化分析，仅供参考，不构成投资建议。市场有风险，投资需谨慎。任何投资决策应结合个人风险承受能力、资金状况和投资目标独立判断，必要时咨询持牌专业机构。过往表现不预示未来收益。
+</div>
+</div>
+
+<script>
+function bindToggle(btnId, chartId, tableId) {
+  var btn = document.getElementById(btnId);
+  var chart = document.getElementById(chartId);
+  var table = document.getElementById(tableId);
+  btn.addEventListener('click', function () {
+    var chartVisible = chart.style.display !== 'none';
+    chart.style.display = chartVisible ? 'none' : 'block';
+    table.style.display = chartVisible ? 'block' : 'none';
+    btn.textContent = chartVisible ? '看图表' : '看数据表';
+  });
+}
+
+function initCharts() {
+  var RED = '#c0392b';
+  var GREEN = '#2e9e6b';
+
+  echarts.init(document.getElementById('chart1')).setOption({
+    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+    legend: { data: ['训练段', '验证段', '全区间'] },
+    grid: { left: 55, right: 20, top: 40, bottom: 30 },
+    xAxis: { type: 'category', data: ['A 慢趋势', 'B 逆波动', 'C 双动量'] },
+    yAxis: { type: 'value', name: '总收益 (%)' },
+    series: [
+      { name: '训练段', type: 'bar', data: [
+        { value: -1.79, itemStyle: { color: GREEN } },
+        { value: 6.05, itemStyle: { color: RED } },
+        { value: 13.06, itemStyle: { color: RED } }
+      ]},
+      { name: '验证段', type: 'bar', data: [
+        { value: -1.16, itemStyle: { color: GREEN } },
+        { value: 2.83, itemStyle: { color: RED } },
+        { value: 11.05, itemStyle: { color: RED } }
+      ]},
+      { name: '全区间', type: 'bar', data: [
+        { value: 6.56, itemStyle: { color: RED } },
+        { value: 8.77, itemStyle: { color: RED } },
+        { value: 23.84, itemStyle: { color: RED } }
+      ]}
+    ]
+  });
+
+  echarts.init(document.getElementById('chart2')).setOption({
+    tooltip: { trigger: 'axis' },
+    grid: { left: 55, right: 20, top: 40, bottom: 30 },
+    xAxis: { type: 'category', data: ['60 日', '120 日（当前）', '180 日'] },
+    yAxis: { type: 'value', name: '全区间总收益 (%)' },
+    series: [{
+      name: '总收益', type: 'line', symbolSize: 10,
+      data: [-10.17, 23.84, 13.56],
+      lineStyle: { color: RED, width: 3 },
+      itemStyle: { color: RED },
+      label: { show: true, formatter: '{c}%', position: 'top' }
+    }]
+  });
+
+  echarts.init(document.getElementById('chart3')).setOption({
+    radar: { indicator: [
+      { name: '数据可信', max: 10 },
+      { name: '仓位风控', max: 10 },
+      { name: '出场纪律', max: 10 },
+      { name: '信号验证', max: 10 },
+      { name: '执行闭环', max: 10 }
+    ]},
+    series: [{
+      type: 'radar',
+      data: [{
+        name: '当前成熟度',
+        value: [7, 5, 3, 2, 2],
+        lineStyle: { color: RED, width: 2 },
+        itemStyle: { color: RED },
+        areaStyle: { color: 'rgba(192,57,43,0.18)' }
+      }]
+    }]
+  });
+}
+
+window.onload = function () {
+  bindToggle('t1', 'chart1', 'table1');
+  bindToggle('t2', 'chart2', 'table2');
+  bindToggle('t3', 'chart3', 'table3');
+  if (typeof echarts === 'undefined') {
+    var ids = ['chart1', 'chart2', 'chart3'];
+    for (var i = 0; i < ids.length; i++) {
+      document.getElementById(ids[i]).innerHTML = '<div class="fallback">图表库未加载（离线环境），请点击右上角「看数据表」查看数据。</div>';
+    }
+    var tables = ['table1', 'table2', 'table3'];
+    for (var j = 0; j < tables.length; j++) {
+      document.getElementById(tables[j]).className = '';
+    }
+  } else {
+    initCharts();
+  }
+};
+</script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+{
+  "artifact": "tier_b_validation.json",
+  "path": "data\\tier_b_validation.json",
+  "status": "contains_consumed_holdout",
+  "status_label": "含已消费 holdout",
+  "holdout_window": [
+    "2025-01-01",
+    "2026-10-15"
+  ],
+  "evidence": {
+    "max_date_in_file": "2026-11-13",
+    "holdout_overlap": true
+  },
+  "sha256": "94d1aa9e8d11e49fa888efd91da5b1dcf8607bc65eb4813877d983e3e16937bf",
+  "size_bytes": 208432,
+  "marked_at": "2026-11-19T20:38:33",
+  "note": "文件内容覆盖 2025-01-01 起的 holdout 区间，不能作为独立样本外证据；结论只能用于回溯性描述，晋级一律走前向纸面跟踪。",
+  "original_modified": false
+}

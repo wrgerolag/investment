@@ -1,0 +1,80 @@
+{
+  "generated_at": "2026-11-19",
+  "selected_on": "train",
+  "window": [
+    "2020-01-02",
+    "2022-12-31"
+  ],
+  "params": {
+    "A-trend-guard": {
+      "fast_window": 60,
+      "slow_window": 150,
+      "rebalance_days": 10,
+      "confirm_days": 3,
+      "exit_buffer": 0.02,
+      "target_vol": 0.09,
+      "vol_window": 20,
+      "regime_adaptive": true,
+      "max_positions": 3,
+      "min_weight": 0.05
+    },
+    "B-inv-vol": {
+      "vol_window": 60,
+      "momentum_window": 120,
+      "rebalance_days": 20,
+      "smoothing": 0.6,
+      "max_single_weight": 0.45,
+      "min_weight": 0.05,
+      "target_vol": 0.11,
+      "regime_adaptive": true,
+      "defensive_symbols": []
+    },
+    "C-dual-momentum": {
+      "lookback_days": 180,
+      "top_n": 2,
+      "rebalance_days": 20,
+      "switch_buffer": 0.02,
+      "abs_momentum_floor": 0.0,
+      "target_vol": 0.12,
+      "vol_window": 20,
+      "max_single_weight": 0.55,
+      "min_weight": 0.05,
+      "regime_adaptive": true
+    },
+    "E-advice": {
+      "max_positions": 8,
+      "per_position_cap": 0.2,
+      "max_invested": 0.95
+    }
+  },
+  "rule": "训练段总收益最大（max_total_return）；失效参数不参与选择，保留当前配置",
+  "ineffective_params": [
+    {
+      "type": "ineffective_param",
+      "diagnosis": "unidentifiable_in_universe",
+      "account": "C-dual-momentum",
+      "param": "top_n",
+      "values": [
+        1,
+        2,
+        3
+      ],
+      "total_return": 0.1078,
+      "note": "多档取值回测结果完全相同，疑似该参数未生效（需复核覆盖路径）（可能是当前标的池/市况下同时通过闸门的标的不足，参数没有发挥作用的空间；扩池或市况变化后需复测）"
+    },
+    {
+      "type": "ineffective_param",
+      "diagnosis": "unidentifiable_in_universe",
+      "account": "C-dual-momentum",
+      "param": "switch_buffer",
+      "values": [
+        0.0,
+        0.02,
+        0.05
+      ],
+      "total_return": 0.1078,
+      "note": "多档取值回测结果完全相同，疑似该参数未生效（需复核覆盖路径）（可能是当前标的池/市况下同时通过闸门的标的不足，参数没有发挥作用的空间；扩池或市况变化后需复测）"
+    }
+  ],
+  "note": "参数选择只在训练段进行；验证段（OOS）只用本文件参数评估一次。本文件是建议记录，不会自动写入 config.yaml。"
+}

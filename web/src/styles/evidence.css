@@ -1,0 +1,725 @@
+/* ============================================================
+   v1.1 证据层组件样式（严格命名空间，不覆盖既有类）
+   命名前缀：evt- / factor / gate / exec / find / trial / chart
+   颜色：观点轴 --evt-*，行情轴仍是 --up-* / --down-*
+   ============================================================ */
+
+/* ---------- 0. 通用补充 ---------- */
+.badge.dashed {
+  background: transparent;
+  border: 1px dashed var(--border-strong);
+  color: var(--text-tertiary);
+}
+
+.badge.xs {
+  height: 18px;
+  padding: 0 6px;
+  font-size: 11px;
+  border-radius: var(--r-sm);
+}
+
+.badge.--block {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.badge .dot-sep {
+  width: 1px;
+  height: 9px;
+  background: currentColor;
+  opacity: 0.35;
+}
+
+/* ---------- 1. 观点方向徽章（＋ − ·） ---------- */
+.evt-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: var(--r-sm);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+.evt-badge .sign {
+  font-weight: 700;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1;
+}
+.evt-pos {
+  color: var(--evt-pos-600);
+  background: var(--evt-pos-bg);
+  border-color: var(--evt-pos-border);
+}
+.evt-neg {
+  color: var(--evt-neg-600);
+  background: var(--evt-neg-bg);
+  border-color: var(--evt-neg-border);
+}
+.evt-neu {
+  color: var(--evt-neu-600);
+  background: var(--evt-neu-bg);
+  border-color: var(--evt-neu-border);
+}
+
+/* ---------- 2. 事件行（行高 60：标题 + 元信息两行） ---------- */
+.evt-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-card);
+  background: var(--bg-surface);
+  overflow: hidden;
+}
+.evt-list > li + li {
+  border-top: 1px solid var(--border-default);
+}
+.evt-row {
+  display: grid;
+  grid-template-columns: 56px 76px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 10px 14px;
+  transition: background 120ms ease;
+}
+.evt-row:hover {
+  background: var(--brand-50);
+}
+.evt-row:focus-within {
+  background: var(--brand-50);
+  outline: 2px solid var(--brand-500);
+  outline-offset: -2px;
+}
+.evt-row__title {
+  display: block;
+  font-size: 14px;
+  line-height: 21px;
+  font-weight: 500;
+  color: var(--text-primary);
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.evt-row__title:hover {
+  text-decoration: underline;
+}
+.evt-row__meta {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.evt-row__meta .kw {
+  display: inline-block;
+  padding: 0 5px;
+  margin-left: 4px;
+  border-radius: 3px;
+  background: var(--bg-hover);
+  font-size: 11px;
+}
+.evt-row__side {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+
+/* 强度点（1–3）：颜色只表示方向，强度是另一维 */
+.dots {
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+}
+.dots i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--dot-off);
+  display: block;
+}
+.dots--pos i.on {
+  background: var(--evt-pos-600);
+}
+.dots--neg i.on {
+  background: var(--evt-neg-600);
+}
+.dots--neu i.on {
+  background: var(--evt-neu-600);
+}
+.imp {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-tertiary);
+  min-width: 22px;
+  text-align: right;
+}
+.imp--high {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.evt-time {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-tertiary);
+  min-width: 78px;
+  text-align: right;
+}
+
+/* ---------- 3. 因子卡 ---------- */
+.factor-card {
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-card);
+  background: var(--bg-surface);
+  padding: 16px;
+}
+.factor-card--na {
+  border-style: dashed;
+}
+.factor-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.factor-card__label {
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+.factor-card__date {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-disabled);
+}
+.factor-val {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 2px 0 4px;
+}
+.factor-num {
+  font-family: var(--font-mono);
+  font-size: 24px;
+  line-height: 32px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+.factor-num.pos {
+  color: var(--evt-pos-600);
+}
+.factor-num.neg {
+  color: var(--evt-neg-600);
+}
+.factor-num.neu {
+  color: var(--text-primary);
+}
+/* 样本不足：颜色只属于「可信的结论」，不可信的数值退回主文字色 */
+.factor-num.muted {
+  color: var(--text-primary);
+}
+.factor-meta {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-tertiary);
+}
+.factor-chart {
+  margin: 8px 0 4px;
+}
+.factor-axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--text-disabled);
+}
+.weak-note {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  margin-top: 8px;
+  padding: 6px 8px;
+  border-radius: var(--r-ctl);
+  background: var(--warning-bg);
+  border: 1px solid var(--warning-border);
+  color: var(--warning-text);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/* ---------- 4. 闸门卡（D 账户） ---------- */
+.gate-card {
+  position: relative;
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-card);
+  background: var(--bg-surface);
+  padding: 16px 16px 14px 19px;
+  overflow: hidden;
+}
+.gate-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: var(--border-strong);
+}
+.gate-card--blocked::before {
+  background: var(--warning-text);
+}
+.gate-card--stopped::before {
+  background: var(--border-strong);
+}
+.gate-card--running::before {
+  background: var(--success-text);
+}
+.gate-card--unconfigured {
+  border-style: dashed;
+}
+.gate-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.gate-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 600;
+  font-family: var(--font-mono);
+  flex: none;
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+}
+.gate-card--blocked .gate-icon {
+  background: var(--warning-bg);
+  color: var(--warning-text);
+}
+.gate-card--running .gate-icon {
+  background: var(--success-bg);
+  color: var(--success-text);
+}
+.gate-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.gate-desc {
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--text-secondary);
+  margin-bottom: 10px;
+}
+.gate-group {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  margin: 10px 0 4px;
+}
+.gate-conds {
+  border-top: 1px solid var(--border-default);
+}
+.cond {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 86px 92px 18px;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  border-bottom: 1px solid var(--bg-hover);
+  font-size: 12px;
+}
+.cond__name {
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cond__threshold,
+.cond__current {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--text-tertiary);
+}
+.cond__mark {
+  text-align: center;
+  font-weight: 600;
+}
+.cond.is-pass .cond__mark {
+  color: var(--success-text);
+}
+.cond.is-fail .cond__mark,
+.cond.is-fail .cond__current {
+  color: var(--danger-text);
+}
+/* 未判定：空心圆，不是 ✗ ——「没判」≠「判定失败」 */
+.cond.is-undetermined .cond__mark {
+  color: var(--text-disabled);
+}
+.cond.is-undetermined .cond__current {
+  color: var(--text-disabled);
+}
+.gate-count {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+.gate-count.warn {
+  color: var(--warning-text);
+}
+.gate-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+.gate-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: var(--r-ctl);
+  font-size: 13px;
+  line-height: 19px;
+  border: 1px solid var(--warning-border);
+  background: var(--warning-bg);
+  color: var(--warning-text);
+}
+
+/* ---------- 5. 可执行性 ---------- */
+.exec {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.exec-note {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-tertiary);
+  margin-top: 2px;
+}
+.exec-note--hard {
+  color: var(--danger-text);
+}
+.hardblock {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: var(--r-input);
+  background: var(--danger-bg);
+  border: 1px solid var(--danger-border);
+  color: var(--danger-text);
+  font-size: 12px;
+  line-height: 18px;
+}
+.softwarn {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: var(--r-input);
+  background: var(--warning-bg);
+  border: 1px solid var(--warning-border);
+  color: var(--warning-text);
+  font-size: 12px;
+  line-height: 18px;
+}
+.fund-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px 16px;
+  margin: 10px 0 0;
+  padding: 12px 0 0;
+  border-top: 1px solid var(--border-default);
+}
+.fund-facts dt {
+  font-size: 12px;
+  color: var(--text-tertiary);
+  margin-bottom: 2px;
+}
+.fund-facts dd {
+  margin: 0;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+/* ---------- 6. 审计发现 ---------- */
+.find-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-card);
+  overflow: hidden;
+  background: var(--bg-surface);
+}
+.find-row {
+  position: relative;
+  padding: 12px 14px 12px 18px;
+  border-bottom: 1px solid var(--border-default);
+}
+.find-row:last-child {
+  border-bottom: 0;
+}
+.find-row::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+}
+.find-row--high::before {
+  background: var(--danger-text);
+}
+.find-row--mid::before {
+  background: var(--warning-text);
+}
+.find-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.find-type {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.find-code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+.find-body {
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--text-secondary);
+}
+.find-body b {
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+.find-foot {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+
+/* ---------- 7. 研究台账行态 ---------- */
+.data-table tr.is-fail > td {
+  color: var(--text-tertiary);
+}
+.data-table tr.is-fail > td.name-cell {
+  color: var(--text-secondary);
+}
+/* inset 写在 td:first-child —— 表格布局下 tr 上的 box-shadow 渲染不稳 */
+.data-table tr.is-fail > td:first-child {
+  box-shadow: inset 2px 0 0 var(--danger-text);
+}
+/* 样本不足 ≠ 废案：文字不置灰，只给首列琥珀竖条 */
+.data-table tr.is-inconclusive > td:first-child {
+  box-shadow: inset 2px 0 0 var(--warning-text);
+}
+.data-table tr.is-pending > td {
+  color: var(--text-tertiary);
+}
+.ledger-note {
+  margin-left: 6px;
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+
+/* ---------- 8. 因子序列图 ---------- */
+.chart-panel {
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-card);
+  background: var(--bg-surface);
+  padding: 14px 16px 12px;
+}
+.chart-legend {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+.chart-legend i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  margin-right: 4px;
+  vertical-align: middle;
+}
+.chart-legend .lg-pos i {
+  background: var(--evt-pos-bar);
+}
+.chart-legend .lg-neg i {
+  background: var(--evt-neg-bar);
+}
+.chart-legend .lg-zero i {
+  width: 10px;
+  height: 2px;
+  border-radius: 0;
+  background: var(--border-strong);
+}
+.chart-legend .lg-ma i {
+  width: 12px;
+  height: 0;
+  border-top: 1.25px dashed var(--text-secondary);
+  border-radius: 0;
+}
+.chart-wrap {
+  position: relative;
+}
+.chart-wrap svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.chart-wrap .bar-pos {
+  fill: var(--evt-pos-bar);
+}
+.chart-wrap .bar-neg {
+  fill: var(--evt-neg-bar);
+}
+.chart-wrap .bar-zero {
+  fill: var(--border-strong);
+}
+.chart-wrap .ma-line {
+  fill: none;
+  stroke: var(--text-secondary);
+  stroke-width: 1.25;
+  stroke-dasharray: 3 3;
+  opacity: 0.7;
+}
+.chart-wrap .grid-line {
+  stroke: var(--chart-grid);
+  stroke-width: 1;
+}
+.chart-wrap .zero-line {
+  stroke: var(--chart-baseline);
+  stroke-width: 1;
+}
+.chart-wrap .chart-tick {
+  fill: var(--text-disabled);
+  font-size: 10px;
+  font-family: var(--font-mono);
+}
+.chart-wrap .axis-note {
+  fill: var(--text-disabled);
+  font-size: 10px;
+}
+/* 弱样本只淡化柱，不淡化「当日无事件」的 1px 基线 */
+.chart-wrap.weak .bar-pos,
+.chart-wrap.weak .bar-neg {
+  opacity: 0.38;
+}
+.chart-pill {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--warning-bg);
+  border: 1px solid var(--warning-border);
+  color: var(--warning-text);
+  font-size: 11px;
+  white-space: nowrap;
+}
+details.chart-data {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+details.chart-data summary {
+  cursor: pointer;
+}
+
+/* ---------- 9. 密集小卡（KPI 变体） ---------- */
+.mini-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 12px;
+}
+.mini-stat {
+  padding: 10px 12px;
+  border-radius: var(--r-input);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-default);
+}
+.mini-stat .k {
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+.mini-stat .v {
+  margin-top: 2px;
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+.mini-stat .s {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  margin-top: 1px;
+}
+
+/* ---------- 10. 页面级辅助 ---------- */
+.tabs {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--r-ctl);
+  background: var(--bg-hover);
+}
+.tabs button {
+  border: 0;
+  background: transparent;
+  padding: 5px 12px;
+  border-radius: var(--r-sm);
+  font-size: 13px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.tabs button[aria-selected="true"] {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-weight: 500;
+  box-shadow: var(--shadow-xs);
+}
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.toolbar .grow {
+  flex: 1;
+}
+.kv-list {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 14px;
+  font-size: 13px;
+}
+.kv-list dt {
+  color: var(--text-tertiary);
+}
+.kv-list dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}

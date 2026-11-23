@@ -1,0 +1,934 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ashare-fund-copilot 前端界面设计规范 v1.0</title>
+<style>
+:root{
+  --brand:#2B4ACB; --brand-hover:#1E3AA8; --brand-active:#17307E; --brand-light:#EEF2FE; --brand-border:#C7D3F5;
+  --bg:#F6F7F9; --card:#FFFFFF; --subtle:#F9FAFB; --border:#E4E7EC; --border-strong:#D0D5DD;
+  --text-1:#101828; --text-2:#475467; --text-3:#667085; --text-4:#98A2B3;
+  --up:#C62F2F; --up-bg:#FDF0F0; --down:#0A7A52; --down-bg:#ECFDF5;
+  --warn:#B54708; --warn-bg:#FFFAEB; --danger:#B42318; --danger-bg:#FEF3F2;
+  --info:#175CD3; --info-bg:#EFF8FF; --success:#067647; --neutral-bg:#F2F4F7;
+  --c1:#2B4ACB; --c2:#7A5AF8; --c3:#0E9384; --c4:#EAAA08; --c5:#EE4D4D; --c6:#F04438; --c7:#12B76A; --c8:#667085;
+  --r-ctl:6px; --r-input:8px; --r-card:10px; --r-modal:12px;
+  --shadow-xs:0 1px 2px rgba(16,24,40,.05); --shadow-sm:0 1px 3px rgba(16,24,40,.1),0 1px 2px rgba(16,24,40,.06);
+  --shadow-md:0 4px 8px -2px rgba(16,24,40,.1),0 2px 4px -2px rgba(16,24,40,.06);
+  --font:Inter,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:var(--font);background:var(--bg);color:var(--text-1);font-size:14px;line-height:1.7;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1080px;margin:0 auto;padding:48px 32px 96px}
+.cover{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:48px;margin-bottom:32px}
+.cover .kicker{color:var(--brand);font-weight:600;font-size:13px;letter-spacing:.08em;margin-bottom:12px}
+.cover h1{font-size:32px;font-weight:700;margin-bottom:8px}
+.cover .sub{color:var(--text-2);font-size:15px;margin-bottom:24px}
+.meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;font-size:13px;color:var(--text-2)}
+.meta div{background:var(--subtle);border:1px solid var(--border);border-radius:8px;padding:10px 14px}
+.meta b{color:var(--text-1);display:block;font-size:12px;margin-bottom:2px}
+section{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:32px;margin-bottom:24px}
+h2{font-size:22px;font-weight:700;padding-bottom:12px;border-bottom:2px solid var(--brand);margin-bottom:20px;display:flex;align-items:baseline;gap:10px}
+h2 .no{color:var(--brand);font-size:14px;font-weight:600}
+h3{font-size:16px;font-weight:600;margin:24px 0 10px;color:var(--text-1)}
+h4{font-size:14px;font-weight:600;margin:16px 0 6px;color:var(--text-2)}
+p{margin-bottom:10px;color:var(--text-2)}
+ul,ol{margin:0 0 12px 20px;color:var(--text-2)}
+li{margin-bottom:4px}
+table{width:100%;border-collapse:collapse;margin:12px 0 20px;font-size:13px}
+th{background:var(--subtle);text-align:left;padding:8px 10px;border:1px solid var(--border);font-weight:600;color:var(--text-2);white-space:nowrap}
+td{padding:8px 10px;border:1px solid var(--border);color:var(--text-1);vertical-align:top}
+tr:nth-child(even) td{background:#FCFCFD}
+code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--neutral-bg);border:1px solid var(--border);border-radius:4px;padding:1px 6px;font-size:12px;color:var(--brand)}
+pre{background:#0F172A;color:#E2E8F0;border-radius:10px;padding:18px;font-size:12px;line-height:1.6;overflow-x:auto;margin:12px 0 20px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+.swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px;margin:12px 0 20px}
+.sw{border:1px solid var(--border);border-radius:8px;overflow:hidden;font-size:11px}
+.sw .c{height:44px}
+.sw .t{padding:6px 8px;background:var(--card)}
+.sw .t b{display:block;color:var(--text-1);font-size:11px}
+.sw .t span{color:var(--text-3);font-family:ui-monospace,monospace}
+.badge{display:inline-block;padding:1px 8px;border-radius:6px;font-size:12px;font-weight:500;margin:0 4px 4px 0}
+.b-red{background:var(--up-bg);color:var(--up)} .b-green{background:var(--down-bg);color:var(--down)}
+.b-amber{background:var(--warn-bg);color:var(--warn)} .b-blue{background:var(--info-bg);color:var(--info)}
+.b-gray{background:var(--neutral-bg);color:var(--text-2)}
+.callout{border-left:4px solid var(--brand);background:var(--brand-light);border-radius:0 8px 8px 0;padding:12px 16px;margin:12px 0 20px;color:var(--text-1);font-size:13px}
+.callout.warn{border-color:var(--warn);background:var(--warn-bg)}
+.callout.danger{border-color:var(--danger);background:var(--danger-bg)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media (max-width:760px){.grid2{grid-template-columns:1fr}.wrap{padding:24px 16px 64px}section{padding:20px}}
+.pagecard{border:1px solid var(--border);border-radius:12px;padding:16px 18px;margin-bottom:14px;background:#FCFCFD}
+.pagecard h4{margin:0 0 4px;font-size:14px;color:var(--text-1)}
+.pagecard .route{font-family:ui-monospace,monospace;font-size:12px;color:var(--brand);background:var(--brand-light);padding:1px 8px;border-radius:6px;margin-right:8px}
+.pagecard .goal{font-size:13px;color:var(--text-2);margin-bottom:8px}
+.pagecard ul{margin:6px 0 0 18px;font-size:13px}
+.toc{columns:2;column-gap:32px;font-size:13px}
+.toc a{color:var(--text-2);text-decoration:none;display:block;padding:3px 0;break-inside:avoid}
+.toc a:hover{color:var(--brand)}
+.footer{color:var(--text-3);font-size:12px;text-align:center;margin-top:32px}
+.kbd{font-family:ui-monospace,monospace;background:var(--card);border:1px solid var(--border-strong);border-bottom-width:2px;border-radius:4px;padding:0 5px;font-size:11px;color:var(--text-1)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<!-- ============ 封面 ============ -->
+<div class="cover">
+  <div class="kicker">前端界面设计规范 · DESIGN SPECIFICATION</div>
+  <h1>ashare-fund-copilot 投研驾驶舱</h1>
+  <div class="sub">A 股为主、基金为辅的个人投资研究与组合管理程序 —— 新一代本地 Web 前端界面设计规范</div>
+  <div class="meta">
+    <div><b>版本</b>v1.2（证据层口径修订）</div>
+    <div><b>日期</b>2026-10-22（v1.1 定稿于 2026-10-20）</div>
+    <div><b>交付团队</b>UI 设计全栈专家团（视觉 / 体验 / 前端工程）</div>
+    <div><b>适用</b>React SPA 新前端（替代现有 Jinja2 + Bootstrap 看板）</div>
+    <div><b>本次增量</b>消息面 / 事件因子闸门 / 基金可执行性 / 决策审计 / 可执行方案</div>
+    <div><b>v1.2 修订</b>消息面「有事件的天数」口径与 API 契约（详见 §14.6、§14.9）：一条事件的天不成样本；<code>status</code> 细分四种"没有"；水位三元组必须可见</div>
+    <div><b>新增页面</b>消息面 <code>/news</code>（市场组）</div>
+  </div>
+</div>
+
+<!-- ============ 目录 ============ -->
+<section>
+  <h2><span class="no">00</span>目录</h2>
+  <div class="toc">
+    <a href="#s1">1. 交付概览与设计原则</a>
+    <a href="#s2">2. 信息架构与路由</a>
+    <a href="#s3">3. 视觉规范（Design Tokens）</a>
+    <a href="#s4">4. 组件划分</a>
+    <a href="#s5">5. 页面结构（14 页）</a>
+    <a href="#s6">6. 关键状态与交互说明</a>
+    <a href="#s7">7. 响应式布局</a>
+    <a href="#s8">8. 可访问性</a>
+    <a href="#s9">9. 可维护性与技术落地</a>
+    <a href="#s10">10. 页面与业务功能映射</a>
+    <a href="#s11">11. 设计决策记录（ADR）</a>
+    <a href="#s12">12. 诚实标注与产品硬约束</a>
+    <a href="#s13">13. 实施计划、风险与开放项</a>
+    <a href="#s14">14. 证据层设计增量（v1.1）</a>
+  </div>
+</section>
+
+<!-- ============ 1 概览与原则 ============ -->
+<section id="s1">
+  <h2><span class="no">01</span>交付概览与设计原则</h2>
+  <h3>1.1 本次设计范围</h3>
+  <p>为 ashare-fund-copilot（本地投研驾驶舱）设计一套全新前端界面，覆盖现有 14 个页面对应的业务功能：数据补全、市场温度、信号、组合持仓、交易计划、股票池、基金池、回测、多策略模拟仓、选股、选基、报告与设置。设计目标：<b>核心功能完整、交互路径清晰</b>；视觉上采用简洁现代的数据密集型看板风格，避免不必要的装饰、复杂动效与冗余元素。</p>
+  <h3>1.2 设计原则（按优先级排序）</h3>
+  <ol>
+    <li><b>数据优先，装饰让位</b> —— 颜色只承载语义（涨/跌/状态/资产类型），不使用装饰性插画与渐变；没有信息量的元素一律不做。</li>
+    <li><b>一屏一主问</b> —— 每个页面只有一个主导性问题和一个主操作；复杂功能拆成独立页面或二级页，不堆在一屏。</li>
+    <li><b>诚实标注</b> —— 样本不足、口径差异、数据陈旧、锁定期未知，都必须显式呈现；宁可少推荐，不可给虚假精确。</li>
+    <li><b>待执行清单心态</b> —— 程序不自动下单，所有建议以「加入待执行清单 → 标记已执行」的闭环呈现，CTA 永远不是「买入 / 卖出」。</li>
+    <li><b>状态可见</b> —— 每个数据面都有 loading / empty / error / stale 四态；长任务（补深）进度从数据库推导，重启不丢。</li>
+  </ol>
+  <h3>1.3 交付物清单</h3>
+  <table>
+    <tr><th>交付物</th><th>位置</th><th>说明</th></tr>
+    <tr><td>设计规范（本文档）</td><td><code>docs/design/design-spec.html</code></td><td>结构 / 组件 / 状态 / 交互 / 视觉 / 响应式 / a11y / 技术落地 / 业务映射的总文档</td></tr>
+    <tr><td>设计系统可运行原型</td><td><code>docs/design/design-system.html</code></td><td>单文件、零外部依赖；token 面板 + 全部组件状态矩阵，可直接作为前端验收基线</td></tr>
+    <tr><td>画布设计稿（Ardot）</td><td>「ashare-fund-copilot 投研驾驶舱 UI 设计稿」</td><td>设计系统 ×2 帧 + 总览 / 交易计划 / 持仓 / 模拟仓 4 个关键页面，可编辑</td></tr>
+  </table>
+</section>
+
+<!-- ============ 2 信息架构 ============ -->
+<section id="s2">
+  <h2><span class="no">02</span>信息架构与路由</h2>
+  <h3>2.1 导航分组（侧边栏 5 组，12 个一级页 + 2 个二级页）</h3>
+  <table>
+    <tr><th>分组</th><th>页面</th><th>路由</th><th>分组理由</th></tr>
+    <tr><td rowspan="1">今日</td><td>总览</td><td><code>/</code></td><td>每天收盘后的唯一入口：一屏回答「今天市场什么温度、我该做什么」</td></tr>
+    <tr><td rowspan="2">组合</td><td>持仓</td><td><code>/positions</code></td><td rowspan="2">「我有什么」与「因此该做什么」：持仓现状 → 交易计划行动</td></tr>
+    <tr><td>交易计划</td><td><code>/plan</code></td></tr>
+    <tr><td rowspan="4">市场</td><td>行情</td><td><code>/market</code></td><td rowspan="4">市场判断的证据链：价格走势 → 信号 → 温度评分拆解 → 消息面事件（v1.1 新增）</td></tr>
+    <tr><td>信号</td><td><code>/signals</code></td></tr>
+    <tr><td>市场温度</td><td><code>/score</code></td></tr>
+    <tr><td>消息面</td><td><code>/news</code></td></tr>
+    <tr><td rowspan="6">策略</td><td>选股</td><td><code>/pick/stocks</code></td><td rowspan="6">研究与验证：全市场选股 / 选基、自选股票池 / 基金池、回测、模拟仓</td></tr>
+    <tr><td>选基</td><td><code>/pick/funds</code></td></tr>
+    <tr><td>股票池</td><td><code>/stocks</code></td></tr>
+    <tr><td>基金池</td><td><code>/funds</code></td></tr>
+    <tr><td>回测</td><td><code>/backtest</code></td></tr>
+    <tr><td>模拟仓</td><td><code>/sim</code></td></tr>
+    <tr><td rowspan="2">系统</td><td>报告</td><td><code>/reports</code></td><td rowspan="2">档案与配置：日报归档、自选池 / 目标 / 数据 / 任务</td></tr>
+    <tr><td>设置</td><td><code>/settings</code></td></tr>
+    <tr><td>二级页</td><td>操作台账 / 标的详情</td><td><code>/sim/journal</code><br><code>/sim/position/:code</code></td><td>从模拟仓进入；URL 可直接访问，面包屑「模拟仓 / 操作台账」</td></tr>
+  </table>
+  <h3>2.2 全局框架</h3>
+  <ul>
+    <li><b>顶栏 48px</b>：产品名 / 全局搜索（<span class="kbd">Ctrl</span>+<span class="kbd">K</span> CommandPalette）/ 数据日期 Chip（lagDays=0 绿色，≥2 变红）/ 通知 / 头像。</li>
+    <li><b>侧边栏 232px</b>（折叠 64px 图标轨）：分组标签 11px 辅助色，导航项 32px 行高，激活态 = 主色浅底 pill + 主色文字（禁只用加粗）。</li>
+    <li><b>每页顶部常驻数据新鲜度横幅</b>（见 6.1），这是全程序最重要的一条系统状态。</li>
+    <li><b>CommandPalette</b>（自建，不引第三方）：搜页面 / 标的（股票 ETF 基金指数）/ 信号 / 报告日期 / 命令（录成交、跑回测、补深…），异源数据自建 200 行行为可控。</li>
+  </ul>
+</section>
+
+<!-- ============ 3 视觉规范 ============ -->
+<section id="s3">
+  <h2><span class="no">03</span>视觉规范（Design Tokens）</h2>
+  <p>以下 token 为唯一权威来源，CSS 变量与 TS 常量双导出（见 9.2）。<b>红涨绿跌</b>为中国证券惯例，与欧美相反；涨跌色同时保证文字对比度（禁纯 #FF0000）。</p>
+
+  <h3>3.1 色彩</h3>
+  <h4>品牌与中性</h4>
+  <div class="swatches">
+    <div class="sw"><div class="c" style="background:#2B4ACB"></div><div class="t"><b>品牌主色</b><span>#2B4ACB</span></div></div>
+    <div class="sw"><div class="c" style="background:#1E3AA8"></div><div class="t"><b>主色 Hover</b><span>#1E3AA8</span></div></div>
+    <div class="sw"><div class="c" style="background:#EEF2FE"></div><div class="t"><b>主色浅底</b><span>#EEF2FE</span></div></div>
+    <div class="sw"><div class="c" style="background:#F6F7F9"></div><div class="t"><b>页面底</b><span>#F6F7F9</span></div></div>
+    <div class="sw"><div class="c" style="background:#FFFFFF"></div><div class="t"><b>卡片</b><span>#FFFFFF</span></div></div>
+    <div class="sw"><div class="c" style="background:#E4E7EC"></div><div class="t"><b>边框</b><span>#E4E7EC</span></div></div>
+    <div class="sw"><div class="c" style="background:#D0D5DD"></div><div class="t"><b>强边框</b><span>#D0D5DD</span></div></div>
+    <div class="sw"><div class="c" style="background:#101828"></div><div class="t"><b>主文字</b><span>#101828</span></div></div>
+    <div class="sw"><div class="c" style="background:#475467"></div><div class="t"><b>次文字</b><span>#475467</span></div></div>
+    <div class="sw"><div class="c" style="background:#667085"></div><div class="t"><b>辅助文字</b><span>#667085</span></div></div>
+    <div class="sw"><div class="c" style="background:#98A2B3"></div><div class="t"><b>禁用文字</b><span>#98A2B3</span></div></div>
+  </div>
+  <h4>语义色（浅底 + 深字，用于 Badge / 横幅 / 涨跌列）</h4>
+  <div class="swatches">
+    <div class="sw"><div class="c" style="background:#C62F2F"></div><div class="t"><b>涨 / 买入</b><span>#C62F2F · 底 #FDF0F0</span></div></div>
+    <div class="sw"><div class="c" style="background:#0A7A52"></div><div class="t"><b>跌 / 卖出</b><span>#0A7A52 · 底 #ECFDF5</span></div></div>
+    <div class="sw"><div class="c" style="background:#B54708"></div><div class="t"><b>警告</b><span>#B54708 · 底 #FFFAEB</span></div></div>
+    <div class="sw"><div class="c" style="background:#B42318"></div><div class="t"><b>危险</b><span>#B42318 · 底 #FEF3F2</span></div></div>
+    <div class="sw"><div class="c" style="background:#175CD3"></div><div class="t"><b>信息</b><span>#175CD3 · 底 #EFF8FF</span></div></div>
+    <div class="sw"><div class="c" style="background:#067647"></div><div class="t"><b>成功</b><span>#067647</span></div></div>
+  </div>
+  <h4>数据可视化 8 色（表格与图表共用，浅底可辨、色盲友好）</h4>
+  <div class="swatches">
+    <div class="sw"><div class="c" style="background:#2B4ACB"></div><div class="t"><b>Chart 1</b><span>#2B4ACB</span></div></div>
+    <div class="sw"><div class="c" style="background:#7A5AF8"></div><div class="t"><b>Chart 2</b><span>#7A5AF8</span></div></div>
+    <div class="sw"><div class="c" style="background:#0E9384"></div><div class="t"><b>Chart 3</b><span>#0E9384</span></div></div>
+    <div class="sw"><div class="c" style="background:#EAAA08"></div><div class="t"><b>Chart 4</b><span>#EAAA08</span></div></div>
+    <div class="sw"><div class="c" style="background:#EE4D4D"></div><div class="t"><b>Chart 5</b><span>#EE4D4D</span></div></div>
+    <div class="sw"><div class="c" style="background:#F04438"></div><div class="t"><b>Chart 6</b><span>#F04438</span></div></div>
+    <div class="sw"><div class="c" style="background:#12B76A"></div><div class="t"><b>Chart 7</b><span>#12B76A</span></div></div>
+    <div class="sw"><div class="c" style="background:#667085"></div><div class="t"><b>Chart 8</b><span>#667085</span></div></div>
+  </div>
+
+  <h3>3.2 字体排印</h3>
+  <table>
+    <tr><th>Token</th><th>字号 / 字重</th><th>字体</th><th>用途</th></tr>
+    <tr><td><code>fontSize.xs</code></td><td>11 / Regular</td><td>Noto Sans SC</td><td>表头、图例、脚注、诚实标注</td></tr>
+    <tr><td><code>fontSize.sm</code></td><td>12 / Regular·Medium</td><td>Noto Sans SC</td><td>辅助文字、Badge、按钮 sm、密集表格单元格</td></tr>
+    <tr><td><code>fontSize.md</code></td><td>13 / Regular·Medium</td><td>Noto Sans SC / Inter</td><td>正文、表格数字、按钮、导航</td></tr>
+    <tr><td><code>fontSize.lg</code></td><td>14 / SemiBold</td><td>Noto Sans SC</td><td>卡片标题、区块标题</td></tr>
+    <tr><td><code>fontSize.xl</code></td><td>16 / SemiBold</td><td>Noto Sans SC</td><td>页内子标题、方案卡标的</td></tr>
+    <tr><td><code>fontSize.2xl</code></td><td>20 / SemiBold</td><td>Noto Sans SC</td><td>模态标题</td></tr>
+    <tr><td><code>fontSize.3xl</code></td><td>24 / SemiBold</td><td>Inter</td><td>KPI 数值（主视觉数字）</td></tr>
+    <tr><td><code>fontSize.4xl</code></td><td>28 / Bold</td><td>Noto Sans SC</td><td>页面标题</td></tr>
+    <tr><td><code>fontSize.5xl</code></td><td>30 / SemiBold</td><td>Inter</td><td>总览大数值</td></tr>
+  </table>
+  <ul>
+    <li>字体栈：<code>Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif</code>；系统字体优先保证离线可用，不打包 Web 字体。</li>
+    <li><b>数字必须等宽对齐</b>：价格 / 金额 / 百分比用 <code>font-variant-numeric: tabular-nums</code> + 右对齐；货币符号 ¥ 与数字同字号，千分位分隔。</li>
+    <li>涨跌永远带符号：<span class="badge b-red">▲ +2.05%</span><span class="badge b-green">▼ -3.14%</span><span class="badge b-gray">— 持平</span>，颜色不单独承担含义。</li>
+  </ul>
+
+  <h3>3.3 间距、圆角、阴影</h3>
+  <table>
+    <tr><th>类别</th><th>阶梯</th><th>用途</th></tr>
+    <tr><td>间距</td><td>4 / 8 / 12 / 16 / 24 / 32（4 的倍数）</td><td>组件内部 8–12，卡片间距 16，页面分区 24，页面 padding 24</td></tr>
+    <tr><td>圆角</td><td>控件 6 · 输入框 / Badge 8 · 卡片 10 · 模态 / 大卡 12</td><td>全圆只用于头像 / 通知圆点</td></tr>
+    <tr><td>阴影</td><td>xs <code>0 1px 2px rgba(16,24,40,.05)</code>；sm <code>0 1px 3px rgba(16,24,40,.1),0 1px 2px rgba(16,24,40,.06)</code>；md <code>0 4px 8px -2px rgba(16,24,40,.1),0 2px 4px -2px rgba(16,24,40,.06)</code></td><td>浅色主题下阴影极克制：下拉 / 模态用 sm，浮层用 md，卡片默认 0（用 1px 边框分层）</td></tr>
+  </table>
+
+  <h3>3.4 图表与图标</h3>
+  <ul>
+    <li>图表：网格线 <code>#F2F4F7</code> 1px，轴线文字 11–12px <code>#667085</code>；K 线涨红跌绿，MA20 = Chart 4（#EAAA08）、MA60 = Chart 2（#7A5AF8）；折线 2px、面积填充透明度 0.06–0.1；tooltip 白底 + sm 阴影 + 1px 边框，禁深色浮层；图表高度档位 160 / 200 / 280。</li>
+    <li>图标：线性图标，24px 网格，1.5–2px 描边，圆角线帽；与文字并排时图标盒 = 字号，垂直居中对齐；不使用 emoji 替代图标。</li>
+  </ul>
+  <div class="callout warn"><b>明确不做（反模式）</b>：渐变堆叠 / 大圆角卡片 / 无意义插画 / 超过 200ms 的动效 / 纯颜色无符号的涨跌 / 深色 tooltip / CDN 依赖（离线必须完整可读）。</div>
+</section>
+
+<!-- ============ 4 组件划分 ============ -->
+<section id="s4">
+  <h2><span class="no">04</span>组件划分</h2>
+  <p>按 atoms → molecules → organisms → templates 四层划分。完整状态矩阵（hover / active / disabled / loading / error）以可运行原型 <code>design-system.html</code> 为准。</p>
+
+  <h3>4.1 原子组件 Atoms（12）</h3>
+  <table>
+    <tr><th>组件</th><th>props（关键）</th><th>说明</th></tr>
+    <tr><td>Button</td><td><code>variant: primary|secondary|ghost|danger</code>，<code>size: sm|md|lg</code>，<code>loading</code></td><td>文案遵循「待执行清单」心态，禁「一键买入」式 CTA</td></tr>
+    <tr><td>IconButton</td><td><code>icon</code>, <code>label</code>(aria-label 必填)</td><td>仅图标操作必须有无障碍名</td></tr>
+    <tr><td>Input / Select / SearchInput</td><td><code>label</code>, <code>error</code>, <code>hint</code>, <code>numeric</code>(tabular-nums)</td><td>错误态红边框 + 图标 + 文字，不只变色</td></tr>
+    <tr><td>Badge</td><td><code>tone: red|green|amber|blue|gray|outline</code>, <code>clickable</code></td><td>信号 / 资产 / 锁定期 / 温度档位 / 未计入总分统一词汇表</td></tr>
+    <tr><td>SegmentedControl</td><td><code>options</code>, <code>value</code></td><td>2–4 个互斥选项（复权口径 / 收益率口径 / 图表区间）</td></tr>
+    <tr><td>Checkbox / Radio / Switch</td><td><code>checked</code>, <code>disabled</code></td><td>设置页表单</td></tr>
+    <tr><td>Spinner / ProgressBar</td><td><code>value?: number</code>(缺省 = 不确定态)</td><td>补深长任务三形态：行内 / 卡片 / 全局细条</td></tr>
+    <tr><td>Tooltip</td><td><code>content</code>, <code>placement</code></td><td>仅补充说明，不承载关键信息</td></tr>
+    <tr><td>Kbd</td><td><code>keys: string[]</code></td><td>快捷键展示（Ctrl+K）</td></tr>
+    <tr><td>Divider / Skeleton / EmptyState</td><td>见原型</td><td>空状态四类文案：无数据 / 无权限 / 加载失败 / 需等待（到计划生成时间）</td></tr>
+    <tr><td>FreshnessDot</td><td><code>lagDays</code></td><td>紧凑场景的数据新鲜度指示点（tooltip 说明）</td></tr>
+  </table>
+
+  <h3>4.2 分子组件 Molecules（14，核心 8 个）</h3>
+  <table>
+    <tr><th>组件</th><th>组成</th><th>说明</th></tr>
+    <tr><td><b>PageHeader (M2)</b></td><td>标题 + 描述 + 右侧操作 + <b>统一注入 FreshnessBanner</b></td><td>14 页共用；页面只传 <code>lagDays</code>，禁各页自造陈旧提示</td></tr>
+    <tr><td>StatItem</td><td>标签 + 数值 + 涨跌 / 说明</td><td>KpiCard 与表格汇总行的最小单元</td></tr>
+    <tr><td>FormField</td><td>Label + 控件 + 帮助 / 错误</td><td>录成交表单、回测参数、设置表单</td></tr>
+    <tr><td>FilterBar</td><td>Tabs / Segmented + 搜索 + 排序</td><td>列表页顶部，筛选状态入 URL</td></tr>
+    <tr><td>Toast + Undo</td><td>消息 + 可选「撤销」按钮 + 倒计时进度条</td><td>「加入待执行清单 / 标记已执行 / 复制方案 / 删除」统一机制；「标记已执行」可展开回填实际成交价</td></tr>
+    <tr><td>Modal (M12)</td><td>sm 480 / md 640 / lg 800；focus trap + Esc</td><td>录成交（lg 大表单移动端改底部抽屉）</td></tr>
+    <tr><td>Popover / DropdownMenu</td><td>—</td><td>列显隐、行操作、导出</td></tr>
+    <tr><td>Breadcrumb</td><td>—</td><td>二级页：「模拟仓 / 操作台账」</td></tr>
+  </table>
+
+  <h3>4.3 有机体组件 Organisms（21，核心 8 个）</h3>
+  <table>
+    <tr><th>组件</th><th>复用页面</th><th>核心规格</th></tr>
+    <tr><td><b>DataTable (O3)</b></td><td><b>9 / 14 页</b></td><td>泛型列定义一次做全：两档密度（compact 36px / 标准 44px）、sticky 表头、数字列右对齐 tabular-nums、涨跌列带 ▲▼ + 红绿、列头排序为真按钮（<code>aria-sort</code>）、列显隐、可选虚拟滚动、空数据「—」、汇总行、分页</td></tr>
+    <tr><td>KpiCard (O1)</td><td>总览 / 持仓 / 回测 / 基金 / 模拟仓</td><td>标签 12 辅助 + 数值 24 SemiBold + 涨跌带符号 + 可选 sparkline（30–60 点）+ 可选口径角标</td></tr>
+    <tr><td>FreshnessBanner (A5)</td><td>全部 14 页</td><td>lagDays 0 = info 蓝 / 1 = 琥珀 / ≥2 = 红色告警；≥2 用固定声明句「所有信号与交易计划都建立在这批旧数据上」；蓝色态右侧「立即刷新数据」按钮（触发同步 → 轮询）</td></tr>
+    <tr><td>AsyncBlock</td><td>全部数据面</td><td>loading（骨架，禁 spinner 占位表格）/ empty（分类文案 + 主操作）/ error（原因 + 重试）/ stale（横幅，内容照常显示但标注口径）四态统一包裹器</td></tr>
+    <tr><td>EquityChart (O10)</td><td>模拟仓 / 回测 / 基金</td><td>多序列 + 图例 chips（可点击显隐）+ 「查看数据表」替代 + 回撤线下潜涂色</td></tr>
+    <tr><td>KLineChart (O9)</td><td>行情</td><td>K 线 + MA20 / MA60 + 成交量副图 + 复权口径切换（qfq / hfq / none）</td></tr>
+    <tr><td>PlanCard</td><td>交易计划</td><td>条件单参数组：触发价 / 委托价 / 止损 / 分批止盈 / 跟踪止盈 / 数量金额 / 盈亏比 / 有效期；股票（trading）与基金（long_term）两种模式；操作 = 加入待执行清单 / 复制方案 / 标记已执行</td></tr>
+    <tr><td>CommandPalette</td><td>全局</td><td>Ctrl+K；页面 / 标的 / 信号 / 报告日期 / 命令五类源；键盘全操作</td></tr>
+    <tr><td>DeployProgressCard (O13)</td><td>设置</td><td>补深长任务：进度条（数据库推导）+ 开始 / 停止 / 去看交易计划 + 重启后「上次完成 / 被强杀」状态</td></tr>
+  </table>
+
+  <h3>4.4 模板层 Templates</h3>
+  <p>AppShell（顶栏 + 侧栏 + 内容区）、ListTemplate（FilterBar + DataTable + 分页）、DetailTemplate（面包屑 + 信息卡 + 图表 + 流水表）、FormTemplate（表单 + 预览 + 提交）。</p>
+</section>
+
+<!-- ============ 5 页面结构 ============ -->
+<section id="s5">
+  <h2><span class="no">05</span>页面结构（14 页）</h2>
+
+  <div class="pagecard"><h4>总览 <span class="route">/</span></h4>
+    <div class="goal">目标：一屏回答「今天市场什么温度、我的组合什么状态、我该做什么」。主导区域 = KPI 行 + 温度趋势。</div>
+    <ul><li>布局：新鲜度横幅 → KPI 行（总资产 / 浮动盈亏 / 权益仓位 / 市场温度）→ 主区左列（温度趋势图卡 + 最近信号卡）+ 右列（数据健康卡 + 今日待办卡）</li>
+    <li>关键状态：空（无温度历史→引导跑 score）/ 错误（数据库不可达）/ 陈旧（红色横幅 + 建议摘要标注基于旧数据）</li></ul></div>
+
+  <div class="pagecard"><h4>持仓 <span class="route">/positions</span></h4>
+    <div class="goal">目标：看清每个标的的成本、盈亏、权重偏离。主导区域 = 持仓明细表。</div>
+    <ul><li>布局：页头（主操作「录入成交」）→ KPI 行（持仓市值 / 成本 / 浮动盈亏 / 今日盈亏）→ 主区左列（持仓明细表：代码名称 / 类型 / 份额 / 成本价 / 现价 / 市值 / 浮动盈亏 / 权重目标 / 偏离 + 汇总行）+ 右列（成交流水 + 快捷录入卡）</li>
+    <li>交互：偏离超阈值行琥珀标注；锁定期标「场外基金 · 锁定期」；行内「去行情 / 去交易计划」；快捷录入打开录成交模态（lg，移动端底部抽屉）</li>
+    <li>关键状态：空持仓（引导录入 / 导入快照）/ 无价格数据（现价列「—」+ tooltip）</li></ul></div>
+
+  <div class="pagecard"><h4>交易计划 <span class="route">/plan</span></h4>
+    <div class="goal">目标：拿到能直接抄进券商 / 基金平台的条件单参数。主导区域 = 方案卡列表。本程序不自动下单。</div>
+    <ul><li>布局：页头（重新生成 / 复制全部方案）→ 筛选行（Tabs 全部 / 股票 / 场外基金 + 频率说明）→ 方案卡 ×N（股票 trading 模式：触发价 / 委托价 / 止损 / 止盈阶梯 / 跟踪止盈 / 数量 / 盈亏比 / 有效期）→ 基金 long_term 模式卡（审视位 6×ATR / 远目标 +50% / 落袋方式再平衡 / 定投计划 / 锁定期未知提示）→ 调仓建议卡</li>
+    <li>交互：加入待执行清单（toast + 撤销）/ 复制方案（剪贴板）/ 标记已执行（展开回填实际成交价）；持仓调仓建议每日生成，基金每周</li>
+    <li>关键状态：空（未到 16:20 或温度未达条件 → 四类文案之一 + 手动生成）/ 陈旧（≥2 天红色横幅）</li>
+    <li><b>v1.1 增量</b>：Tabs 增加「可执行方案」（action_plan）；每条计划附基金可执行性（暂停申购 → 阻断；限购 / 持有期 → 提醒），详见 §14.4</li></ul></div>
+
+  <div class="pagecard"><h4>行情 <span class="route">/market</span></h4>
+    <div class="goal">目标：看价格结构与均线位置。主导区域 = K 线图。</div>
+    <ul><li>布局：左侧标的选择树（自选池：股票 / ETF / 指数 / 基金，可搜索）→ 右侧蜡烛图 + MA20 / MA60 + 成交量副图 + 口径徽章（<b>后端按标的类型固定</b>：指数不复权 / ETF 与股票前复权 / 场外基金单位净值，<b>不做可切换控件</b>）</li>
+    <li>关键状态：无数据（停牌 / 未上市，如实说明）/ 数据缺尾（标注最后有数据的日期）</li></ul></div>
+
+  <div class="pagecard"><h4>信号 <span class="route">/signals</span></h4>
+    <div class="goal">目标：按交易日回看每天给出的买卖 / 调仓建议。</div>
+    <ul><li>布局：按交易日分组的信号列表（Badge 类型 + 标的 + 理由 + 价格 + 「去计划 / 标记已执行」）</li>
+    <li>关键状态：空（尚未生成信号）</li></ul></div>
+
+  <div class="pagecard"><h4>市场温度 <span class="route">/score</span></h4>
+    <div class="goal">目标：看懂温度分怎么来的。主导区域 = 五因子拆解表 + 历史曲线。</div>
+    <ul><li>布局：当前温度大数值 + 档位 → 五因子拆解表（趋势 30 / 量能 20 / 估值 20 / 资金 15 / 情绪 15：分数 × 权重 = 加权贡献）→ 历史曲线（可叠加各因子）→ 数据提示卡</li>
+    <li>硬约束：样本不足的因子<b>整行置灰 + 「未计入总分」Badge</b>（量能需 ≥50 只股票、情绪需 ≥20 只），并说明退出加权的原因；缺失数据记中性 50 并写明</li></ul></div>
+
+  <div class="pagecard"><h4>基金 <span class="route">/funds</span></h4>
+    <div class="goal">目标：选基与评估定投。主导区域 = 净值对比曲线。</div>
+    <ul><li>布局：Tabs（净值一览 / 4433 筛选 / 对比 / 定投回测）→ 归一化净值对比曲线 + 风险指标表（年化 / 最大回撤 / 波动 / 夏普，TWR 与 IRR 分列）→ 定投回测图（IRR 金额加权 vs TWR 时间加权，必须分开看）</li>
+    <li>硬约束：4433 同时输出「池子多大 / 排第几 / 样本是否够」三标注；绝对质量门槛（成立 ≥244 交易日、夏普 ≥0.30、回撤 ≤40%、年化 ≥2%）与拒绝原因</li>
+    <li><b>v1.1 增量</b>：新增「可执行性」列（申购状态 / 日限额 / 持有期）与资料抽屉；来源非 akshare 永不阻断，详见 §14.4</li></ul></div>
+
+  <div class="pagecard"><h4>回测 <span class="route">/backtest</span></h4>
+    <div class="goal">目标：验证策略假设。主导区域 = 净值曲线 + 指标卡。</div>
+    <ul><li>布局：参数表单（标的 / 策略：双均线 / 定投 / 网格 / 参数）→ 提交后轮询进度（禁止重复提交）→ 指标卡（年化 / 最大回撤 / 夏普 / 胜率）+ 净值曲线 + 成交明细 + 与买入持有对照 + 策略横向对比表</li>
+    <li>关键状态：运行中（进度 + 取消）/ 参数校验失败（行内错误）/ 结果为空（数据不足说明）</li></ul></div>
+
+  <div class="pagecard"><h4>报告 <span class="route">/reports</span></h4>
+    <div class="goal">目标：回看每日日报。布局：左侧日期列表（新鲜度点）+ 右侧 Markdown 渲染正文（目录锚点）。关键状态：空（未生成日报）。</div>
+    <p style="margin:8px 0 0"><b>v1.1 增量</b>：AI 叙述段落标注「AI 生成 · 数字已校验」；被数字守卫拒收的段落不显示，页脚说明拒收原因。</p></div>
+
+  <div class="pagecard"><h4>设置 <span class="route">/settings</span></h4>
+    <div class="goal">目标：管理自选池、目标权重、数据与任务。布局：Tabs（自选池 / 目标权重 / 数据源与限流 / 数据质量 / 同步水位 / 定时任务）→ 各 Tab 表单 + 补深任务卡（DeployProgressCard：进度从数据库推导、可中断、重启显示上次状态）+ 数据质量明细（最近 90 天，全量体检引导至 CLI）</div>
+    <p style="margin:8px 0 0"><b>v1.1 增量</b>：新增「研究台账」节（research_trial 的假设 / 结论 / 样本 / IC / precision；闸门只认 pass）与 LLM 网关只读状态块，详见 §14.4。</p></div>
+
+  <div class="pagecard"><h4>模拟仓 <span class="route">/sim</span></h4>
+    <div class="goal">目标：对比三个保守型策略的并行表现。主导区域 = 绩效对比表 + 权益曲线。</div>
+    <ul><li>布局：页头（口径 Segmented：单位净值 / 含分红，口径名常驻）+ 补跑 / 查看决策台账 → 绩效对比表（总收益 / 年化 / 最大回撤 / 夏普 / 换手 / 费用，最佳策略行高亮 + 买入持有对照行置灰）→ 权益曲线（三策略 + 基准虚线 + 图例 chips + 查看数据表）→ 右列（市场状态分布 + 各账户卡：权益 / 现金 / 持仓 / 回撤 / 当前状态 / 详情 →）</li>
+    <li>硬约束：诚实标注脚注（统计显著性、参数敏感性）；收益率双口径 Segmented 切换；危机状态说明</li>
+    <li><b>v1.1 增量</b>：第 4 个 D 账户（闸门未过线时显示「未开启：闸门未过线」并整行置灰，不隐藏）+ 决策审计摘要卡，详见 §14.4</li></ul></div>
+
+  <div class="pagecard"><h4>操作台账 <span class="route">/sim/journal</span>（二级）</h4>
+    <div class="goal">目标：逐日看模拟仓「成交了什么、为什么有些单没成交」——被拒订单与成交同样重要。</div>
+    <ul><li>布局：按交易日分组的行（市场状态 / 权益 / 现金 / 持仓市值 / 回撤 / 当日目标权重）+ 每笔成交的费用拆解 + 被拒订单明细（原因归类：不足 1 手 / T+1 不可卖 / 现金不足 / 涨跌停停牌）+ 策略自述</li>
+    <li><b>v1.1 增量</b>：顶部审计分组视图（目标上调却净卖出 / 目标清零却净买入 / 目标上调无动作），被拒原因不算问题，详见 §14.4</li></ul></div>
+
+  <div class="pagecard"><h4>标的详情 <span class="route">/sim/position/:code</span>（二级）</h4>
+    <div class="goal">目标：一只标的的钱到底赚在哪。布局：仓位与收益拆解（浮动盈亏与已实现盈亏<b>分开列</b>、累计盈亏 = 已实现 + 浮动、累计买卖与费用、双边累计 ≠ 净投入的说明）→ 每笔成交佣金 / 印花税 / 过户费逐项列出 → 完整交易史 → 价格走势图</div></div>
+
+  <div class="pagecard"><h4>选股 <span class="route">/pick/stocks</span></h4>
+    <div class="goal">目标：从全市场 A 股（约 5000 只）中发现可投标的并给出可执行方案。</div>
+    <ul><li>布局：KPI（候选池规模 / 粗筛通过 / 入选候选 / 市场温度）→ 筛选候选（按类别分组：综合评分 / 近1年 / 年化 / 夏普 / 回撤 / 理由 / 操作）→ 当前可执行股票方案 → 右栏筛选漏斗（池子 → 扫描 → 粗筛 → 精算 → 入选 + 主要剔除原因）</li>
+    <li>两档筛选：粗筛（快，不联网）/ 风险指标精算（逐只读价格序列，慢）。未精算时年化 / 夏普 / 回撤为空，必须写明「是没算，不是表现差」</li>
+    <li>硬约束：仓位由市场温度决定、不由筛选器决定（单类上限 45%）；反追涨（近 1 年 &gt;30% 且同类前 15%）直接剔除并留痕</li></ul></div>
+
+  <div class="pagecard"><h4>选基 <span class="route">/pick/funds</span></h4>
+    <div class="goal">目标：从全市场基金 / ETF（约 3 万只）中发现可投品种并给出可执行方案。</div>
+    <ul><li>布局：KPI（候选池规模 / ETF 收益覆盖 / 入选候选 / 市场温度）→ 筛选候选（基金 + ETF，按类别分组）→ 当前可执行基金方案 → 右栏筛选漏斗 + 基金池构成 + ETF 收益覆盖度</li>
+    <li>两档筛选：粗筛（不联网）/ 智能选基金（NAV 精算，联网、慢）</li>
+    <li>池子口径：<code>asset_types=fund,etf</code> 让 universe / screen / plans 三处同步过滤——KPI 的分母必须与候选、方案是同一个池子，否则「池子多大」就是假的</li></ul></div>
+</section>
+
+<!-- ============ 6 状态与交互 ============ -->
+<section id="s6">
+  <h2><span class="no">06</span>关键状态与交互说明</h2>
+
+  <h3>6.1 数据新鲜度（全程序最高优先级系统状态）</h3>
+  <table>
+    <tr><th>lagDays</th><th>表现</th><th>文案要点</th></tr>
+    <tr><td>0</td><td>info 蓝横幅 + 顶栏 Chip 绿色</td><td>「数据已更新至 {date}（周X收盘后）· 所有信号与交易计划均基于该日行情计算」</td></tr>
+    <tr><td>1</td><td>琥珀横幅 + Chip 琥珀</td><td>「数据可能是今天还没同步（{date}）· 信号与计划基于该日数据」</td></tr>
+    <tr><td>≥2</td><td><b>红色告警横幅</b> + Chip 红色</td><td>固定声明句：「数据落后 N 个交易日（最新 {date}）· 所有信号与交易计划都建立在这批旧数据上」+「立即刷新数据」按钮</td></tr>
+  </table>
+  <p>「应有最新交易日」按四个边界推导（交易日 09:00 未收盘→上一个交易日；16:00 已过同步时间→今天；周末→上周五；周一 09:00→上周五），读配置的 <code>schedule.update_time</code> 不写死。</p>
+
+  <h3>6.2 四态统一模式（AsyncBlock）</h3>
+  <table>
+    <tr><th>状态</th><th>表现</th><th>要点</th></tr>
+    <tr><td>loading</td><td>骨架屏（表格 / KPI / 图表各自的骨架）</td><td>禁 spinner 占表格；骨架结构必须与真实内容同构</td></tr>
+    <tr><td>empty</td><td>线性图标 + 一句话 + 一个主操作</td><td>四类文案：无数据 / 无权限 / 加载失败 / 需等待；禁插画</td></tr>
+    <tr><td>error</td><td>原因 + 重试按钮 + 不吞错</td><td>数据库口令等敏感信息脱敏后展示</td></tr>
+    <tr><td>stale</td><td>横幅 + 内容照常显示 + 口径标注</td><td>不阻断浏览，但每个结论都带数据日期</td></tr>
+  </table>
+
+  <h3>6.3 核心交互流程</h3>
+  <pre>① 收盘后看盘路径（每日主路径）
+总览(温度41.5·均衡) → 最近信号 → 交易计划(条件单参数)
+   → [去券商/基金平台自行设置] → 回平台「加入待执行清单」→ 成交后「标记已执行」(toast+可撤销)
+   → 持仓页自动重算成本与盈亏
+
+② 录入一笔成交（持仓页）
+「录入成交」→ 模态(标的下拉+数量+价格+日期+方向) → 行内校验(数量>0·价格>0·标的存在)
+   → POST /api/positions/trade → toast「已记录 600519 买入 ×100」(带撤销) → 表格与KPI刷新
+
+③ 跑一次回测
+参数表单(标的/策略/参数) → 提交(按钮进loading·禁重复提交) → 轮询进度(2s·可取消)
+   → 指标卡+净值曲线+成交明细 → 「与买入持有对照」结论
+
+④ 模拟仓每日复盘
+/sim(绩效对比+权益曲线) → /sim/journal(逐日成交+被拒订单原因) → /sim/position/:code(收益拆解+交易史)
+
+⑤ 补深任务（十几小时长任务）
+设置页「开始补全」→ 咨询锁抢锁(失败告知原因) → 进度条(数据库推导·逐只心跳)
+   → 「停止」(13-28秒生效) → 重启后显示「上次完成于X / 上次被强杀·已完成的不会重做」
+
+⑥ 自选池管理
+设置页搜索添加(自动识别类型) → 列表(删除需确认) → 改动即生效(下次同步自动纳入)</pre>
+
+  <h3>6.4 统一 Toast + 撤销机制</h3>
+  <ul>
+    <li>「加入待执行清单 / 复制方案 / 标记已执行 / 删除」走同一 Toast 组件：右上堆叠、带 5 秒倒计时进度条、带「撤销」按钮。</li>
+    <li>「标记已执行」Toast 可展开回填实际成交价（计划价 ≠ 成交价时记录真实价格，兑现追踪才准确）。</li>
+    <li>破坏性操作（删除持仓 / 删自选股）用模态确认，不用 Toast。</li>
+  </ul>
+</section>
+
+<!-- ============ 7 响应式 ============ -->
+<section id="s7">
+  <h2><span class="no">07</span>响应式布局（三档断点）</h2>
+  <table>
+    <tr><th>元素</th><th>≥1280 桌面</th><th>768–1279 平板</th><th>&lt;768 手机</th></tr>
+    <tr><td>导航</td><td>侧栏 232 常驻</td><td>图标轨 64（tooltip 显示名称）</td><td>抽屉（汉堡按钮 + 遮罩 + Esc）</td></tr>
+    <tr><td>KPI 行</td><td>4 列</td><td>2×2</td><td>单列（数值 24px 不缩）</td></tr>
+    <tr><td>DataTable</td><td>全列 + sticky 表头</td><td>全列 + sticky 表头 + 横向滚动</td><td>横向滚动 + <b>首列 sticky</b>；或行卡化（详情页）</td></tr>
+    <tr><td>图表</td><td>高度 200–280 + 图例 chips</td><td>高度 160–200</td><td>高度 140 + 图例收起为下拉</td></tr>
+    <tr><td>模态</td><td>sm/md/lg 居中</td><td>md 居中</td><td>92vw；大表单改底部抽屉</td></tr>
+    <tr><td>页头</td><td>标题 + 右侧操作横排</td><td>同左</td><td>标题在上、操作区换行（主操作全宽）</td></tr>
+  </table>
+  <p>原则：层次在一切断点存活——主导区域、主操作、数据新鲜度在任何宽度都可见；移动端不出现横向页面滚动（表格内部滚动除外）。</p>
+</section>
+
+<!-- ============ 8 可访问性 ============ -->
+<section id="s8">
+  <h2><span class="no">08</span>可访问性（WCAG 2.1 AA 基线）</h2>
+  <h3>8.1 色彩与对比度</h3>
+  <ul>
+    <li>正文 / 关键数字对比度 ≥ 4.5:1（已按 token 校验）；大数值（≥24px）≥ 3:1；涨跌红绿同时带 ▲▼ 符号，不单独依赖颜色。</li>
+    <li>非文字元素（焦点框、图表线、图标按钮）≥ 3:1。</li>
+  </ul>
+  <h3>8.2 键盘与焦点</h3>
+  <ul>
+    <li>全流程可键盘完成：Tab / Shift+Tab / 方向键 / Enter / Esc；Ctrl+K 命令面板；跳转主内容链接。</li>
+    <li>模态：打开聚焦首个可聚焦元素、focus trap、Esc 关闭、关闭后焦点还原触发元素。</li>
+    <li>焦点框统一 <code>2px var(--brand) + 2px 偏移</code>，禁 <code>outline:none</code>。</li>
+  </ul>
+  <h3>8.3 语义与替代表</h3>
+  <ul>
+    <li>表格用 <code>&lt;table&gt;</code> + <code>&lt;th scope&gt;</code>；排序列表头为真按钮 + <code>aria-sort</code>。</li>
+    <li>每个图表配「查看数据表」按钮 + 容器 <code>role="img"</code> + <code>aria-label</code>（含结论一句话）。</li>
+    <li>图表 canvas/SVG 加 <code>aria-hidden</code>，数据由替代表格承载。</li>
+    <li>图标按钮必须有 <code>aria-label</code>；徽章颜色 + 文字双编码。</li>
+  </ul>
+  <h3>8.4 动效与文案</h3>
+  <ul>
+    <li><code>prefers-reduced-motion: reduce</code> 时关闭全部过渡与动画（进度呼吸动画降级为静态）。</li>
+    <li>常规过渡 ≤ 200ms；禁超过 200ms 的装饰动效；加载用骨架不用长动画。</li>
+    <li>文案不用「点击这里」；空状态文案说明原因 + 给动作；错误文案说明原因 + 给重试。</li>
+  </ul>
+</section>
+
+<!-- ============ 9 技术落地 ============ -->
+<section id="s9">
+  <h2><span class="no">09</span>可维护性与技术落地</h2>
+  <h3>9.1 技术选型（务实取向，单人本地工具不过度工程化）</h3>
+  <table>
+    <tr><th>决策</th><th>选择</th><th>理由</th></tr>
+    <tr><td>框架</td><td>React 19 + TypeScript + Vite</td><td>组件复用度极高（9/14 页共用 DataTable）；TS 类型与 pydantic schema 镜像</td></tr>
+    <tr><td>样式</td><td><b>Tailwind v4 + CSS 变量 token 层</b></td><td>视觉规范已含完整 token 阶梯；Tailwind 主题从 CSS 变量读取，<b>单一来源</b>；比纯 CSS Modules 更防样式漂移</td></tr>
+    <tr><td>图表</td><td>ECharts（本地 npm 安装）</td><td>后端已用、K 线 / 多序列 / 回撤涂色开箱即用；<b>禁 CDN</b>，离线可用</td></tr>
+    <tr><td>表格</td><td>自建泛型 DataTable（几百行不用虚拟滚动）</td><td>行数 &lt; 2000 时虚拟滚动收益为负；自建可完全控制密度 / 排序 / 列显隐 / 汇总行 / sticky</td></tr>
+    <tr><td>路由 / 服务端状态</td><td>React Router + TanStack Query</td><td>按交易日失效与后端缓存对齐；筛选项入 URL</td></tr>
+    <tr><td>长任务</td><td>SSE 优先 + 2s 轮询降级</td><td>补深十几小时：SSE 单连接；断线降级轮询（2s，可取消）</td></tr>
+  </table>
+
+  <h3>9.2 目录结构与 token 单一来源</h3>
+  <pre>web/                          # 新前端（与 app/web Jinja2 并存过渡）
+├── src/
+│   ├── tokens/                # 唯一权威：tokens.css（CSS 变量）+ tokens.ts（同值常量）
+│   ├── components/
+│   │   ├── atoms/ molecules/ organisms/ templates/
+│   │   └── DataTable/         # 泛型列定义 + 密度 + 排序 + 列显隐 + 汇总行
+│   ├── hooks/                 # useFreshness / usePolling / useSSE / useUndoToast
+│   ├── pages/                 # 14 页（与路由一一对应）
+│   ├── api/                   # 契约层：openapi 生成的类型 + 手写请求函数
+│   └── styles/
+├── index.html
+└── vite.config.ts             # base:'./' 本地相对路径 · 所有依赖本地打包</pre>
+  <ul>
+    <li><b>token 单一来源</b>：Tailwind 主题与组件样式只读 CSS 变量；改色 / 改间距只动 <code>tokens/</code>；CI 加 token 漂移检查。</li>
+    <li><b>类型层</b>：后端导出 OpenAPI → <code>openapi-typescript</code> 生成 <code>api/types.ts</code>；核心类型（Position / Trade / Signal / MarketScore / SimAccount / EquityPoint / TradePlan）与数据库表一一对应。</li>
+    <li><b>命名约定</b>：组件 PascalCase、hooks useXxx、API 函数 camelCase、路由 kebab-case；每个目录一个 README 说明职责。</li>
+  </ul>
+
+  <h3>9.3 前后端接口契约</h3>
+  <p><b>复用现有 6 个只读 API</b>：<code>/api/health</code>、<code>/api/score</code>、<code>/api/positions</code>、<code>/api/reports/{date}</code>、<code>/api/quality</code>、<code>/api/calendar/today</code>；<b>复用现有 POST</b>：<code>/api/positions/trade</code>（录成交，统一 JSON 路由，废弃 <code>/api/trades</code> 双入口）。</p>
+  <table>
+    <tr><th>页面</th><th>需要的新 API（方法 + 路径）</th><th>备注</th></tr>
+    <tr><td>总览</td><td>—（复用 score / positions / quality）</td><td>新鲜度由 calendar/today + score.trade_date 前端推导</td></tr>
+    <tr><td>持仓</td><td><code>GET /api/trades</code>（分页）、<code>DELETE /api/trades/{id}</code></td><td>P0 前后端对齐清单</td></tr>
+    <tr><td>行情</td><td><code>GET /api/market/klines?code=&amp;days=</code></td><td>响应含 <code>adjust</code>（qfq/hfq/none/nav），由后端按标的类型决定，<b>不接受前端覆盖</b></td></tr>
+    <tr><td>信号</td><td><code>GET /api/signals?from=&to=</code></td><td>按交易日分组</td></tr>
+    <tr><td>市场温度</td><td><code>GET /api/score/history?days=</code></td><td>五因子拆解含「未计入总分」标记</td></tr>
+    <tr><td>基金</td><td><code>GET /api/funds/nav</code>、<code>GET /api/funds/screen</code></td><td>4433 + 质量门槛 + 拒绝原因</td></tr>
+    <tr><td>回测</td><td><code>POST /api/backtest/run</code>、<code>GET /api/backtest/{jobId}</code></td><td>异步任务 + 轮询 + 取消</td></tr>
+    <tr><td>模拟仓</td><td><code>GET /api/sim/accounts</code>、<code>/api/sim/journal?days=</code>、<code>/api/sim/position?account=&amp;code=</code>、<code>POST /api/sim/run</code></td><td>一次返回双口径：<code>metrics.total_return</code>（含分红）+ <code>metrics.unit_nav</code>（单位净值），前端切换不重新请求</td></tr>
+    <tr><td>选股 / 选基</td><td><code>GET /api/pick?with_nav=0&amp;asset_types=</code>（选股 <code>stock</code>；选基 <code>fund,etf</code>）</td><td>反追涨评分与理由；universe / screen / plans 同一池子口径</td></tr>
+    <tr><td>交易计划</td><td><code>GET /api/plans</code>、<code>POST /api/plans/{id}/track</code>（标记已执行 + 回填价）</td><td>计划频率与有效期</td></tr>
+    <tr><td>设置</td><td><code>GET/POST /api/settings/watchlist</code>、<code>POST /api/settings/targets</code>、<code>GET /api/settings/sources</code>、<code>GET /api/sync/status</code>、<code>POST /api/deepen/start|stop</code>、<code>GET /api/deepen/status</code>、<code>GET /api/tasks</code></td><td>补深为异步长任务</td></tr>
+    <tr><td>全局</td><td><code>GET /api/freshness</code>、SSE <code>/api/events</code>（长任务进度 + 数据更新广播）</td><td>SSE 契约以后端 authoritative 实现为准（见开放项）</td></tr>
+  </table>
+  <p>新 API 一律沿用现有 JSON 信封（<code>{data, meta}</code> / <code>{error:{code,message}}</code>）与脱敏规范（禁泄漏连接串 / 口令）；同步触发后必须主动清后端缓存，避免「更新完数据页面还是旧的」。</p>
+
+  <h3>9.4 性能预算（本地工具也要快）</h3>
+  <ul>
+    <li>首屏 &lt; 1s（本地）；路由级代码分割 + ECharts 按需引入；请求去抖合并；TanStack Query 按交易日失效，避免重复计算（后端已有进程内缓存，前端不重复造）。</li>
+    <li>大表格：sticky 表头用 CSS；排序 / 筛选前端完成（当前数据量级）；分页或「加载更多」。</li>
+    <li>图表 resize 用 ResizeObserver 防抖；ECharts 实例随路由卸载 dispose。</li>
+  </ul>
+
+  <h3>9.5 测试与质量</h3>
+  <ul>
+    <li>Vitest + Testing Library：组件单测覆盖 DataTable（排序 / 密度 / 汇总 / 空态）、FreshnessBanner（lagDays 三态）、Toast+撤销、Modal（focus trap）。</li>
+    <li>Playwright 冒烟：启动 → 总览渲染 → 录成交 → 回测提交 → 补深开始 / 停止。</li>
+    <li>lint / format：ESLint + Prettier 进 CI；axe-core 可访问性冒烟。</li>
+  </ul>
+</section>
+
+<!-- ============ 10 业务映射 ============ -->
+<section id="s10">
+  <h2><span class="no">10</span>页面与业务功能映射</h2>
+  <table>
+    <tr><th>页面</th><th>业务功能</th><th>后端模块</th><th>数据表</th><th>CLI 等价命令</th></tr>
+    <tr><td>总览 /</td><td>市场温度 · 组合总览 · 数据健康</td><td>analysis/market_score, portfolio</td><td>market_score, portfolio, sync_state</td><td><code>afc score</code> <code>afc portfolio</code> <code>afc quality</code></td></tr>
+    <tr><td>持仓 /positions</td><td>持仓盈亏 · 权重偏离 · 成交流水</td><td>analysis/portfolio</td><td>portfolio, trades</td><td><code>afc portfolio</code> <code>afc buy/sell</code></td></tr>
+    <tr><td>行情 /market</td><td>K 线与均线 · 复权口径</td><td>data/sync, analysis/prices</td><td>daily_bars</td><td><code>afc bars</code></td></tr>
+    <tr><td>信号 /signals</td><td>双均线 + RSI + 温度联动信号</td><td>analysis/signals</td><td>signals</td><td><code>afc score</code></td></tr>
+    <tr><td>市场温度 /score</td><td>五因子评分与加权贡献</td><td>analysis/market_score</td><td>market_score</td><td><code>afc score</code></td></tr>
+    <tr><td>基金 /funds</td><td>净值 · 4433 · 风险指标 · 定投 / 网格回测</td><td>analysis/fund, backtest</td><td>fund_nav</td><td><code>afc fund-test</code> <code>afc fund-screen</code></td></tr>
+    <tr><td>回测 /backtest</td><td>双均线 / 定投 / 网格回测</td><td>analysis/backtest</td><td>daily_bars, fund_nav</td><td><code>afc backtest</code></td></tr>
+    <tr><td>报告 /reports</td><td>每日报告归档</td><td>analysis/__init__ (日报渲染)</td><td>daily_reports</td><td><code>afc report</code></td></tr>
+    <tr><td>设置 /settings</td><td>自选池 · 目标权重 · 数据源 · 质量 · 水位 · 补深 · 定时任务</td><td>config, db, data/sync, scheduler</td><td>sync_state, trade_calendar, instruments</td><td><code>afc add-stock</code> <code>afc status</code> <code>afc quality</code> <code>afc deepen</code></td></tr>
+    <tr><td>模拟仓 /sim + 二级页</td><td>三策略并行模拟 · 台账 · 标的拆解</td><td>app/sim/*, strategies/*</td><td>sim_account, sim_position, sim_trade, sim_decision, sim_equity</td><td><code>afc sim *</code> <code>afc strategy *</code></td></tr>
+    <tr><td>选股 /pick/stocks · 选基 /pick/funds</td><td>全市场 A 股 / 基金 + ETF 筛选 · 反追涨 · 可执行方案 · 兑现追踪</td><td>app/analysis/screener, app/analysis/action_plan</td><td>universe, action_plan</td><td><code>afc pick *</code> <code>afc plan</code> <code>afc track</code></td></tr>
+    <tr><td>交易计划 /plan</td><td>条件单参数 · 止损止盈 · 调仓建议 · 锁定期降级</td><td>app/plan/*, analysis/portfolio</td><td>trade_plan, portfolio</td><td><code>afc plan</code> <code>afc advice</code> <code>afc holdings *</code></td></tr>
+  </table>
+</section>
+
+<!-- ============ 11 ADR ============ -->
+<section id="s11">
+  <h2><span class="no">11</span>设计决策记录（ADR）</h2>
+  <h3>ADR-1：交易计划独立成页，不放总览</h3>
+  <p>条件单参数（触发价 / 止损 / 止盈阶梯 / 跟踪止盈 / 数量 / 盈亏比）是「照着做」的操作清单，与总览的「看判断」认知模式不同；混放会让总览同时服务两个目标、互相稀释注意力。代价：多一次跳转——用总览「今日待办 → 查看交易计划」和 Ctrl+K 弥补。</p>
+  <h3>ADR-2：数据新鲜度做成全局横幅，不做角标</h3>
+  <p>数据过期不报错：页面照常渲染、图表好看、计划照样给价格——用户唯一能察觉的就是这条提示。角标太弱，红色横幅 + 固定声明句才可能被看见。落后 ≥2 天时所有页面统一红色，不提供「不再提示」（这是安全属性，不是骚扰）。</p>
+  <h3>ADR-3：模拟仓页「被拒订单」与成交同等可视化</h3>
+  <p>sim_trade 只记成交，但「今天这个仓干了什么」一半在被拒订单里（想买但买不起 / T+1 不能卖）。不呈现会让用户以为「策略没动作」，而实际含义完全不同。台账按原因归类呈现，这是复盘质量的核心。</p>
+  <h3>ADR-4：所有建议走「待执行清单」闭环，CTA 禁「买入 / 卖出」</h3>
+  <p>程序不接券商、不自动下单。CTA 用「加入待执行清单 / 标记已执行」，配 toast + 撤销；「标记已执行」回填实际成交价，让计划价与成交价的差可被追踪。这从交互上守住「建议 ≠ 交易」的边界。</p>
+  <h3>ADR-5：收益率双口径 Segmented 常驻，不做设置项</h3>
+  <p>单位净值口径（看策略本身）与含分红口径（看基金赚不赚钱）会给出相反结论（实测 009267：-0.30% vs +22.81%）。放设置里意味着用户可能看错整个会话；口径切换器放在模拟仓页头，口径名常驻显示，切错一眼可见。</p>
+</section>
+
+<!-- ============ 12 硬约束 ============ -->
+<section id="s12">
+  <h2><span class="no">12</span>诚实标注与产品硬约束（界面必须体现）</h2>
+  <table>
+    <tr><th>约束</th><th>界面体现</th></tr>
+    <tr><td>不自动下单</td><td>所有 CTA 为清单心态文案；每页页脚 / 计划页副标题声明「本程序不自动下单」</td></tr>
+    <tr><td>因子样本不足</td><td>量能（需 ≥50 只股票）/ 情绪（需 ≥20 只）未生效时整行置灰 + 「未计入总分」Badge + 原因说明；温度页展示权重空缺合计</td></tr>
+    <tr><td>缺数据记中性 50</td><td>评分详情与日报中写明原因，界面同步展示数据提示</td></tr>
+    <tr><td>4433 / 选股样本小</td><td>「池子多大 / 排第几 / 样本是否够」三标注；拒绝的候选带原因返回</td></tr>
+    <tr><td>模拟仓口径</td><td>单位净值 / 含分红双口径 Segmented；总权益 vs 单笔收益率说明</td></tr>
+    <tr><td>策略有效性</td><td>绩效表脚注：统计显著性（p 值）、参数敏感性（如 C 的 lookback_days=60 回撤 -23.3% 超容忍度）</td></tr>
+    <tr><td>锁定期</td><td>锁定期内减仓建议自动降级「止持」；缺建仓日显示「未知」而非「可赎回」</td></tr>
+    <tr><td>场外基金风控</td><td>long_term 模式：审视位（6×ATR）非止损单、风控靠降低仓位的说明</td></tr>
+    <tr><td>资金 / 估值因子为代理</td><td>市场温度页标注「量价配合代理」「点位分位代理」</td></tr>
+    <tr><td>ETF 无净值</td><td>选股 / 选基页标注「价格序列近似」</td></tr>
+    <tr><td>离线降级</td><td>禁 CDN；所有资源本地打包，断网时表格数据完整可读</td></tr>
+    <tr><td>本地单用户</td><td>默认 127.0.0.1；无登录 / 权限体系；口令只在 .env</td></tr>
+  </table>
+</section>
+
+<!-- ============ 13 计划与风险 ============ -->
+<section id="s13">
+  <h2><span class="no">13</span>实施计划、风险与开放项</h2>
+  <h3>13.1 分阶段实施（约 37 人日）</h3>
+  <table>
+    <tr><th>阶段</th><th>范围</th><th>验收标准</th><th>工作量</th></tr>
+    <tr><td>P0 跑通壳</td><td>Vite + TS + Tailwind token 层 + AppShell + 路由 + TanStack Query + 新鲜度机制（/api/freshness + calendar/today 推导）+ 总览 + 持仓（含录成交模态 + toast 撤销）</td><td>总览 / 持仓全功能可用；lagDays 三态正确；录成交后表格与 KPI 刷新</td><td>≈10 人日</td></tr>
+    <tr><td>P1 判断与行动</td><td>信号 / 市场温度 / 行情（K 线）/ 交易计划（PlanCard 双模式 + 调仓卡）</td><td>四页可用；诚实标注全部落地；图表带查看数据表</td><td>≈10 人日</td></tr>
+    <tr><td>P2 研究与档案</td><td>股票池 / 基金池 / 回测（异步任务）/ 模拟仓 + 2 个二级页 / 选股 / 选基 / 报告 / 设置（含补深卡）</td><td>全部 15 页可用；长任务 SSE + 轮询降级；CommandPalette</td><td>≈12 人日</td></tr>
+    <tr><td>P3 打磨</td><td>响应式三档、a11y 审计（axe）、单测与冒烟、暗色模式预留验证</td><td>axe 0 严重问题；三档断点无横向滚动</td><td>≈5 人日</td></tr>
+  </table>
+  <h3>13.2 风险与对策</h3>
+  <table>
+    <tr><th>风险</th><th>对策</th></tr>
+    <tr><td>ECharts 打包体积</td><td>按需引入（KLine / Equity / Sparkline 分开注册）；本地安装禁 CDN</td></tr>
+    <tr><td>长任务轮询压后端连接池</td><td>SSE 单连接优先；轮询 2s 且可取消；后端只读查询走独立小池</td></tr>
+    <tr><td>Jinja2 与新 SPA 双轨并行</td><td>P0–P2 期间旧看板保持可用；新页面只消费 JSON API；切换由路由开关控制，可随时回退</td></tr>
+    <tr><td>数据口径漂移（复权 / 分红）</td><td>类型层与 pydantic 镜像 + 口径 Segmented 常驻 + 契约测试</td></tr>
+    <tr><td>字体离线可用</td><td>系统字体栈（Inter / PingFang / Microsoft YaHei），不打包 Web 字体</td></tr>
+  </table>
+  <h3>13.3 开放项（需后端 owner 确认）</h3>
+  <ul>
+    <li><b>SSE 端点 <code>/api/events</code> 的权威契约</b>（事件类型、心跳、重连策略）以后端实现为准，前端按「契约驱动」适配。</li>
+    <li><code>DELETE /api/trades/{id}</code> 与 <code>POST /api/plans/{id}/track</code> 需在后端落地（已列入 P0 对齐清单）。</li>
+    <li>暗色模式为预留项：token 已按「背景 / 前景 / 卡片对比 + Heading / Body 角色」组织，切换时只需第二组值，不在本期实现。</li>
+  </ul>
+  <div class="callout"><b>免责声明</b>：本程序设计仅供个人研究与学习，不构成投资建议；程序不接入券商、不自动下单，所有买卖由使用者自行承担。</div>
+</section>
+
+<!-- ============ 14 证据层增量 ============ -->
+<section id="s14">
+  <h2><span class="no">14</span>证据层设计增量（v1.1 · 2026-10-20）</h2>
+
+  <div class="callout">
+    <b>本次后端新增了什么</b>：一套「LLM 证据层」——新闻事件抽取（L1）→ 日频事件因子与<b>事先写死的否决线</b>→ 基金资料核查（L2）→ 表述层与决策审计（L3）→ 事件驱动账户 D（L4，默认不启动）。此前 Web 端（含旧看板与新 SPA）<b>完全没有呈现</b>这些能力，本增量补齐页面、组件、状态与接口契约。
+  </div>
+
+  <h3>14.1 信息架构变更</h3>
+  <table>
+    <tr><th>变更</th><th>位置</th><th>说明</th></tr>
+    <tr><td>新增一级页「消息面」</td><td>市场组 · <code>/news</code></td><td>今日事件、因子走势、闸门状态、评估口径四块；回答「消息面偏多还是偏空、这个结论可信吗、D 账户为什么没开」</td></tr>
+    <tr><td>第 4 个模拟账户 D</td><td><code>/sim</code></td><td>D-news-event；未过线时<b>显示为「未开启」并给出原因</b>，不隐藏（见 ADR-6）</td></tr>
+    <tr><td>计划页新增 Tab</td><td><code>/plan</code></td><td>「条件单」（trade_plan：股票每日 / 基金每周）与「可执行方案」（action_plan：建仓 / 定投 / 止盈 / 减仓）分开</td></tr>
+    <tr><td>基金可执行性</td><td><code>/funds</code>、<code>/plan</code></td><td>申购状态、日限额、持有期、规模 / 成立年限；blocked 阻断、warn 提醒</td></tr>
+    <tr><td>决策审计</td><td><code>/sim</code>、<code>/sim/journal</code></td><td>目标与净成交的三类矛盾；被拒原因不算问题</td></tr>
+    <tr><td>研究台账</td><td><code>/settings</code></td><td>research_trial 的假设、结论、样本 / IC / precision；闸门只认 pass</td></tr>
+    <tr><td>日报 AI 叙述标注</td><td><code>/reports</code></td><td>「AI 生成 · 数字已校验」；被数字守卫拒收的段落不显示</td></tr>
+  </table>
+
+  <h3>14.2 视觉语义：观点方向轴与行情轴正交（关键决策）</h3>
+  <p>新闻事件的 <code>direction</code> 是「对 A 股整体的观点（-1/0/+1）」，不是价格涨跌。若复用红涨绿跌，用户会把「一条利空新闻」误读成「某只股票正在跌」。因此另起一条<b>正交语义轴</b>：</p>
+  <div class="swatches">
+    <div class="sw"><div class="c" style="background:#2B4ACB"></div><div class="t"><b>偏多</b><span>#2B4ACB · 底 #EEF2FE</span></div></div>
+    <div class="sw"><div class="c" style="background:#9A3412"></div><div class="t"><b>偏空</b><span>#9A3412 · 底 #FFF4ED · 柱 #C2410C</span></div></div>
+    <div class="sw"><div class="c" style="background:#475467"></div><div class="t"><b>中性</b><span>#475467 · 底 #F2F4F7</span></div></div>
+    <div class="sw"><div class="c" style="background:#3B5BDB"></div><div class="t"><b>因子正值柱</b><span>#3B5BDB</span></div></div>
+  </div>
+  <table>
+    <tr><th>轴</th><th>含义</th><th>偏正</th><th>偏负</th><th>中性</th><th>符号</th></tr>
+    <tr><td>行情轴（v1.0，不变）</td><td>已实现的价格变动</td><td>#C62F2F 涨</td><td>#0A7A52 跌</td><td>#667085</td><td><b>▲ ▼</b></td></tr>
+    <tr><td>观点轴（v1.1 新增）</td><td>对未来的方向判断 / 因子方向</td><td>#2B4ACB 靛蓝</td><td>#9A3412 陶土赭</td><td>#475467 石板灰</td><td><b>＋ − ·</b></td></tr>
+  </table>
+  <p>强度不用颜色深浅表达，用<b>点数</b>（●●○ / ●●●）——颜色只表示方向，强度是另一维。因子图零轴居中：正上、负下，与「温度」「涨跌」两张图不共享色轴。<b>禁止</b>：▲▼ 出现在事件行；红/绿 Badge 表示利多利空；用颜色深浅表示重要性（重要性只用数字 + 字重）。</p>
+  <p><b>样本不足时去色</b>：数值退回主文字色，只留琥珀「样本不足」——<b>颜色代表「可信的结论」，不是「算出来的数」</b>。</p>
+
+  <h3>14.3 新增组件（7）</h3>
+  <table>
+    <tr><th>组件</th><th>用途</th><th>状态 / 规格</th></tr>
+    <tr><td><b>EventFactorCard</b></td><td>今日事件因子（-1~1）+ 方向标签 + n_events + 30 日迷你双向柱</td><td>正常 / 样本不足（琥珀脚注）/ 无因子（虚线卡）/ 加载；数值 24 SemiBold</td></tr>
+    <tr><td><b>GateBanner · AccountLockCard</b></td><td>D 账户闸门：未开启 / 已过线运行 / 未配置</td><td>未过线＝琥珀左边条 + <b>5 项条件清单</b>（2 前置 + 3 否决线，含阈值 / 当前值 / 未达成原因）+ 分组计数（见下，<b>禁止 x/5</b>）；5 行默认全列出，超过 5 行才折叠；<b>前置不足时其余不判定</b>；运行＝绿色 + 「证据：试验 #N」；未配置＝灰</td></tr>
+    <tr><td><b>EventRow</b></td><td>单条事件：类型 + 标题 + 元信息 + 方向强度点 + 确定性 + 重要度</td><td>利多 / 利空 / 中性；certainty：确认 / 传闻 / 分析师 / 未知；标题单行截断 + 悬停全文；<b>行高 60（标题 + 元信息两行，不压缩到表格的 40/44——元信息是判断可信度的依据）</b></td></tr>
+    <tr><td><b>ExecutabilityBadge · FundProfileCell</b></td><td>基金可执行性：开放申购 / 限购 / 暂停申购 / 未知 + 持有期</td><td>开放＝<b>中性灰「开放申购」（禁用绿色，绿=跌）</b>，资料 &gt;7 天时追加后缀「· 资料过期」（仍中性灰，<b>不转琥珀</b>）；同一 flag 必须同一措辞：limited→「限额申购 · 资料过期」、suspended→「暂停申购（资料过期）」（唯一例外，见 §14.6.4），<b>unknown 不加后缀</b>（已含不可信）；<b>未核查（无 fund_profile 行）必须与「已核实开放」分开</b>——前者是虚线「未核查」，后者是实线「已核实」，因为「没发现问题」≠「推荐」；限购 / 持有期＝琥珀 + 软提醒；暂停申购＝危险红 + CTA 禁用；未知＝虚线 + 「需人工确认」；资料 &gt;7 天标「资料已过期」</td></tr>
+    <tr><td><b>AuditFindingRow</b></td><td>审计发现：三类矛盾 + 严重度 + 标的 + 日期 + 一句话</td><td>高（target_up_no_action / exit_but_bought）/ 中（target_up_but_sold 边缘情况）</td></tr>
+    <tr><td><b>ResearchTrialTable</b></td><td>研究台账：假设 / 对象 / 结论 / 样本 / IC / precision / 时间</td><td>pending 灰 · pass 绿 · fail 红 · inconclusive 琥珀；未通过行整行置灰</td></tr>
+    <tr><td><b>FactorSeriesChart</b></td><td>因子时间序列（-1~1，零轴居中，正上负下）</td><td>SVG；正柱 #3B5BDB、负柱 #C2410C；空数据 → 说明「先跑抽取」</td></tr>
+  </table>
+  <p>以上组件的可运行标本见 <code>docs/design/design-system.html</code> 的「证据层组件」section。</p>
+  <p><b>闸门卡固定分两组</b>：「前置条件（2 项）」+ 分隔线 + 「否决线（3 项）」。<b>未判定的项用空心圆标记（○），不得用 ✗</b>——✗ 表示「判定失败」，而前置不足时是「根本没判」。计数也不写 x/5：前置未过 → 「前置 1 项未满足 · 判定 3 项未判定」；全部判定 → 「2 通过 · 2 未达 · 1 未定」。</p>
+
+  <h4>14.3.1 因子图与文案公式（实现要点）</h4>
+  <ul>
+    <li><b>SVG</b>：viewBox <code>0 0 W 220</code>；零轴由 <code>H</code> 与上下留白派生（禁止字面量）；±0.5 / ±1 只画横向网格，不画竖网格；正柱自零轴向上 #3B5BDB、负柱向下 #C2410C，最小高度 1.5px；序列<b>只含达标天</b>（当前版本且当天 ≥2 条事件），因此"柱子之间的缺口"就是"那天没有可用因子"，图例必须这样写；Y 轴标签 +1.0 / +0.5 / 0 / −0.5 / −1.0（0 不带小数）；X 轴每 <code>ceil(n/6)</code> 个标 MM-DD；10 日均值 1.25px 虚线；每根柱带原生 <code>&lt;title&gt;</code>。</li>
+    <li><b>文案模板</b>：<code>+0.42 偏多</code>；<code>样本 12 / 30 天，结论不可用，不建议进入任何决策</code>；<code>D-news-event 未启动：事件因子未过预登记门槛（precision 0.64 &lt; 0.70）</code>；<code>限购 ¥1 万/日 · 本次建议 ¥30,000 超日限，拆 3 个交易日执行</code>；<code>暂停申购，建议无法执行，目标权重保留</code>。</li>
+    <li><b>最易错三条</b>：① 把 <code>n_events=0</code> 画成 0 高度柱或显示「中性」（无数据 ≠ 无方向）；② 样本 &lt;30 仍给方向色、照常参与决策；③ 事件方向染红绿，或把 importance 做成色阶 / 进度条（瞬间制造第二、第三套色语义）。</li>
+  </ul>
+
+  <h3>14.4 页面落位</h3>
+
+  <div class="pagecard"><h4>消息面 <span class="route">/news</span>（新增）</h4>
+    <div class="goal">目标：一屏回答「消息面偏多还是偏空、因子可信吗、D 账户为什么没开」。</div>
+    <ul>
+      <li>布局：页头（刷新 / 研究台账）→ 新鲜度横幅 → KPI ×4（今日因子 / 今日事件 / 因子样本 / D 账户）→ 左列（因子走势卡 + 今日事件列表）+ 右列（闸门卡 + 评估口径卡）</li>
+      <li>闸门卡：D 账户未开启 + 「未过线」+ 分组计数 + <b>5 项条件</b>（2 项前置：样本 ≥30 天、人工标注 ≥30 条；3 条否决线：|IC| ≥0.03、p &lt;0.10、precision ≥0.70）；未达成项写「当前值 + 阈值 + 未达成」；「查看研究台账 →」</li>
+      <li>评估卡：时序 IC / t / p、事件 precision（人工标注条数）、判定（pass/fail/inconclusive）、脚注写明「否决线动手前写死，事后调整等于自欺」</li>
+      <li>事件行：类型 Badge（宏观/市场/政策/行业/公司/海外）+ 标题 + 时间/来源/关键词 + 方向强度（●●○）+ 确定性 + 重要度</li>
+    </ul>
+  </div>
+
+  <div class="pagecard"><h4>总览 <span class="route">/</span>（增量）</h4>
+    <ul><li><b>不做闸门 KPI 卡</b>（会挤占「今天该做什么」）。仅当最近访问过 /news 或 /sim 时，在 KPI 行下方播一行状态句：「D-news-event 未启动：事件因子未过预登记门槛 · 查看原因 →」，可关闭，7 天内不再出现</li></ul>
+  </div>
+
+  <div class="pagecard"><h4>交易计划 <span class="route">/plan</span>（增量）</h4>
+    <ul>
+      <li>Tabs 拆为「条件单」（trade_plan，股票每日 / 基金每周）与「可执行方案」（action_plan：建仓 / 定投 / 止盈 / 减仓；字段含金额、定投期数、触发条件、止盈止损线、理由与失效条件）</li>
+      <li>每条计划附可执行性：暂停申购 → 红色阻断条 + 「加入待执行清单」禁用 + 原因，但<b>「复制参数」永不拦</b>，并提供「加入观察（恢复申购时提醒）」；限购额内 / 持有期 / 规模偏小 → 琥珀提示，点主 CTA 时弹二次确认（内含原因与拆单建议）</li>
+      <li>资金类字段（金额 / 建议权重 / 当前权重）右对齐 tabular-nums；盈亏比与触发价保持等宽</li>
+    </ul>
+  </div>
+
+  <div class="pagecard"><h4>基金 <span class="route">/funds</span>（增量）</h4>
+    <ul>
+      <li>列表新增「可执行性」列：申购状态 + 日限额 + 持有期；来源只有 akshare 的结论才可阻断（人工录入永不阻断）</li>
+      <li>行点击打开资料抽屉：规模 / 成立日 / 经理 / 申购与赎回状态 / 限额 / 费率 / 持有期 / 抓取时间（&gt;7 天标「资料已过期」）</li>
+    </ul>
+  </div>
+
+  <div class="pagecard"><h4>模拟仓 <span class="route">/sim</span>（增量）</h4>
+    <ul>
+      <li>绩效对比表新增 D 行：未过线时整行置灰 + 「未开启：闸门未过线」+ 「未装配」，不显示任何收益数字</li>
+      <li>闸门卡（AccountLockCard）：原因 + 过线条件 + 当前值 + 研究台账入口；A/B/C 照常运行</li>
+      <li>新增「决策审计」摘要卡：近 30 天发现数按类型分组（目标上调却净卖出 / 目标清零却净买入 / 目标上调无动作）；<b>有高危时卡片置顶</b>，否则只在台账入口上方播一行「审计：3 条中等」；空态为正向文案「意图与成交一致」</li>
+    </ul>
+  </div>
+
+  <div class="pagecard"><h4>操作台账 <span class="route">/sim/journal</span>（增量）</h4>
+    <ul>
+      <li>顶部新增审计分组视图：按三类矛盾分组，严重度高在前；每条附日期 / 标的 / 目标权重变化 / 净成交股数 / 一句话解释</li>
+      <li>明确边界文案：只看目标权重与净成交；被拒原因（T+1 / 不足 1 手 / 涨跌停）不算问题；极端再平衡导致的边缘情况标「中」供人工判断</li>
+    </ul>
+  </div>
+
+  <div class="pagecard"><h4>设置 <span class="route">/settings</span>（增量）</h4>
+    <ul>
+      <li>新增「研究台账」节：假设 / 对象 / 结论 Badge / 样本 / IC / precision / 登记时间；说明「闸门只认 pass，fail 与 inconclusive 都不算」</li>
+      <li>LLM 网关状态（开关 / 预算 / 本月调用 / 缓存命中）作为只读信息块，危险操作仍走 CLI</li>
+    </ul>
+  </div>
+
+  <div class="pagecard"><h4>报告 <span class="route">/reports</span>（增量）</h4>
+    <ul>
+      <li>AI 叙述段落标注「AI 生成 · 数字已校验」；数字守卫拒收的段落<b>不显示</b>，页脚说明「本段被拒收及原因」</li>
+      <li>消息面摘要（news_digest）作为日报的一节，与事件因子值同屏</li>
+    </ul>
+  </div>
+
+  <h3>14.5 关键状态（新增）</h3>
+  <table>
+    <tr><th>状态</th><th>判定</th><th>界面表达</th></tr>
+    <tr><td>D 账户未开启</td><td>research_trial 无 subject=news_event 且 verdict=pass 的记录</td><td>琥珀左边条 + 「未过线」+ <b>5 行条件</b>（2 前置 + 3 否决线，阈值 / 当前值 / 未达成原因）+ 分组计数（<b>前置未过</b>时「前置 1 项未满足 · 判定 3 项未判定」；全部判定时「2 通过 · 2 未达 · 1 未定」）+ 「不装配（A/B/C 不受影响）」；<b>不隐藏账户</b>。<b>语义注意</b>：前两行是<b>前置条件</b>——样本或标注数不足时，三条否决线根本不判定；必须写「样本 12 / 30 天（不足则其余不判定）」，不能读成「五项并列达标」</td></tr>
+    <tr><td>D 账户未配置</td><td>没有登记过任何试验</td><td>灰色虚线边卡 +「尚无登记试验」+「去研究台账建一条」（没有任何条件可展示）</td></tr>
+    <tr><td>D 账户被用户停用</td><td>门槛已过但配置关闭</td><td>灰色左边条 + 五项条件全 ✓ + 「你在 X 日手动关闭，系统不会自动启用」+ 主按钮「启用账户」</td></tr>
+    <tr><td>D 账户运行中</td><td>存在 pass 记录且启用</td><td>绿色左边条 + 「5 项全部通过 · 已运行 N 个交易日」+ 「证据：试验 #N」</td></tr>
+    <tr><td>样本不足</td><td>有事件天数 &lt; 30</td><td><b>三件套缺一不可</b>：数值去色 + 琥珀「样本不足」Badge + 柱区整组 opacity .38；verdict 必须 inconclusive，并写明「样本 N &lt; 30，任何结论都不可当真」</td></tr>
+    <tr><td>当日无事件（n=0）</td><td>当日无事件 ≠ 中性</td><td>柱区画 1px 灰色基线段，轴注「灰色短线 = 当日无事件（≠ 中性）」；不得画成 0 高度柱</td></tr>
+    <tr><td>基金 blocked</td><td>数据源明示暂停申购；或限大额且计划金额 &gt; 日限额</td><td>红色阻断条 + 操作按钮禁用 + 具体原因；<b>仅 akshare 来源可阻断</b></td></tr>
+    <tr><td>基金 warn</td><td>限购在额度内 / 规模 &lt; 5000 万 / 成立 &lt; 1 年 / 有持有期 / 状态未知 / 资料 &gt; 7 天</td><td>琥珀提示，可继续，提交前二次确认</td></tr>
+    <tr><td>基金未核查</td><td>没有 fund_profile 行（从未跑过 refresh）</td><td>虚线灰徽标「未核查」+「去核查」（跳设置/CLI）；<b>不得显示为「开放申购」</b>——空 risks 不等于没问题</td></tr>
+    <tr><td>新闻空态（三种）</td><td>未抓取 / 已抓取未抽取 / 已抽取但无重大事件</td><td>三种文案分别给下一步：<code>afc news fetch</code> / <code>afc llm news-extract</code> / 「今日无需动作」——不能混为「暂无数据」</td></tr>
+    <tr><td>审计空态</td><td>近 30 天无矛盾</td><td>正向空态：「意图与成交一致」（不是「暂无数据」）</td></tr>
+  </table>
+
+  <h3>14.6 接口契约增量（后端待实现）· 冻结版</h3>
+  <p><b>单一产出点原则</b>：同一个可执行性语义只能有一个产出点（后端的 <code>rule</code> + <code>level</code>）；前端只做呈现映射（<code>resolveExec</code> / <code>resolveBadgeTone</code> / <code>statusLabel</code>），<b>页面层不得再判一次「能不能买」</b>。三处都判必然会在某个分支上打架。</p>
+  <p>主理人合并视觉 / 体验 / 工程三方草案后<b>冻结</b>。命名与现有 <code>/api/sim/*</code> 域一致；全部沿用 <code>{data, meta}</code> 信封；列表用游标分页（<code>meta.next_cursor</code>，null 即终止），不用 offset。</p>
+  <table>
+    <tr><th>方法</th><th>路径</th><th>用途</th><th>关键返回</th></tr>
+    <tr><td>GET</td><td><code>/api/news/events</code></td><td>事件列表（游标）</td><td><code>{items:[{id,news_date,source,category,title,url,summary,importance,keywords,event?:{event_type,direction,magnitude,certainty,horizon_days,evidence_span}}], next_cursor, total, latest_news_date}</code>；cursor=(news_date,id)；<code>total</code> 是<b>过滤后</b>总条数（不含游标），前端据此显示「已加载 X / 共 N 条」并翻页；<code>category</code> 收六个大类（宏观/市场/政策/行业/公司/海外），服务端按 <code>CATEGORY_GROUPS</code> 映射到细分分类；<b>事件只 JOIN 当前提示词版本</b>（同一新闻在 v1..v4 各抽过一次，不过滤就是一条新闻出四行、并把作废结论当现状显示）</td></tr>
+    <tr><td>GET</td><td><code>/api/news/events/{id}</code></td><td>事件详情</td><td><code>{news, event, entities}</code>；未抽取时 <code>event=null</code>；同样只取当前版本</td></tr>
+    <tr><td>GET</td><td><code>/api/news/factor?days=30</code></td><td>因子走势 + 今日值 + 状态 + <b>消息面水位</b></td><td><code>{status:ok|no_events|not_fetched|not_extracted|few_events|insufficient_sample, today|null, items[], meta{sample_days, threshold_days, min_events_per_day, prompt_version, target_date, news_count, event_count, latest_news_date, latest_published_at, factor_at, factor_mean, last_success_at, pipeline{fetched,extracted}}}</code>；序列与 <code>sample_days</code> 一律只算<b>当前提示词版本 + 当天事件数 ≥ <code>min_events_per_day</code></b> 的天，口径唯一定义在 <code>app.analysis.news_factor.sample_days()</code>（页面 / 闸门 / 评估共用）</td></tr>
+    <tr><td>POST</td><td><code>/api/news/refresh</code></td><td>「更新消息面」按钮：后台只抓当日新闻（<code>afc news fetch</code> 的按钮版，<b>不动行情</b>）</td><td><code>{running:true, message}</code>；同步 / 标的池 / 补深在跑 → <code>409 news_busy</code>；<b>无停止</b>（逐源降级抓取没有中断回调，给停止按钮就是骗人）</td></tr>
+    <tr><td>GET</td><td><code>/api/news/refresh/status</code></td><td>抓取任务的运行态与结果回执</td><td><code>{running, message, summary{trade_date, fetched, stored, written, sources_ok, sources_failed, seconds, factor_days}}</code>；<code>written</code> 是<b>写前/写后行数求差</b>的真新增（<code>ON CONFLICT</code> 的 rowcount 是 -1，拿它当新增数会恒报 0）；完成后前端 toast 报结果并失效本页查询</td></tr>
+    <tr><td>GET</td><td><code>/api/news/factor/eval</code></td><td>评估 + 阈值（服务端缓存 1h）</td><td><code>{verdict, sample_days, min_events_per_day, labeled_count|null, ic, t, p, precision, thresholds{ic_min:0.03,p_max:0.10,precision_min:0.70,min_sample_days:30,min_labeled:30}, reasons[]}</code>；取不到的数给 <code>null</code>，界面显示「—」，前端不得补 0</td></tr>
+    <tr><td>GET</td><td><code>/api/research/trials?subject=&amp;limit=50</code></td><td>研究台账</td><td><code>{items:[{id,hypothesis,subject,verdict,result,notes,created_at}]}</code></td></tr>
+    <tr><td>POST</td><td><code>/api/research/trials</code></td><td>登记试验</td><td><code>{trial}</code>；verdict 仅 pending|pass|fail|inconclusive</td></tr>
+    <tr><td>GET</td><td><code>/api/funds/profiles?codes=018846,009267</code></td><td>基金资料（批量）</td><td><code>{items[], missing[]}</code>；<b>missing = 未核查</b>，不是 open</td></tr>
+    <tr><td>GET</td><td><code>/api/action-plans?date=&amp;status=</code></td><td>可执行方案</td><td><code>{items:[ActionPlan], plan_date}</code></td></tr>
+    <tr><td>POST</td><td><code>/api/action-plans/{id}/status</code></td><td>标记完成 / 取消</td><td><code>{plan}</code>；pending→done|cancelled 幂等</td></tr>
+    <tr><td>GET</td><td><code>/api/sim/accounts</code></td><td>账户 + 闸门 + 双口径</td><td><code>{accounts[], event_account_blocked, gate:{state:unconfigured|not_passed|stopped|running, reasons:[{key,threshold,current,status:pass|fail|insufficient}], trial_id}}</code>；每账户 <code>metrics.unit_nav</code>（null=无逐日分红记录）、<code>dividend_total</code>、<code>basis_note</code></td></tr>
+    <tr><td>GET</td><td><code>/api/sim/audit?days=30</code></td><td>决策审计</td><td><code>{findings:[{account_id,trade_date,code,kind,label,detail,previous_weight,target_weight,net_shares,severity:high|medium}], excluded?{rejected:n}}</code>；severity 由服务端算</td></tr>
+    <tr><td>嵌入</td><td><code>/api/plans</code> 每条附 <code>executability</code></td><td>避免 N+1</td><td><code>{status:blocked|warn|ok, risks:[ExecutionRisk]}</code>；<code>ExecutionRisk = {rule, detail}</code></td></tr>
+  </table>
+
+  <h4>14.6.1 executability 冻结结构（9 值 rule + level + reason）</h4>
+  <pre>Executability = {
+  blocked: boolean,          // 新鲜资料下的权威值；前端经 resolveExec() 做 stale 安全阀
+  rules: ExecRule[],         // 已按优先级排序，且**不过滤静默项**
+  purchase_status: open|limited|suspended|unknown,
+  redeem_status, daily_limit_cny, min_purchase_cny, lock_days, fee_rate,
+  source: akshare|manual, fetched_at
+}
+ExecRule = { code, rule: ExecRuleId, level: blocked|warn, reason }</pre>
+  <table>
+    <tr><th>rule（9 值）</th><th>含义</th><th>level</th><th>徽标</th></tr>
+    <tr><td><code>suspended</code></td><td>暂停申购</td><td>blocked</td><td>危险红实心 + ✕「暂停申购」</td></tr>
+    <tr><td><code>daily_limit_exceeded</code></td><td>限大额且计划金额 &gt; 日限额</td><td>blocked</td><td>琥珀 + 锁「超出日限额」</td></tr>
+    <tr><td><code>below_min</code></td><td>低于起购金额（改金额即可，非不可执行）</td><td>warn</td><td>琥珀 + ℹ「低于起购 ¥100」+「调整金额」</td></tr>
+    <tr><td><code>lock_period</code></td><td>仍在最短持有期（仅对减仓类动作展示）</td><td>warn</td><td>琥珀 + 锁「锁定至 MM-DD」</td></tr>
+    <tr><td><code>unknown_status</code></td><td>数据源状态未知</td><td>warn</td><td>灰<b>虚线</b> + ℹ「待人工确认」</td></tr>
+    <tr><td><code>stale_profile</code></td><td>资料 &gt; 7 天</td><td>warn</td><td>灰<b>实线</b> + ℹ「资料已过期」</td></tr>
+    <tr><td><code>limited_within</code></td><td>限大额但金额在额度内</td><td>warn</td><td><b>不出徽章</b>（仅详情 facts / 执行提示）</td></tr>
+    <tr><td><code>small_scale</code></td><td>规模 &lt; 5000 万</td><td>warn</td><td><b>不出徽章</b></td></tr>
+    <tr><td><code>young_fund</code></td><td>成立 &lt; 1 年</td><td>warn</td><td><b>不出徽章</b></td></tr>
+  </table>
+  <ul>
+    <li><b>徽章优先级</b>：suspended &gt; daily_limit_exceeded &gt; below_min &gt; lock_period &gt; unknown_status &gt; stale_profile；<b>列表只渲染第一条</b>，其余折叠为「+N 条」（静默项不计入 N），点击开 Modal 逐条列全（含静默项）。</li>
+    <li><b>fail-closed</b>：未知 rule 且 <code>level=blocked</code> → 主 CTA 禁用 + 兜底灰虚线徽章「不可申购」，不抛错；<b>level 管 CTA，rule 管徽章</b>，两者解耦；兜底徽章：<b>灰实线</b>「不可执行」（长文案「不可执行（原因未归类）」），<b>禁止危险红</b>——红＝「确定做不了」，而兜底是「不知道」，不能让未知冒充结论。</li>
+    <li><b>未核查</b>：无 fund_profile 行 → 该计划的 <code>executability = null</code>，UI 显示虚线「未核查 + 去核查」；<b>绝不显示为「开放申购」</b>，也不进 rules。</li>
+    <li><b>规则数组不得被后端过滤</b>：静默项必须保留，否则详情页拿不到 small_scale / young_fund。</li>
+  </ul>
+
+  <h4>14.6.2.0 新增 token（只加不改）</h4>
+  <pre>--evt-pos-600:#2B4ACB; --evt-pos-bg:#EEF2FE; --evt-pos-border:#DCE3F9; --evt-pos-bar:#3B5BDB;
+--evt-neg-600:#9A3412; --evt-neg-bg:#FFF4ED; --evt-neg-border:#FBD5BE; --evt-neg-bar:#C2410C;
+--evt-neu-600:#475467; --evt-neu-bg:#F2F4F7; --evt-neu-border:#E4E7EC;
+--sev-high-bg:#FEF3F2;  --sev-high-fg:#B42318;
+--sev-medium-bg:#FFFAEB; --sev-medium-fg:#B54708;</pre>
+
+  <h4>14.6.2 台账行态、DataTable 扩展与图表防坑（工程冻结）</h4>
+  <table>
+    <tr><th>class</th><th>文字</th><th>首列标记</th><th>结论列右侧</th><th>场景</th></tr>
+    <tr><td><code>is-fail</code></td><td>tertiary（名称列 secondary）</td><td>inset 2px 危险红（写在 <code>td:first-child</code>，不写 tr）</td><td>无</td><td>verdict=fail</td></tr>
+    <tr><td><code>is-inconclusive</code></td><td><b>不变（primary）</b></td><td>inset 2px 琥珀</td><td>12 号 tertiary「样本 N / 30 天」</td><td>样本不足 ≠ 废案，<b>禁止整行置灰</b>，右注解释而非标废</td></tr>
+    <tr><td><code>is-pending</code></td><td>tertiary</td><td>无</td><td>中性 Badge「待评估」</td><td>尚未结论</td></tr>
+  </table>
+  <ul>
+    <li><b>DataTable 需补两个 prop</b>：<code>rowClassName?(row): string</code>（供台账 is-fail / is-inconclusive / is-pending）与 <code>hint?: ReactNode</code>（渲染在表格上方右侧，字符串「未标注＝未发现问题，不代表推荐」）。</li>
+  </ul>
+  <ul>
+    <li><b>因子图</b>：<code>ZERO_Y</code> 必须由 <code>PAD.t + (H - PAD.t - PAD.b) / 2</code> 派生，<b>禁止字面量 99</b>（改高度即错位）；<code>ResizeObserver</code> 宽度差 &lt;1px 直接 return，回调内用 ref 命令式改 attr、不 setState；弱样本淡化只作用于 <code>.bar-pos/.bar-neg</code>，<b>不淡化 <code>.bar-zero</code> 基线段</b>。</li>
+    <li><b>a11y</b>：<code>&lt;desc&gt;</code> 写「样本天数 + 今日条数 + 方向」，例：「事件因子近 60 个交易日，最新 +0.42 偏多，样本 46 天，今日 14 条事件」；<code>&lt;title&gt;</code> 只写「日期 · 数值」，避免读屏重复。</li>
+  </ul>
+
+  <h4>14.6.4 resolveExec 单一出口（过期资料不得硬拦 · 冻结 8–12）</h4>
+  <p>后端当前把 <code>suspended</code> 无条件判 blocked，<code>stale_profile</code> 只是另加一条 warn——一只资料停在半年前的基金会被硬拦，而它可能早已恢复申购。这与 ADR-8 直接冲突。前端先以<b>单一出口</b>兜底；后端修复后本兜底幂等保留。</p>
+  <pre>const STALE_SENSITIVE = new Set&lt;ExecRuleId&gt;(['suspended', 'daily_limit_exceeded']);
+
+export function resolveExec(exec: Executability, assetType: string) {
+  if (assetType !== 'fund') return { render: false, effectiveBlocked: false, needsConfirm: false };
+
+  const hasStale = exec.rules.some(r =&gt; r.rule === 'stale_profile');
+  const blocks = exec.rules.filter(r =&gt; r.level === 'blocked');
+
+  // ① 必须存在阻断原因，② 且全部属于「会随申购状态失效」的一类，才允许降级
+  const downgradable = blocks.length &gt; 0 &amp;&amp; blocks.every(r =&gt; STALE_SENSITIVE.has(r.rule));
+  const effectiveBlocked = exec.blocked &amp;&amp; !(hasStale &amp;&amp; downgradable);
+
+  return { render: true, effectiveBlocked, needsConfirm: hasStale };
+}</pre>
+  <ul>
+    <li><b>只降级「会变」的阻断</b>：<code>suspended</code> / <code>daily_limit_exceeded</code> 随申购状态变化，资料过期时可能已失效；将来新增的「已清盘」等不在白名单里 → <b>继续阻止</b>（fail-closed，与 switch 的 default 同一语义）。</li>
+    <li><b>空数组必须 fail-closed</b>：<code>[].every()</code> 恒为 true 是经典陷阱；<code>blocks.length &gt; 0</code> 保证「<code>blocked=true</code> 但没有任何 blocked 级规则」的脏数据不会被静默放行。</li>
+    <li><b>混合阻断整体不降级</b>：只要有一条不可降级的阻断存在，<code>effectiveBlocked</code> 保持 true——不能因为「大部分原因过期了」就放行。</li>
+    <li><b>needsConfirm 独立</b>：<code>= hasStale</code>，与 <code>blocked</code> 及后端是否修复都无关，幂等。</li>
+    <li><b>stale 判定权归后端</b>：7 天阈值<b>不得出现在前端</b>；<code>stale_profile</code> 这条 rule 存在与否即唯一真值。<code>fetched_at</code> 只用于埋点算 <code>profile_age_days</code>，不参与判定（阈值改 3 天或按 source 分档时前端无需改动）。</li>
+    <li><b>非基金短路</b>：股票计划整块不渲染，且<b>不加任何「无风险」类文案</b>；股票侧拒因（不足一手 / 涨跌停）走 <code>/sim/journal</code> 的拒绝原因视图，两条数据路径不交叉。</li>
+  </ul>
+  <table>
+    <tr><th>purchase_status</th><th>hasStale = false</th><th>hasStale = true</th><th>列表呈现（仅一个状态徽章）</th></tr>
+    <tr><td><code>open</code></td><td>开放申购</td><td>开放申购 · 资料过期</td><td>中性灰实线「开放申购 · 资料过期」，ℹ 图标</td></tr>
+    <tr><td><code>limited</code></td><td>限额申购</td><td>限额申购 · 资料过期</td><td>琥珀实线「限额申购 · 资料过期」，锁图标</td></tr>
+    <tr><td><code>suspended</code></td><td>暂停申购（危险红实心）</td><td><b>暂停申购（资料过期）</b></td><td><b>仅当降级成立</b>时琥珀实线 + 锁「暂停申购（资料过期）」；未降级＝红实心 + ✕，CTA 禁用</td></tr>
+    <tr><td><code>unknown</code></td><td>状态未知</td><td>状态未知（不加后缀）</td><td>灰虚线「状态未知」，ℹ 图标（不加后缀）</td></tr>
+  </table>
+  <p><b>过期怎么显示（裁定）</b>：<b>列表行只允许一个状态徽章</b>——过期以状态后缀表达（<code>· 资料过期</code> / <code>（资料过期）</code>），<b>不再并列第二个徽章</b>（两个徽章说同一件事，占位且喧宾夺主）。<b>详情 / 资料抽屉</b>里可放一枚灰实线<b>事实徽章</b>「资料更新于 2024-06-30」——那是事实，不是状态；它只在详情出现，不进列表行。措辞统一用「资料过期」（事实），不用「待核实」（动作）。</p>
+  <p><b>降级前提</b>：下表 <code>hasStale = true</code> 列的「可执行」结论，仅在<b>全部 blocked 级规则都属于 stale-sensitive</b> 时成立；含不可降级规则时按 fail-closed 继续阻止。</p>
+  <p><b>后缀只为「结论不可信」服务</b>：<code>unknown</code> 本就不可信，重复加后缀是噪音；<code>suspended + stale</code> 是唯一需要加后缀的 blocked 场景——因为此时「暂停」这个结论本身可能已过期。</p>
+  <p><b>二次确认（复用 Modal）</b>：标题「资料可能已过期」；正文「当时显示暂停申购，可能已恢复，下单前请核对」；主样式按钮<b>「先去核对资料」</b>、次样式按钮「仍要加入（我会自己核对）」——<b>危险动作不能是默认主按钮</b>；初始焦点落在「先去核对资料」，<code>aria-describedby</code> 指向正文。</p>
+  <p><b>徽章强度只由 <code>effectiveBlocked</code> 派生（冻结 17–20）</b>：状态<b>文字</b>来自 <code>purchase_status</code>（事实），徽章<b>强度</b>来自「当前是否真的被拦」——两者在降级路径上分叉，否则会渲染出「红实心 + 按钮可点」的自相矛盾组合。</p>
+  <pre>type BadgeTone = 'danger-solid' | 'warn-solid' | 'muted' | 'muted-dashed';
+
+export function resolveBadgeTone(status: PurchaseStatus, effectiveBlocked: boolean): BadgeTone {
+  switch (status) {
+    case 'suspended': return effectiveBlocked ? 'danger-solid' : 'warn-solid'; // 降级 → 琥珀
+    case 'limited':   return 'warn-solid';
+    case 'unknown':   return 'muted-dashed';
+    case 'open':      return 'muted';
+  }
+}</pre>
+  <p>三档语义自洽、不新增层级：<b>红＝确定做不了 / 琥珀＝可做但要核对 / 灰＝仅信息</b>。每档配<b>独立图标</b>（✕ / 锁 / ℹ），色觉用户不依赖颜色区分。</p>
+  <p><b>全站不变式（锁意图，不锁组件）</b>：不存在「<code>danger-solid</code> 徽章 + 主 CTA 可用」的渲染组合。用 <code>resolveExec × resolveBadgeTone</code> 的笛卡尔积断言，任何页面漏接 <code>effectiveBlocked</code> 都会被抓住。</p>
+  <p><b>可观测性</b>：<code>effectiveBlocked=false &amp;&amp; blocked===true</code> 时上报 <code>{code, profile_age_days, downgraded_rules: string[]}</code>（数组才能装下「同时因 suspended + daily_limit_exceeded 被降级」）；计数长期 &gt;0 说明后端降级一直没修。</p>
+  <p><b>单测</b>（共 18 例）：7a blocked+stale → 不拦 + 需确认；7b blocked=false+stale → 不拦 + 需确认（幂等）；7c blocked+fresh → 拦 + 不确认；7d stock → 不渲染；7e statusLabel 4×2 八格；7f 确认弹窗焦点与文案；<b>8a</b> 未知阻断规则 + stale → 继续阻止；<b>8b</b> <code>blocked=true</code> 且无 blocked 级规则 → 继续阻止；<b>8c</b> 混合阻断 + stale → 继续阻止；<b>8d</b> 全可降级 + stale → 放行 + 需确认 + <code>downgraded_rules</code> 两项；<b>8e</b> lint 式断言：<code>lib/</code> 全文不得出现 7 天阈值常量（防后人把年龄判定搬进前端）；<b>9a</b> suspended+stale → <code>warn-solid</code>、文字「暂停申购（资料过期）」、CTA 可用且无 danger class；<b>9b</b> suspended+fresh → <code>danger-solid</code> + ✕、CTA 禁用；<b>9c</b> 不变式笛卡尔积（4 status × rules 组合）；<b>9d</b> 各 tone 图标节点存在（✕ / 锁 / ℹ）。<b>累计 22 例</b>：6a–6c / 7a–7f / 8a–8e / 9a–9d。</p>
+  <div class="callout warn"><b>后端工单（前端兜底不应成为终态）</b>：<code>evaluate_executability()</code> 应在所有 status 规则 add 完之后<b>统一收口</b>——命中 <code>stale_profile</code> 时把同 code 的 blocked 类 rule 降为 warn（suspended / daily_limit_exceeded 一视同仁），并加一条回归测试：构造「6 个月前 suspended 资料」→ 断言 <code>blocked=false</code> 且 <code>rules</code> 含 <code>stale_profile</code>。</div>
+
+  <h3>14.7 页面与业务功能映射（增量）</h3>
+  <table>
+    <tr><th>页面</th><th>业务功能</th><th>后端模块</th><th>数据表</th><th>CLI 等价</th></tr>
+    <tr><td>消息面 /news</td><td>新闻事件 / 因子 / 闸门 / 评估</td><td>data/news.py · data/news_event.py · analysis/event_eval.py · news_factor.py</td><td>news_items · news_event · news_factor · research_trial</td><td><code>afc news fetch/show</code> <code>afc llm news-extract/eval</code></td></tr>
+    <tr><td>基金 /funds</td><td>基金资料与执行可行性</td><td>data/fund_profile.py · analysis/holding_period.py</td><td>fund_profile</td><td><code>afc fund refresh</code></td></tr>
+    <tr><td>交易计划 /plan</td><td>条件单 + 可执行方案</td><td>analysis/trade_plan.py · action_plan.py · order_plan.py</td><td>trade_plan · action_plan</td><td><code>afc plan</code></td></tr>
+    <tr><td>模拟仓 /sim</td><td>D 账户闸门 + 决策审计</td><td>sim/runner.py · analysis/decision_audit.py</td><td>sim_* · research_trial</td><td><code>afc sim audit</code></td></tr>
+    <tr><td>设置 /settings</td><td>研究台账 / LLM 网关状态</td><td>app/llm/* · analysis/event_eval.py</td><td>research_trial · llm_call · llm_cache</td><td><code>afc llm doctor/stats</code> <code>afc research</code></td></tr>
+    <tr><td>报告 /reports</td><td>AI 叙述与数字守卫</td><td>app/llm/narrative.py</td><td>daily_reports</td><td><code>afc llm narrate</code></td></tr>
+  </table>
+
+  <h3>14.8 设计决策记录（续）</h3>
+  <p><b>ADR-6：D 账户「显示为未开启」，不隐藏。</b>账户数量本身就是策略结论的一部分。悄悄少一个账户，用户会以为策略只有三个；而闸门被挡住恰恰说明「证据还不够」，这是应当被看见的信息。卡片必须给出五项条件（2 前置 + 3 否决线）与当前值，让「为什么」可核对，而不是一句「未启用」。</p>
+  <p><b>ADR-7：观点方向轴不与行情轴共用红绿。</b>红涨绿跌绑定的是价格；新闻 direction 是对大盘的观点。共用颜色会让「利空新闻」被读成「价格在跌」，在只看颜色不读文字的场景下会直接误导。故用靛蓝 / 陶土赭，并在图例里写死「偏多 / 偏空」。</p>
+  <p><b>ADR-8：基金可执行性只对「数据源明示的、且资料仍然新鲜时的做不了」硬拦。</b>暂停申购、限大额且金额超限 → blocked；其余（限购额度内、规模小、成立短、持有期、状态未知、资料过期）一律 warn。人工录入来源永不阻断。宁可少拦一条，也不能因为过期数据让人错过可执行机会；但「暂停申购还让你买」一次就够毁掉信任。</p>
+
+  <p><b>ADR-9：消息面独立成页，不塞进市场温度 Tab。</b>「温度」回答「仓位该多重」，「消息面」回答「今天有没有值得知道的事」，两个问题的查看频率与心理模式不同（前者每天扫一眼分值，后者读标题）。合并会让 /score 变成三层信息叠加的深页；侧栏市场组 4 项仍在工作记忆内。代价是多一次点击——用总览条件式一行 + Ctrl+K 弥补。</p>
+  <p><b>ADR-10：闸门在 /sim 与 /news 可见，总览只给条件式一行。</b>账户数量是策略结论的一部分，必须可解释；但它不属于「今天该做什么」，做成常驻 KPI 会挤占行动入口。折中：首次相关访问后播一行、7 天内可关闭。</p>
+  <p><b>ADR-11：blocked 只拦「加入待执行清单」，不拦「复制参数」与「加入观察」。</b>执行可行性是「这个动作现在做不了」，不是「这条信息不许看」。复制参数用于去平台确认或人工判断，观察用于等恢复申购——拦住它们只会把用户推回手工记录。</p>
+
+  <h3>14.9 诚实标注增量（必须体现在界面）</h3>
+  <table>
+    <tr><th>约束</th><th>界面表达</th></tr>
+    <tr><td>因子未过线</td><td>只显示条件与当前值，不显示任何 D 账户收益；「未装配」而不是「0.00%」</td></tr>
+    <tr><td>样本不足</td><td>样本 &lt;30 天时判定固定 inconclusive，并写明「任何结论都不可当真」</td></tr>
+    <tr><td>precision 依赖人工标注</td><td>未标注时显示「未评估」，不显示 0 或空白</td></tr>
+    <tr><td>资料过期</td><td>&gt;7 天的基金资料标「资料过期」，<b>且不参与硬拦</b>（实现见 §14.6.4；后端修复前由前端 <code>resolveExec</code> 兜底，CTA 可用 + 二次确认）</td></tr>
+    <tr><td>审计边界</td><td>只审计目标权重与净成交；极端再平衡边缘情况标「中」，由人判断</td></tr>
+    <tr><td>AI 叙述</td><td>「AI 生成 · 数字已校验」；被守卫拒收的段落不展示</td></tr>
+    <tr><td>新闻空态四因</td><td><code>not_fetched</code>（没抓）/ <code>not_extracted</code>（抓了没抽）/ <code>few_events</code>（抽了但当天不足 2 条）/ <code>no_events</code>（已抽取、因子未物化），分别给下一步与真实条数，<b>不得合并成「今日无事件 · 是正向结果」</b>——那是把"没跑抽取"说成"今天没什么事"</td></tr>
+    <tr><td>无事件 ≠ 中性</td><td>没有可用因子时 KPI 显示「—」并说明为什么；<b>不得显示 0 或「中性」</b>（无数据不是无方向）</td></tr>
+    <tr><td>一条事件不成一天样本</td><td><code>market_factor</code> 在单条事件时恒等于 ±1.0。样本天数、因子序列、闸门、评估一律只认「当前提示词版本 + 当天 ≥ <code>min_events_per_day</code>（=2）条事件」；财经早餐这类<b>一天一条汇总帖</b>的历史源不构成"当天有事件"的证据</td></tr>
+    <tr><td>水位必须可见</td><td>消息面页常驻真实水位三元组：当天新闻条数、最新一条发布时间、最近一次因子物化时间。抓到了却看不见，与没抓到一个后果</td></tr>
+  </table>
+
+  <h3>14.10 实施顺序（P1.5）</h3>
+  <ol>
+    <li>后端补 9 个只读 / 1 个状态写接口（先消息面 3 个：events / factor / trials）</li>
+    <li>设置「研究台账」<b>先落地</b>（它是闸门深链的落点，缺它则 D 卡「查看原因」无处可去）</li>
+    <li>消息面页 + 侧栏「消息面」+ 顶栏入口</li>
+    <li>交易计划「可执行方案」Tab + 计划可执行性嵌入（含「复制参数 / 加入观察」例外）</li>
+    <li>基金可执行性列 + 资料抽屉</li>
+    <li>模拟仓 D 账户卡 + 审计摘要；台账审计第三视图</li>
+    <li>报告 AI 标注</li>
+  </ol>
+  <p>完整状态矩阵（19 项）、四条交互流程与响应式要点见 <code>docs/design/ux-increment.md</code>。</p>
+  <div class="callout warn"><b>当前阻塞</b>：以上全部依赖新接口；现有 7 个 P0 接口（freshness / trades / positions·trade / plans / track / events）不包含新闻、基金资料、审计与 action_plan。在前端页面落地前，这些能力只在 CLI 可见（<code>afc news</code> / <code>afc llm</code> / <code>afc sim audit</code>）。</div>
+</section>
+
+<div class="footer">ashare-fund-copilot 前端界面设计规范 v1.0 · UI 设计全栈专家团（视觉 / 体验 / 前端工程）· 2026-10-19</div>
+</div>
+</body>
+</html>

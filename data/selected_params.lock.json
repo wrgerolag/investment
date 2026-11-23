@@ -1,0 +1,12 @@
+{
+  "sha256": "e583502e3a1916db0565904e5c472a9e504f2a69b3edb6e1b6a6d721ed0a9b93",
+  "frozen_at": "2026-11-19T13:46:33+08:00",
+  "note": "selected_params.json 冻结",
+  "n_accounts": 4,
+  "accounts": [
+    "A-trend-guard",
+    "B-inv-vol",
+    "C-dual-momentum",
+    "E-advice"
+  ]
+}

@@ -1,0 +1,2423 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ashare-fund-copilot · 设计系统原型</title>
+<style>
+/* ============================================================
+   Design Tokens v1.0 —— 浅色主题（默认）
+   组件零硬编码色值，全部引用变量；暗色主题见文件末尾 [data-theme="dark"]
+   ============================================================ */
+:root{
+  /* 字体 */
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+
+  /* 中性色阶 */
+  --bg-canvas:#F6F7F9; --bg-surface:#FFFFFF; --bg-subtle:#F9FAFB; --bg-hover:#F2F4F7;
+  --border-default:#E4E7EC; --border-strong:#D0D5DD;
+  --text-primary:#101828; --text-secondary:#475467; --text-tertiary:#667085;
+  --text-placeholder:#6E7681; --text-disabled:#98A2B3;
+
+  /* 品牌色（沉稳靛蓝） */
+  --brand-50:#EEF1FC; --brand-100:#DCE3F9; --brand-500:#3B5BDB; --brand-600:#2B4ACB; --brand-700:#21389E;
+
+  /* 行情色：红涨绿跌（A股惯例） */
+  --up-50:#FDF0F0; --up-100:#F8D7D7; --up-500:#E5484D; --up-600:#C62F2F;
+  --down-50:#ECFDF5; --down-100:#D1FAE5; --down-500:#16A34A; --down-600:#0A7A52;
+  --flat-600:#667085;
+
+  /* 状态色 */
+  --success-bg:#ECFDF5; --success-border:#A7F3D0; --success-text:#047857;
+  --warning-bg:#FFFAEB; --warning-border:#FEDF89; --warning-text:#B54708;
+  --danger-bg:#FEF3F2;  --danger-border:#FECDCA;  --danger-text:#B42318;
+  --info-bg:#EFF4FF;    --info-border:#B2CCFF;    --info-text:#175CD3;
+
+  /* 数据可视化分类色板（8 色，前 6 个色盲友好） */
+  --cat-1:#3B5BDB; --cat-2:#C2410C; --cat-3:#0F766E; --cat-4:#7C3AED;
+  --cat-5:#BE185D; --cat-6:#4D7C0F; --cat-7:#475569; --cat-8:#B45309;
+
+  /* 形状与阴影 */
+  --radius-sm:4px; --radius-md:6px; --radius-lg:8px; --radius-xl:12px;
+  --shadow-xs:0 1px 2px rgb(16 24 40/.05);
+  --shadow-md:0 4px 12px rgb(16 24 40/.10);
+  --shadow-lg:0 16px 40px rgb(16 24 40/.16);
+
+  /* 内部派生变量（便于暗色映射，组件不直接写字面量） */
+  --row-hover:#F4F7FE; --row-divider:#F0F2F5; --sk-base:#EEF1F4;
+  --btn-secondary-text:#344054; --btn-secondary-hover-border:#B9C0CC;
+  --btn-disabled-bg:#F2F4F7; --ghost-active:#E4E7EC; --progress-track:#E4E7EC;
+  --focus-ring:rgb(43 74 203/.18); --danger-ring:rgb(180 35 24/.15);
+  --brand-pressed:#1B2C82; --danger-btn-hover:#912018; --danger-btn-pressed:#7A271A;
+  --chart-grid:#EEF1F4; --chart-baseline:#E4E7EC; --empty-icon-bg:#F2F4F7;
+}
+
+/* ============================================================ 基础 */
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{font-family:var(--font-sans);background:var(--bg-canvas);color:var(--text-primary);font-size:14px;line-height:1.5;}
+a{color:var(--brand-600);text-decoration:none}
+a:hover{color:var(--brand-700)}
+:focus-visible{outline:2px solid var(--brand-600);outline-offset:2px}
+.ic{display:inline-block;vertical-align:middle;flex:none}
+.ic--12{width:12px;height:12px}.ic--14{width:14px;height:14px}.ic--16{width:16px;height:16px}
+.ic--18{width:18px;height:18px}.ic--20{width:20px;height:20px}.ic--24{width:24px;height:24px}
+.mono{font-family:var(--font-mono)}
+.num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+
+/* ============================================================ 页面框架 */
+.topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:16px;height:56px;padding:0 24px;background:var(--bg-surface);border-bottom:1px solid var(--border-default)}
+.topbar__title{font-size:15px;font-weight:600}
+.topbar__sub{font-size:12px;color:var(--text-tertiary);margin-left:4px}
+.topbar__right{margin-left:auto;display:flex;align-items:center;gap:8px}
+.page{max-width:1280px;margin:0 auto;padding:24px 24px 80px}
+.anchors{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 8px}
+.anchors a{font-size:13px;color:var(--text-secondary);padding:4px 10px;border:1px solid var(--border-default);border-radius:999px;background:var(--bg-surface)}
+.anchors a:hover{border-color:var(--border-strong);color:var(--text-primary)}
+.sec{margin-top:48px}
+.sec__head{display:flex;align-items:baseline;gap:12px;margin-bottom:8px}
+.sec__no{font-family:var(--font-mono);font-size:13px;color:var(--brand-600);font-weight:600}
+.sec__title{font-size:20px;font-weight:600;line-height:28px}
+.sec__desc{font-size:13px;color:var(--text-tertiary);margin-bottom:20px;max-width:760px}
+.demo{background:var(--bg-surface);border:1px solid var(--border-default);border-radius:var(--radius-lg);padding:20px;margin-bottom:16px}
+.demo__title{font-size:14px;font-weight:600;display:flex;align-items:center;gap:8px}
+.demo__title .tag{font-size:12px;font-weight:400;color:var(--text-tertiary)}
+.demo__note{font-size:12px;color:var(--text-tertiary);margin-top:2px}
+.demo__body{margin-top:16px}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.grid{display:grid;gap:16px}
+.grid--2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.grid--3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.grid--4{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media (max-width:900px){.grid--3,.grid--4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.divider{height:1px;background:var(--border-default);margin:20px 0}
+.kv{font-size:12px;color:var(--text-tertiary)}
+.label-inline{font-size:13px;font-weight:500;color:var(--text-secondary);margin-bottom:8px}
+
+/* ============================================================ 按钮 */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:var(--radius-md);font-weight:500;font-family:inherit;border:1px solid transparent;cursor:pointer;white-space:nowrap;transition:background-color .12s ease,border-color .12s ease,color .12s ease}
+.btn--sm{height:28px;padding:0 12px;font-size:13px}
+.btn--md{height:32px;padding:0 14px;font-size:14px}
+.btn--lg{height:40px;padding:0 16px;font-size:16px}
+.btn--primary{background:var(--brand-600);color:#fff}
+.btn--primary:hover,.btn--primary.is-hover{background:var(--brand-700)}
+.btn--primary:active,.btn--primary.is-active{background:var(--brand-pressed)}
+.btn--secondary{background:var(--bg-surface);border-color:var(--border-strong);color:var(--btn-secondary-text)}
+.btn--secondary:hover,.btn--secondary.is-hover{background:var(--bg-subtle);border-color:var(--btn-secondary-hover-border)}
+.btn--secondary:active,.btn--secondary.is-active{background:var(--bg-hover)}
+.btn--ghost{background:transparent;color:var(--text-secondary)}
+.btn--ghost:hover,.btn--ghost.is-hover{background:var(--bg-hover);color:var(--text-primary)}
+.btn--ghost:active,.btn--ghost.is-active{background:var(--ghost-active)}
+.btn--danger{background:var(--danger-text);color:#fff}
+.btn--danger:hover,.btn--danger.is-hover{background:var(--danger-btn-hover)}
+.btn--danger:active,.btn--danger.is-active{background:var(--danger-btn-pressed)}
+.btn:disabled,.btn.is-disabled{background:var(--btn-disabled-bg);color:var(--text-disabled);border-color:transparent;cursor:not-allowed}
+.btn.is-loading{pointer-events:none}
+.spinner{width:14px;height:14px;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;animation:spin .8s linear infinite;flex:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+.btn--link{background:none;border:none;color:var(--brand-600);font-size:13px;font-weight:500;cursor:pointer;padding:2px 4px;border-radius:var(--radius-sm);font-family:inherit}
+.btn--link:hover{color:var(--brand-700);background:var(--brand-50)}
+
+/* ============================================================ 表单 */
+.field{display:flex;flex-direction:column;gap:6px;min-width:220px}
+.field__label{font-size:13px;font-weight:500;color:var(--text-secondary)}
+.input{height:32px;width:100%;border:1px solid var(--border-strong);border-radius:var(--radius-md);background:var(--bg-surface);color:var(--text-primary);font-size:14px;font-family:inherit;padding:0 10px;transition:border-color .12s ease,box-shadow .12s ease}
+.input::placeholder{color:var(--text-placeholder)}
+.input:hover{border-color:#B9C0CC}
+.input:focus,.input.is-focus{outline:none;border-color:var(--brand-600);box-shadow:0 0 0 3px var(--focus-ring)}
+.input.is-error{border-color:var(--danger-text)}
+.input.is-error:focus{box-shadow:0 0 0 3px var(--danger-ring)}
+.input:disabled{background:var(--bg-subtle);color:var(--text-disabled);cursor:not-allowed}
+.field__help{font-size:12px;color:var(--text-tertiary)}
+.field__help--error{color:var(--danger-text)}
+.input-icon{position:relative}
+.input-icon>.ic{position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--text-tertiary);pointer-events:none}
+.input-icon .input{padding-left:32px}
+.input-icon .input--clear{padding-right:32px}
+.input-clear{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:24px;height:24px;display:none;align-items:center;justify-content:center;border:none;background:none;color:var(--text-tertiary);cursor:pointer;border-radius:var(--radius-sm)}
+.input-clear:hover{background:var(--bg-hover);color:var(--text-primary)}
+.input-clear.is-show{display:inline-flex}
+.select{position:relative;width:220px}
+.select__trigger{display:flex;align-items:center;justify-content:space-between;cursor:pointer;text-align:left}
+.select__trigger .ic{color:var(--text-tertiary)}
+.select__menu{position:absolute;top:calc(100% + 4px);left:0;right:0;background:var(--bg-surface);border:1px solid var(--border-default);border-radius:var(--radius-lg);box-shadow:var(--shadow-md);padding:4px;z-index:5}
+.select__option{height:32px;display:flex;align-items:center;justify-content:space-between;padding:0 10px;font-size:14px;border-radius:var(--radius-sm);cursor:default}
+.select__option:hover{background:var(--bg-hover)}
+.select__option.is-selected{color:var(--brand-600);font-weight:500}
+
+/* ============================================================ 表格 */
+.table-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.table-toolbar__meta{font-size:13px;color:var(--text-tertiary)}
+.table-wrap{border:1px solid var(--border-default);border-radius:var(--radius-lg);background:var(--bg-surface);overflow:auto;max-height:352px}
+table.data{width:100%;min-width:1020px;border-collapse:separate;border-spacing:0;font-size:13px}
+.data caption{caption-side:top;text-align:left;font-size:13px;color:var(--text-tertiary);padding:10px 12px 6px;white-space:nowrap}
+.data thead th{position:sticky;top:0;z-index:2;background:var(--bg-subtle);font-size:12px;font-weight:500;color:var(--text-secondary);text-align:left;height:36px;padding:0 12px;border-bottom:1px solid var(--border-default);white-space:nowrap;user-select:none}
+.data thead th.is-sorted{color:var(--text-primary)}
+.data thead th .sort{font-size:10px;margin-left:4px;color:var(--brand-600)}
+.data th.num,.data td.num{text-align:right;font-variant-numeric:tabular-nums;font-feature-settings:"tnum";white-space:nowrap}
+.data tbody td{height:32px;padding:6px 12px;border-bottom:1px solid var(--row-divider);color:var(--text-primary);white-space:nowrap}
+.data tbody tr:hover td{background:var(--row-hover)}
+.data tbody tr.summary td{background:var(--bg-subtle);font-weight:500;border-top:1px solid var(--border-strong);border-bottom:none}
+.data tbody tr:last-child td{border-bottom:none}
+.data--normal tbody td{height:40px;font-size:14px;padding:10px 12px}
+.cell-name{font-weight:500}
+.cell-code{font-size:12px;color:var(--text-tertiary);margin-left:6px;font-variant-numeric:tabular-nums}
+.delta{display:inline-flex;align-items:center;justify-content:flex-end;gap:4px}
+.delta .arrow{font-size:10px;line-height:1}
+.delta--up{color:var(--up-600)}
+.delta--down{color:var(--down-600)}
+.delta--flat{color:var(--flat-600)}
+.muted{color:var(--text-disabled)}
+.density-toggle{display:inline-flex;border:1px solid var(--border-default);border-radius:var(--radius-md);overflow:hidden}
+.density-toggle button{border:none;background:var(--bg-surface);font-family:inherit;font-size:12px;color:var(--text-secondary);padding:5px 10px;cursor:pointer}
+.density-toggle button+button{border-left:1px solid var(--border-default)}
+.density-toggle button.is-on{background:var(--brand-50);color:var(--brand-600);font-weight:500}
+
+/* ============================================================ 卡片 / KPI */
+.card{background:var(--bg-surface);border:1px solid var(--border-default);border-radius:var(--radius-lg);padding:16px}
+.card--click{cursor:pointer;transition:border-color .12s ease,box-shadow .12s ease}
+.card--click:hover{border-color:var(--border-strong);box-shadow:var(--shadow-xs)}
+.kpi__label{font-size:13px;color:var(--text-tertiary);display:flex;align-items:center;gap:6px}
+.kpi__value{font-size:24px;font-weight:600;line-height:32px;font-variant-numeric:tabular-nums;letter-spacing:-0.01em;margin:4px 0 2px}
+.kpi__delta{font-size:13px}
+.kpi__spark{margin-top:12px;height:40px}
+
+/* ============================================================ Badge */
+.badge{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 6px;border-radius:var(--radius-sm);font-size:12px;font-weight:500;border:1px solid;white-space:nowrap}
+.badge--lg{height:24px;font-size:13px;padding:0 8px}
+.badge .dot{width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}
+.b-up{background:var(--up-50);color:var(--up-600);border-color:var(--up-100)}
+.b-down{background:var(--down-50);color:var(--down-600);border-color:var(--down-100)}
+.b-info{background:var(--info-bg);color:var(--info-text);border-color:var(--info-border)}
+.b-neutral{background:var(--bg-hover);color:var(--text-secondary);border-color:var(--border-default)}
+.b-violet{background:#F4F3FF;color:#5925DC;border-color:#D9D6FE}
+.b-warning{background:var(--warning-bg);color:var(--warning-text);border-color:var(--warning-border)}
+[data-theme="dark"] .b-violet{background:rgb(89 37 220/.18);color:#B79CFF;border-color:rgb(89 37 220/.35)}
+.badge--filter{cursor:pointer;transition:border-color .12s ease}
+.badge--filter:hover{border-color:currentColor}
+.badge--filter.is-on{box-shadow:0 0 0 2px var(--brand-100);border-color:currentColor}
+.badge--filter.is-on .dot{display:none}
+.badge--filter.is-on::before{content:"✓";font-size:11px}
+
+/* ============================================================ 横幅 */
+.banner{display:flex;align-items:center;gap:8px;height:36px;padding:0 12px;font-size:13px;border-left:3px solid;border-radius:0 var(--radius-sm) var(--radius-sm) 0}
+.banner--info{background:var(--info-bg);border-color:var(--info-text);color:var(--info-text)}
+.banner--danger{background:var(--danger-bg);border-color:var(--danger-text);color:var(--danger-text)}
+.banner__text{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.banner .btn{flex:none;margin-left:auto}
+.banner__close{flex:none;width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;border:none;background:none;color:inherit;cursor:pointer;border-radius:var(--radius-sm);opacity:.7}
+.banner__close:hover{opacity:1;background:rgb(0 0 0/.06)}
+
+/* ============================================================ 进度条 */
+.progress{height:6px;background:var(--progress-track);border-radius:999px;overflow:hidden}
+.progress--lg{height:8px}
+.progress--thin{height:2px;border-radius:0}
+.progress__fill{height:100%;background:var(--brand-600);border-radius:inherit;transition:width .2s ease}
+.progress--done .progress__fill{background:var(--success-text)}
+.progress--failed .progress__fill{background:var(--danger-text)}
+.progress--indeterminate .progress__fill{width:32%;animation:slide 1.5s ease-in-out infinite}
+@keyframes slide{0%{transform:translateX(-110%)}100%{transform:translateX(360%)}}
+.task{display:flex;flex-direction:column;gap:6px;padding:12px;border:1px solid var(--border-default);border-radius:var(--radius-lg);background:var(--bg-surface)}
+.task__head{display:flex;align-items:center;gap:8px;font-size:13px}
+.task__name{font-weight:500}
+.task__meta{margin-left:auto;font-size:12px;color:var(--text-tertiary);font-variant-numeric:tabular-nums}
+.task__foot{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-tertiary)}
+
+/* ============================================================ 空状态 / 骨架屏 */
+.empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:40px 16px;text-align:center}
+.empty__icon{width:64px;height:64px;border-radius:50%;background:var(--empty-icon-bg);display:flex;align-items:center;justify-content:center;color:var(--text-disabled)}
+.empty__title{font-size:14px;font-weight:500;color:#344054}
+[data-theme="dark"] .empty__title{color:var(--text-primary)}
+.empty__desc{font-size:13px;color:var(--text-tertiary);max-width:360px}
+.sk{background:var(--sk-base);border-radius:var(--radius-sm);animation:pulse 1.5s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:.5}50%{opacity:1}}
+.sk--text{height:12px}
+.sk--value{height:24px}
+.sk-row{display:flex;align-items:center;gap:12px;padding:8px 12px;border-bottom:1px solid var(--row-divider)}
+.sk-row:last-child{border-bottom:none}
+
+/* ============================================================ Tabs / 模态 / Toast */
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--border-default)}
+.tab{height:36px;padding:0 12px;font-size:14px;font-family:inherit;color:var(--text-tertiary);background:none;border:none;border-bottom:2px solid transparent;margin-bottom:-1px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.tab:hover{color:var(--text-primary)}
+.tab.is-active{color:var(--text-primary);font-weight:500;border-bottom-color:var(--brand-600)}
+.tab__count{font-size:12px;color:var(--text-tertiary);font-variant-numeric:tabular-nums}
+.tabpanel{padding-top:16px}
+.overlay{position:fixed;inset:0;background:rgb(16 24 40/.4);display:none;align-items:center;justify-content:center;z-index:30;padding:16px}
+.overlay.is-open{display:flex}
+.modal{background:var(--bg-surface);border-radius:var(--radius-xl);box-shadow:var(--shadow-lg);width:480px;max-width:92vw;max-height:85vh;overflow:auto;animation:modalIn .15s ease-out}
+@keyframes modalIn{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:scale(1)}}
+.modal__header{display:flex;align-items:center;justify-content:space-between;padding:16px 20px 0}
+.modal__title{font-size:16px;font-weight:600}
+.modal__close{width:32px;height:32px;display:inline-flex;align-items:center;justify-content:center;border:none;background:none;color:var(--text-tertiary);cursor:pointer;border-radius:var(--radius-md)}
+.modal__close:hover{background:var(--bg-hover);color:var(--text-primary)}
+.modal__body{padding:16px 20px;display:flex;flex-direction:column;gap:16px}
+.modal__footer{display:flex;justify-content:flex-end;gap:8px;padding:4px 20px 16px}
+.toasts{position:fixed;top:16px;right:16px;display:flex;flex-direction:column;gap:8px;z-index:50;max-width:calc(100vw - 32px)}
+.toast{width:360px;max-width:100%;background:var(--bg-surface);border:1px solid var(--border-default);border-radius:var(--radius-lg);box-shadow:var(--shadow-md);padding:12px 14px;display:flex;gap:10px;animation:toastIn .2s ease-out}
+@keyframes toastIn{from{opacity:0;transform:translateX(12px)}to{opacity:1;transform:translateX(0)}}
+.toast__icon{flex:none;margin-top:1px}
+.toast--info .toast__icon{color:var(--info-text)}
+.toast--success .toast__icon{color:var(--success-text)}
+.toast--error .toast__icon{color:var(--danger-text)}
+.toast__main{flex:1;min-width:0}
+.toast__title{font-size:14px;font-weight:500}
+.toast__desc{font-size:13px;color:var(--text-secondary);margin-top:2px}
+.toast__actions{display:flex;align-items:flex-start;gap:4px;flex:none}
+.toast__close{width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;border:none;background:none;color:var(--text-tertiary);cursor:pointer;border-radius:var(--radius-sm)}
+.toast__close:hover{background:var(--bg-hover);color:var(--text-primary)}
+
+/* ============================================================ Token 面板 */
+.swatch{display:flex;flex-direction:column;border:1px solid var(--border-default);border-radius:var(--radius-lg);overflow:hidden;background:var(--bg-surface)}
+.swatch__chip{height:44px;border-bottom:1px solid var(--border-default)}
+.swatch__meta{padding:8px 10px;display:flex;flex-direction:column;gap:2px}
+.swatch__name{font-size:12px;font-weight:500;color:var(--text-primary)}
+.swatch__hex{font-family:var(--font-mono);font-size:11px;color:var(--text-tertiary)}
+.swatch__use{font-size:11px;color:var(--text-tertiary)}
+.strip{display:flex;border:1px solid var(--border-default);border-radius:var(--radius-lg);overflow:hidden}
+.strip__cell{flex:1;height:56px;display:flex;align-items:flex-end;padding:6px;font-family:var(--font-mono);font-size:10px}
+.type-row{display:flex;align-items:baseline;gap:16px;padding:12px 0;border-bottom:1px solid var(--row-divider)}
+.type-row:last-child{border-bottom:none}
+.type-row__meta{flex:none;width:220px;font-size:12px;color:var(--text-tertiary);font-variant-numeric:tabular-nums}
+.type-row__sample{color:var(--text-primary);min-width:0}
+.sp-bar{height:16px;background:var(--brand-500);border-radius:2px;opacity:.85}
+.sp-row{display:flex;align-items:center;gap:12px;margin-bottom:8px}
+.sp-row__label{flex:none;width:48px;font-family:var(--font-mono);font-size:12px;color:var(--text-tertiary);text-align:right}
+.shape-box{display:flex;flex-direction:column;align-items:center;gap:8px}
+.shape-box__demo{width:96px;height:56px;background:var(--bg-surface);border:1px solid var(--border-strong)}
+.shadow-box{display:flex;flex-direction:column;align-items:center;gap:8px}
+.shadow-box__demo{width:120px;height:56px;background:var(--bg-surface);border:1px solid var(--border-default);border-radius:var(--radius-lg)}
+.ic-cell{display:flex;flex-direction:column;align-items:center;gap:6px;color:var(--text-secondary)}
+.ic-cell__label{font-size:11px;color:var(--text-tertiary)}
+.avoid-list{display:flex;flex-direction:column;gap:8px}
+.avoid-list li{list-style:none;display:flex;gap:10px;font-size:13px;color:var(--text-secondary);align-items:flex-start}
+.avoid-list .no{flex:none;width:20px;height:20px;border-radius:50%;background:var(--danger-bg);color:var(--danger-text);display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;margin-top:1px}
+.footer{margin-top:64px;padding-top:24px;border-top:1px solid var(--border-default);font-size:12px;color:var(--text-tertiary);display:flex;flex-wrap:wrap;gap:8px}
+
+/* ============================================================ 暗色主题（预留映射） */
+[data-theme="dark"]{
+  --bg-canvas:#0C0E12; --bg-surface:#14171C; --bg-subtle:#1A1E24; --bg-hover:#20242C;
+  --border-default:#262B33; --border-strong:#333A44;
+  --text-primary:#F2F4F7; --text-secondary:#C0C6CF; --text-tertiary:#98A2B3;
+  --text-placeholder:#8A929E; --text-disabled:#667085;
+  --brand-50:rgb(110 139 255/.14); --brand-100:rgb(110 139 255/.24); --brand-500:#8AA1FF; --brand-600:#6E8BFF; --brand-700:#8AA1FF;
+  --up-50:rgb(229 72 77/.14); --up-100:rgb(229 72 77/.24); --up-500:#F26E72; --up-600:#FF8080;
+  --down-50:rgb(22 163 74/.14); --down-100:rgb(22 163 74/.24); --down-500:#3ECF8E; --down-600:#3ECF8E;
+  --flat-600:#98A2B3;
+  --success-bg:rgb(4 120 87/.16); --success-border:rgb(108 233 166/.25); --success-text:#6CE9A6;
+  --warning-bg:rgb(181 71 8/.16); --warning-border:rgb(245 181 71/.25); --warning-text:#F5B547;
+  --danger-bg:rgb(217 45 32/.16); --danger-border:rgb(253 162 155/.25); --danger-text:#FDA29B;
+  --info-bg:rgb(23 92 211/.16); --info-border:rgb(132 202 255/.25); --info-text:#84CAFF;
+  --cat-1:#7C93F0; --cat-2:#F08247; --cat-3:#3AAFA3; --cat-4:#A78BFA;
+  --cat-5:#F06595; --cat-6:#84B12F; --cat-7:#8A94A6; --cat-8:#D99A3F;
+  --shadow-md:0 4px 12px rgb(0 0 0/.4); --shadow-lg:0 16px 40px rgb(0 0 0/.55);
+  --row-hover:#1C2129; --row-divider:#222831; --sk-base:#20242C;
+  --btn-secondary-text:#C0C6CF; --btn-secondary-hover-border:#3A424D;
+  --btn-disabled-bg:#1A1E24; --ghost-active:#2A313B; --progress-track:#2A313B;
+  --focus-ring:rgb(110 139 255/.25); --danger-ring:rgb(253 162 155/.2);
+  --brand-pressed:#5B78F0; --danger-btn-hover:#E5484D; --danger-btn-pressed:#B42318;
+  --chart-grid:#222831; --chart-baseline:#333A44; --empty-icon-bg:#20242C;
+}
+
+/* ============================================================
+   证据层组件 v1.1 · 增量样式
+   不改动上方任何既有规则；仅新增命名空间（evt / factor / gate / exec / find / trial / chart）
+   核心决策：「观点方向」轴与「行情」轴正交 —— 偏多=靛蓝，偏空=陶土赭
+   ============================================================ */
+:root{
+  --evt-pos-600:#2B4ACB; --evt-pos-bg:#EEF2FE; --evt-pos-border:#DCE3F9; --evt-pos-bar:#3B5BDB;
+  --evt-neg-600:#9A3412; --evt-neg-bg:#FFF4ED; --evt-neg-border:#FBD5BE; --evt-neg-bar:#C2410C;
+  --evt-neu-600:#475467; --evt-neu-bg:#F2F4F7; --evt-neu-border:#E4E7EC;
+  --dot-off:#E4E7EC;
+}
+[data-theme="dark"]{
+  --evt-pos-600:#8AA1FF; --evt-pos-bg:rgb(110 139 255/.14); --evt-pos-border:rgb(110 139 255/.34); --evt-pos-bar:#6E8BFF;
+  --evt-neg-600:#F0A57E; --evt-neg-bg:rgb(194 65 12/.16); --evt-neg-border:rgb(240 165 126/.32); --evt-neg-bar:#E8845A;
+  --evt-neu-600:#C0C6CF; --evt-neu-bg:#20242C; --evt-neu-border:#333A44;
+  --dot-off:#333A44;
+}
+.b-evtpos{background:var(--evt-pos-bg);color:var(--evt-pos-600);border-color:var(--evt-pos-border)}
+.b-evtneg{background:var(--evt-neg-bg);color:var(--evt-neg-600);border-color:var(--evt-neg-border)}
+.b-evtneu{background:var(--evt-neu-bg);color:var(--evt-neu-600);border-color:var(--evt-neu-border)}
+.b-danger{background:var(--danger-bg);color:var(--danger-text);border-color:var(--danger-border)}
+.b-success{background:var(--success-bg);color:var(--success-text);border-color:var(--success-border)}
+.badge--xs{height:18px;font-size:11px;padding:0 5px}
+.badge--dashed{border-style:dashed}
+/* 灰实线：资料过期等「待刷新」类信息，与虚线灰（未知）必须视觉可分 */
+.badge--muted{border:1px solid var(--border-strong);color:var(--text-secondary);background:transparent}
+/* 兜底：blocked 但规则未归类。灰虚线 + 危险红字——红线断言「确定不可执行」，而兜底是「不知道」 */
+.badge--blocked-fallback{border:1px dashed var(--border-strong);color:var(--danger-text);background:transparent}
+.ledger-note{font-size:12px;color:var(--text-tertiary);font-variant-numeric:tabular-nums}
+.sep{color:var(--border-strong)}
+
+/* ---------- EventRow ---------- */
+.evt-list{border:1px solid var(--border-default);border-radius:var(--radius-lg);background:var(--bg-surface);overflow:hidden}
+.evt-row{display:grid;grid-template-columns:56px 76px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--row-divider);transition:background-color .12s ease}
+.evt-row:last-child{border-bottom:none}
+.evt-row:hover{background:var(--row-hover)}
+.evt-row__title{font-size:14px;font-weight:500;line-height:21px;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.evt-row__title a{color:inherit}
+.evt-row__title a:hover{color:var(--brand-600);text-decoration:underline;text-underline-offset:2px}
+.evt-row__meta{display:flex;align-items:center;gap:6px;margin-top:2px;font-size:12px;color:var(--text-tertiary);white-space:nowrap;overflow:hidden}
+.kw{font-size:11px;line-height:16px;padding:0 5px;border-radius:var(--radius-sm);background:var(--bg-hover);color:var(--text-secondary);border:1px solid var(--border-default)}
+.evt-row__side{display:flex;align-items:center;gap:10px}
+.dots{display:inline-flex;align-items:center;gap:3px}
+.dots i{width:5px;height:5px;border-radius:50%;background:var(--dot-off);display:block;flex:none}
+.dots i.on{background:currentColor}
+.dots--pos{color:var(--evt-pos-bar)}
+.dots--neg{color:var(--evt-neg-bar)}
+.dots--neu{color:var(--text-disabled)}
+.imp{font-size:12px;color:var(--text-tertiary);font-variant-numeric:tabular-nums;min-width:26px;text-align:right}
+.imp--high{color:var(--text-primary);font-weight:500}
+.evt-time{font-size:12px;color:var(--text-tertiary);font-variant-numeric:tabular-nums;min-width:84px;text-align:right}
+
+/* ---------- EventFactorCard ---------- */
+.factor-card{background:var(--bg-surface);border:1px solid var(--border-default);border-radius:var(--radius-lg);padding:16px;display:flex;flex-direction:column;min-width:0}
+.factor-card--na{border-style:dashed}
+.factor-card__head{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text-tertiary)}
+.factor-card__head .spacer{margin-left:auto}
+.factor-card__val{display:flex;align-items:baseline;gap:8px;margin:6px 0 2px;flex-wrap:wrap}
+.factor-card__num{font-size:24px;line-height:32px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.factor-card__num--pos{color:var(--evt-pos-600)}
+.factor-card__num--neg{color:var(--evt-neg-600)}
+.factor-card__num--neu{color:var(--text-primary)}
+.factor-card__num--na{color:var(--text-disabled)}
+.factor-card__meta{font-size:12px;color:var(--text-tertiary);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.factor-card__chart{margin-top:12px}
+.factor-card__chart svg{display:block;width:100%;height:44px}
+.factor-card__axis{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:var(--text-disabled);margin-top:2px;font-variant-numeric:tabular-nums}
+.weak-note{display:flex;align-items:flex-start;gap:6px;margin-top:10px;padding:6px 8px;border-radius:var(--radius-md);background:var(--warning-bg);border:1px solid var(--warning-border);color:var(--warning-text);font-size:12px;line-height:18px}
+
+/* ---------- GateBanner / AccountLockCard ---------- */
+.gate{border:1px solid var(--border-default);border-left:3px solid var(--border-strong);border-radius:var(--radius-lg);background:var(--bg-surface);padding:16px;display:flex;flex-direction:column}
+.gate--blocked{border-left-color:var(--warning-text)}
+.gate--off{border-left-color:var(--border-strong)}
+.gate--running{border-left-color:var(--success-text)}
+.gate__head{display:flex;align-items:flex-start;gap:10px}
+.gate__icon{width:32px;height:32px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;flex:none;background:var(--bg-hover);color:var(--text-tertiary)}
+.gate--blocked .gate__icon{background:var(--warning-bg);color:var(--warning-text)}
+.gate--running .gate__icon{background:var(--success-bg);color:var(--success-text)}
+.gate__title{font-size:14px;font-weight:600;line-height:20px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.gate__desc{font-size:13px;line-height:19px;color:var(--text-secondary);margin-top:2px}
+.gate__conds{margin-top:12px;border-top:1px solid var(--row-divider)}
+.cond{display:grid;grid-template-columns:minmax(0,1fr) 82px 90px 18px;gap:8px;align-items:center;height:32px;border-bottom:1px solid var(--row-divider);font-size:13px}
+.cond:last-child{border-bottom:none}
+.cond__name{color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cond__thr{text-align:right;font-size:12px;color:var(--text-tertiary);font-variant-numeric:tabular-nums}
+.cond__cur{text-align:right;font-weight:500;font-variant-numeric:tabular-nums}
+.cond__mark{display:flex;justify-content:flex-end;color:var(--text-disabled)}
+.cond.is-pass .cond__cur,.cond.is-pass .cond__mark{color:var(--success-text)}
+.cond.is-fail .cond__cur,.cond.is-fail .cond__mark{color:var(--danger-text)}
+.cond.is-weak .cond__cur,.cond.is-weak .cond__mark{color:var(--warning-text)}
+.cond-group{display:flex;align-items:center;gap:8px;height:22px;font-size:11px;line-height:16px;color:var(--text-disabled)}
+.cond-group--sep{border-top:1px solid var(--row-divider)}
+.cond-group__hint{margin-left:auto;font-size:11px;color:var(--text-disabled)}
+.cond.is-insufficient .cond__name,.cond.is-insufficient .cond__cur,.cond.is-insufficient .cond__mark{color:var(--text-disabled)}
+.cond.is-insufficient .cond__cur{font-weight:400}
+.cond__mark--dot::before{content:"";width:5px;height:5px;border-radius:50%;border:1.5px solid var(--text-disabled);display:block}
+.gate__stat--warn{color:var(--warning-text)}
+.gate__foot{display:flex;align-items:center;gap:12px;margin-top:12px;flex-wrap:wrap}
+.gate__stat{font-size:12px;color:var(--text-tertiary);font-variant-numeric:tabular-nums}
+.gate-banner{display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:var(--radius-md);background:var(--warning-bg);border:1px solid var(--warning-border);color:var(--warning-text);font-size:13px;line-height:19px}
+.gate-banner .gate-banner__text{flex:1;min-width:0}
+.gate-banner .btn{flex:none}
+
+/* ---------- Executability / FundProfileCell ---------- */
+.exec{display:flex;flex-direction:column;gap:3px;min-width:0}
+.exec__line{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.exec__note{font-size:12px;line-height:16px;color:var(--text-tertiary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.exec__note--hard{color:var(--danger-text)}
+.hardblock{display:flex;gap:10px;padding:12px;border-radius:var(--radius-lg);background:var(--danger-bg);border:1px solid var(--danger-border);color:var(--danger-text);font-size:13px;line-height:19px}
+.softwarn{display:flex;gap:10px;padding:10px 12px;border-radius:var(--radius-lg);background:var(--warning-bg);border:1px solid var(--warning-border);color:var(--warning-text);font-size:13px;line-height:19px}
+.fund-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 16px;margin-top:12px}
+.fund-facts div{display:flex;flex-direction:column;gap:1px;min-width:0}
+.fund-facts dt{font-size:12px;color:var(--text-tertiary)}
+.fund-facts dd{font-size:13px;color:var(--text-primary);font-variant-numeric:tabular-nums}
+
+/* ---------- AuditFindingRow ---------- */
+.find-list{border:1px solid var(--border-default);border-radius:var(--radius-lg);background:var(--bg-surface);overflow:hidden}
+.find-row{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:12px 14px 12px 18px;border-bottom:1px solid var(--row-divider)}
+.find-row:last-child{border-bottom:none}
+.find-row::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--sev,var(--border-strong))}
+.find-row--high{--sev:var(--danger-text)}
+.find-row--mid{--sev:var(--warning-text)}
+.find-row__head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px}
+.find-row__type{font-weight:600;color:var(--text-primary)}
+.find-row__body{font-size:13px;line-height:19px;color:var(--text-secondary);margin-top:3px}
+.find-row__body b{color:var(--text-primary);font-weight:500;font-variant-numeric:tabular-nums}
+.find-row__foot{display:flex;align-items:center;gap:10px;margin-top:6px;font-size:12px;color:var(--text-tertiary);flex-wrap:wrap}
+.find-row__actions{display:flex;align-items:flex-start;gap:2px}
+
+/* ---------- ResearchTrialTable ---------- */
+.data tbody tr.is-fail td{color:var(--text-tertiary)}
+.data tbody tr.is-fail td:first-child{box-shadow:inset 2px 0 0 var(--danger-text)}
+.data tbody tr.is-fail .cell-name{color:var(--text-secondary)}
+.data tbody tr.is-pending td{color:var(--text-tertiary)}
+.data tbody tr.is-inconclusive td:first-child{box-shadow:inset 2px 0 0 var(--warning-text)}
+.trial-note{font-size:11px;color:var(--warning-text)}
+.trial-table td .badge{white-space:nowrap}
+
+/* ---------- FactorSeriesChart ---------- */
+.chart-panel{background:var(--bg-surface);border:1px solid var(--border-default);border-radius:var(--radius-lg);padding:16px}
+.chart-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.chart-title{font-size:14px;font-weight:600}
+.chart-sub{font-size:12px;color:var(--text-tertiary)}
+.chart-legend{display:flex;align-items:center;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--text-tertiary);margin:10px 0 4px}
+.chart-legend .sw{width:10px;height:10px;border-radius:2px;display:inline-block;margin-right:4px;vertical-align:-1px}
+.chart-legend .sw--zero{width:10px;height:2px;border-radius:0;background:var(--border-strong);vertical-align:2px}
+.chart-legend .sw--ma{width:14px;height:0;border-radius:0;border-top:2px dashed var(--text-secondary);vertical-align:2px}
+.chart-wrap{position:relative;margin-top:4px}
+.chart-wrap svg{display:block;width:100%;height:auto;overflow:visible}
+.bar-pos{fill:var(--evt-pos-bar)}
+.bar-neg{fill:var(--evt-neg-bar)}
+.bar-zero{fill:var(--border-strong)}
+.ma-line{fill:none;stroke:var(--text-secondary);stroke-width:1.25;stroke-dasharray:3 3;stroke-linejoin:round;opacity:.7}
+.chart-axis{stroke:var(--chart-baseline);stroke-width:1}
+.chart-grid{stroke:var(--chart-grid);stroke-width:1}
+.chart-tick{fill:var(--text-disabled);font-size:11px;font-variant-numeric:tabular-nums}
+.chart-lbl-pos{fill:var(--evt-pos-600);font-size:11px}
+.chart-lbl-neg{fill:var(--evt-neg-600);font-size:11px}
+.chart-pill{position:absolute;left:50%;transform:translateX(-50%);top:0;font-size:11px;line-height:16px;padding:0 6px;border-radius:var(--radius-sm);background:var(--warning-bg);border:1px solid var(--warning-border);color:var(--warning-text)}
+
+/* 动效降级 */
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;transition-duration:.01ms !important}
+}
+</style>
+</head>
+<body>
+
+<!-- ================= SVG 图标精灵：24px 网格 / 1.75px 描边 / 圆角线帽 ================= -->
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+  <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"/></symbol>
+  <symbol id="i-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-alert-triangle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4"/><path d="M12 8h.01"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+  <symbol id="i-sync" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11A8 8 0 0 0 6.3 5.7L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 13.7 5.3L20 16"/><path d="M20 20v-4h-4"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-trending-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M23 6l-9.5 9.5-5-5L1 18"/><path d="M17 6h6v6"/></symbol>
+  <symbol id="i-trending-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M23 18l-9.5-9.5-5 5L1 6"/><path d="M17 18h6v-6"/></symbol>
+  <symbol id="i-database" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3"/></symbol>
+  <symbol id="i-thermometer" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0z"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+  <symbol id="i-table" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 10v10"/></symbol>
+  <symbol id="i-layout" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></symbol>
+  <symbol id="i-bar-chart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 20v-6M12 20V10M18 20V4"/><path d="M3 20h18"/></symbol>
+  <symbol id="i-wallet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4z"/></symbol>
+</svg>
+
+<!-- ================= 顶栏 ================= -->
+<header class="topbar">
+  <svg class="ic ic--20" style="color:var(--brand-600)"><use href="#i-layout"/></svg>
+  <span class="topbar__title">ashare-fund-copilot · 设计系统原型</span>
+  <span class="topbar__sub">v1.0 · 零外部依赖 · 红涨绿跌 · 本地离线可用</span>
+  <div class="topbar__right">
+    <button class="btn btn--ghost btn--sm" id="themeToggle" aria-label="切换深浅主题">
+      <svg class="ic ic--14" id="themeIcon"><use href="#i-moon"/></svg>
+      <span id="themeLabel">深色</span>
+    </button>
+  </div>
+</header>
+
+<main class="page">
+
+<nav class="anchors" aria-label="页面锚点">
+  <a href="#sec-principle">设计原则</a>
+  <a href="#sec-tokens">色彩 Token</a>
+  <a href="#sec-type">字体排印</a>
+  <a href="#sec-shape">间距 · 圆角 · 阴影</a>
+  <a href="#sec-components">组件规范</a>
+  <a href="#sec-evidence">证据层组件</a>
+  <a href="#sec-icons">图标</a>
+  <a href="#sec-dark">暗色模式</a>
+  <a href="#sec-avoid">反模式</a>
+</nav>
+
+<!-- ============================================================ 01 设计原则 -->
+<section class="sec" id="sec-principle">
+  <div class="sec__head"><span class="sec__no">01</span><h2 class="sec__title">设计原则</h2></div>
+  <p class="sec__desc">面向数据密集型本地投研看板的五条准则，所有组件与页面裁决的最终依据。</p>
+  <div class="demo">
+    <div class="avoid-list">
+      <li><span class="no">1</span><span><b>数据优先，装饰让位。</b>表格与数字是界面本身；层级靠背景差与 1px 边框，不靠阴影与色彩。</span></li>
+      <li><span class="no">2</span><span><b>颜色只承载语义。</b>红=涨、绿=跌、琥珀=警告、蓝=信息/品牌；状态色与行情色场景严格分离，禁止混用。</span></li>
+      <li><span class="no">3</span><span><b>数字即对齐即信息。</b>价格/金额/百分比右对齐 + tabular-nums；涨跌必须带 ▲▼ 符号，不靠颜色单独传达。</span></li>
+      <li><span class="no">4</span><span><b>一屏一职，密度可调。</b>每屏回答一个问题；表格提供紧凑/标准两档密度；KPI 区不超过 4 张卡。</span></li>
+      <li><span class="no">5</span><span><b>离线与可访问是硬底线。</b>系统字体、内联 SVG、纯 CSS 动效（≤200ms，尊重 prefers-reduced-motion）；零 CDN 依赖。</span></li>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ 02 色彩 Token -->
+<section class="sec" id="sec-tokens">
+  <div class="sec__head"><span class="sec__no">02</span><h2 class="sec__title">色彩 Token</h2></div>
+  <p class="sec__desc">全部以 CSS 变量定义（本页 :root 即唯一事实源），组件零硬编码色值。正文对比度均 ≥ WCAG AA 4.5:1。</p>
+
+  <div class="demo">
+    <div class="demo__title">中性色阶 <span class="tag">背景 / 卡片 / 边框 / 文字四级</span></div>
+    <div class="grid grid--4 demo__body">
+      <div class="swatch"><div class="swatch__chip" style="background:#F6F7F9"></div><div class="swatch__meta"><span class="swatch__name">bg-canvas</span><span class="swatch__hex mono">#F6F7F9</span><span class="swatch__use">应用底色</span></div></div>
+      <div class="swatch"><div class="swatch__chip" style="background:#FFFFFF;border-bottom:1px solid var(--border-default)"></div><div class="swatch__meta"><span class="swatch__name">bg-surface</span><span class="swatch__hex mono">#FFFFFF</span><span class="swatch__use">卡片 / 表格 / 弹层</span></div></div>
+      <div class="swatch"><div class="swatch__chip" style="background:#F9FAFB"></div><div class="swatch__meta"><span class="swatch__name">bg-subtle</span><span class="swatch__hex mono">#F9FAFB</span><span class="swatch__use">表头 / 次级面板</span></div></div>
+      <div class="swatch"><div class="swatch__chip" style="background:#F2F4F7"></div><div class="swatch__meta"><span class="swatch__name">bg-hover</span><span class="swatch__hex mono">#F2F4F7</span><span class="swatch__use">行 hover / ghost hover</span></div></div>
+      <div class="swatch"><div class="swatch__chip" style="background:#E4E7EC"></div><div class="swatch__meta"><span class="swatch__name">border-default</span><span class="swatch__hex mono">#E4E7EC</span><span class="swatch__use">卡片 / 表格边框</span></div></div>
+      <div class="swatch"><div class="swatch__chip" style="background:#D0D5DD"></div><div class="swatch__meta"><span class="swatch__name">border-strong</span><span class="swatch__hex mono">#D0D5DD</span><span class="swatch__use">输入框 / 汇总行</span></div></div>
+      <div class="swatch"><div class="swatch__chip" style="background:#101828"></div><div class="swatch__meta"><span class="swatch__name">text-primary</span><span class="swatch__hex mono">#101828 · 16.4:1</span><span class="swatch__use">标题 / 正文 / 数字</span></div></div>
+      <div class="swatch"><div class="swatch__chip" style="background:#475467"></div><div class="swatch__meta"><span class="swatch__name">text-secondary</span><span class="swatch__hex mono">#475467 · 7.7:1</span><span class="swatch__use">次要文字 / 表头</span></div></div>
+      <div class="swatch"><div class="swatch__chip" style="background:#667085"></div><div class="swatch__meta"><span class="swatch__name">text-tertiary</span><span class="swatch__hex mono">#667085 · 5.0:1</span><span class="swatch__use">辅助 / 轴标签 / 平</span></div></div>
+      <div class="swatch"><div class="swatch__chip" style="background:#6E7681"></div><div class="swatch__meta"><span class="swatch__name">text-placeholder</span><span class="swatch__hex mono">#6E7681 · 4.6:1</span><span class="swatch__use">输入占位</span></div></div>
+      <div class="swatch"><div class="swatch__chip" style="background:#98A2B3"></div><div class="swatch__meta"><span class="swatch__name">text-disabled</span><span class="swatch__hex mono">#98A2B3 · 2.6:1</span><span class="swatch__use">禁用（WCAG 豁免）</span></div></div>
+      <div class="swatch"><div class="swatch__chip" style="background:linear-gradient(90deg,#2B4ACB,#21389E)"></div><div class="swatch__meta"><span class="swatch__name">brand-600 / 700</span><span class="swatch__hex mono">#2B4ACB · 白字 7.1:1</span><span class="swatch__use">主按钮 / 激活态 / 链接</span></div></div>
+    </div>
+  </div>
+
+  <div class="demo">
+    <div class="demo__title">行情色：红涨绿跌 <span class="tag">A股惯例 · 文字色已调校至 AA，禁用 #FF0000/#00A150 原色</span></div>
+    <div class="row demo__body" style="gap:24px">
+      <div class="delta delta--up" style="font-size:20px;font-weight:600"><span class="arrow">▲</span>+2.07%</div>
+      <div class="delta delta--down" style="font-size:20px;font-weight:600"><span class="arrow">▼</span>-0.62%</div>
+      <div class="delta delta--flat" style="font-size:20px;font-weight:600">— 0.00%</div>
+    </div>
+    <div class="divider"></div>
+    <div class="grid grid--4">
+      <div class="swatch"><div class="swatch__chip" style="background:#C62F2F"></div><div class="swatch__meta"><span class="swatch__name">up-600 · 涨</span><span class="swatch__hex mono">#C62F2F · 5.5:1</span><span class="swatch__use">文字 / 图标</span></div></div>
+      <div class="swatch"><div class="swatch__chip" style="background:#E5484D"></div><div class="swatch__meta"><span class="swatch__name">up-500 · 涨</span><span class="swatch__hex mono">#E5484D</span><span class="swatch__use">K线 / 图表填充</span></div></div>
+      <div class="swatch"><div class="swatch__chip" style="background:#0A7A52"></div><div class="swatch__meta"><span class="swatch__name">down-600 · 跌</span><span class="swatch__hex mono">#0A7A52 · 5.4:1</span><span class="swatch__use">文字 / 图标</span></div></div>
+      <div class="swatch"><div class="swatch__chip" style="background:#16A34A"></div><div class="swatch__meta"><span class="swatch__name">down-500 · 跌</span><span class="swatch__hex mono">#16A34A</span><span class="swatch__use">K线 / 图表填充</span></div></div>
+    </div>
+  </div>
+
+  <div class="demo">
+    <div class="demo__title">语义色 <span class="tag">文字色 + 浅背景 + 边框三件套，用于 badge / 横幅</span></div>
+    <table class="data demo__body" style="min-width:720px">
+      <thead><tr><th>语义</th><th>文字 / 图标</th><th>背景</th><th>边框</th><th>文字对比度</th></tr></thead>
+      <tbody>
+        <tr><td>成功</td><td class="mono">#047857</td><td class="mono">#ECFDF5</td><td class="mono">#A7F3D0</td><td class="num">5.6:1</td></tr>
+        <tr><td>警告</td><td class="mono">#B54708</td><td class="mono">#FFFAEB</td><td class="mono">#FEDF89</td><td class="num">5.4:1</td></tr>
+        <tr><td>危险</td><td class="mono">#B42318</td><td class="mono">#FEF3F2</td><td class="mono">#FECDCA</td><td class="num">6.6:1</td></tr>
+        <tr><td>信息</td><td class="mono">#175CD3</td><td class="mono">#EFF4FF</td><td class="mono">#B2CCFF</td><td class="num">6.0:1</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="demo">
+    <div class="demo__title">数据可视化分类色板 <span class="tag">8 色 · 表格与图表共用 · 前 6 个色盲友好</span></div>
+    <div class="strip demo__body">
+      <div class="strip__cell" style="background:#3B5BDB;color:#fff">cat-1</div>
+      <div class="strip__cell" style="background:#C2410C;color:#fff">cat-2</div>
+      <div class="strip__cell" style="background:#0F766E;color:#fff">cat-3</div>
+      <div class="strip__cell" style="background:#7C3AED;color:#fff">cat-4</div>
+      <div class="strip__cell" style="background:#BE185D;color:#fff">cat-5</div>
+      <div class="strip__cell" style="background:#4D7C0F;color:#fff">cat-6</div>
+      <div class="strip__cell" style="background:#475569;color:#fff">cat-7</div>
+      <div class="strip__cell" style="background:#B45309;color:#fff">cat-8</div>
+    </div>
+    <p class="demo__note" style="margin-top:8px">#3B5BDB · #C2410C · #0F766E · #7C3AED · #BE185D · #4D7C0F · #475569 · #B45309 —— 按序取色，超过 8 类合并为「其他」（cat-7）；涉及涨跌的子项以 up/down 色优先。</p>
+  </div>
+</section>
+
+<!-- ============================================================ 03 字体排印 -->
+<section class="sec" id="sec-type">
+  <div class="sec__head"><span class="sec__no">03</span><h2 class="sec__title">字体排印</h2></div>
+  <p class="sec__desc">系统字体栈优先，保证离线可用；数字一律 tabular-nums 等宽对齐。</p>
+
+  <div class="demo">
+    <div class="demo__title">字体栈</div>
+    <div class="demo__body" style="display:flex;flex-direction:column;gap:8px">
+      <div><span class="kv">正文（拉丁 + CJK 回退）：</span><span class="mono" style="font-size:12px">system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif</span></div>
+      <div><span class="kv">等宽（仅 ID / 代码）：</span><span class="mono" style="font-size:12px">ui-monospace, SFMono-Regular, Menlo, Consolas, monospace</span></div>
+      <div><span class="kv">数字处理：</span><span style="font-size:13px;color:var(--text-secondary)">表格数字用 sans + <span class="mono">font-variant-numeric: tabular-nums</span>，右对齐；不用 mono 字体（中英混排更协调）</span></div>
+    </div>
+  </div>
+
+  <div class="demo">
+    <div class="demo__title">字号阶梯 <span class="tag">12 / 13 / 14 / 16 / 20 / 24 / 30</span></div>
+    <div class="demo__body">
+      <div class="type-row"><div class="type-row__meta">30 / 36 · 600</div><div class="type-row__sample num" style="font-size:30px;line-height:36px;font-weight:600;letter-spacing:-0.01em">¥717,995.60</div></div>
+      <div class="type-row"><div class="type-row__meta">24 / 32 · 600</div><div class="type-row__sample num" style="font-size:24px;line-height:32px;font-weight:600">78</div></div>
+      <div class="type-row"><div class="type-row__meta">20 / 28 · 600</div><div class="type-row__sample" style="font-size:20px;line-height:28px;font-weight:600">持仓明细</div></div>
+      <div class="type-row"><div class="type-row__meta">16 / 24 · 600</div><div class="type-row__sample" style="font-size:16px;line-height:24px;font-weight:600">加入待执行清单</div></div>
+      <div class="type-row"><div class="type-row__meta">14 / 21 · 400</div><div class="type-row__sample" style="font-size:14px;line-height:21px">市场温度反映短期风险偏好，0–100 连续读数，每日收盘后更新。</div></div>
+      <div class="type-row"><div class="type-row__meta">13 / 19 · 400</div><div class="type-row__sample" style="font-size:13px;line-height:19px;color:var(--text-secondary)">数据更新至 15:00:02 · 本地 PostgreSQL</div></div>
+      <div class="type-row"><div class="type-row__meta">12 / 18 · 500</div><div class="type-row__sample" style="font-size:12px;line-height:18px;font-weight:500;color:var(--text-secondary)">今日涨跌 / 持仓盈亏 / 信号</div></div>
+    </div>
+    <div class="divider"></div>
+    <div class="row" style="gap:24px">
+      <span style="font-weight:400">字重 400 · 正文</span>
+      <span style="font-weight:500">字重 500 · 表头 / 按钮</span>
+      <span style="font-weight:600">字重 600 · 标题 / 指标</span>
+      <span class="kv">禁用 700+（中文伪粗发糊）</span>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ 04 间距 · 圆角 · 阴影 -->
+<section class="sec" id="sec-shape">
+  <div class="sec__head"><span class="sec__no">04</span><h2 class="sec__title">间距 · 圆角 · 阴影</h2></div>
+  <p class="sec__desc">间距 4 的倍数；圆角最大 12px；阴影只给浮层，层级靠边框。</p>
+  <div class="grid grid--2">
+    <div class="demo">
+      <div class="demo__title">间距阶梯</div>
+      <div class="demo__body">
+        <div class="sp-row"><span class="sp-row__label">4</span><div class="sp-bar" style="width:4px"></div><span class="kv">图标与文字间距</span></div>
+        <div class="sp-row"><span class="sp-row__label">8</span><div class="sp-bar" style="width:8px"></div><span class="kv">徽章内间距 / 紧凑卡内边距</span></div>
+        <div class="sp-row"><span class="sp-row__label">12</span><div class="sp-bar" style="width:12px"></div><span class="kv">表格单元格左右内边距</span></div>
+        <div class="sp-row"><span class="sp-row__label">16</span><div class="sp-bar" style="width:16px"></div><span class="kv">卡片内边距 / 卡片间距 / 表单项纵向</span></div>
+        <div class="sp-row"><span class="sp-row__label">20</span><div class="sp-bar" style="width:20px"></div><span class="kv">宽松卡内边距</span></div>
+        <div class="sp-row"><span class="sp-row__label">24</span><div class="sp-bar" style="width:24px"></div><span class="kv">模块间距 / 页面边距</span></div>
+        <div class="sp-row"><span class="sp-row__label">32</span><div class="sp-bar" style="width:32px"></div><span class="kv">区块间距</span></div>
+        <div class="sp-row"><span class="sp-row__label">48</span><div class="sp-bar" style="width:48px"></div><span class="kv">章节间距</span></div>
+      </div>
+    </div>
+    <div class="demo">
+      <div class="demo__title">圆角与阴影</div>
+      <div class="demo__body">
+        <div class="row" style="gap:20px">
+          <div class="shape-box"><div class="shape-box__demo" style="border-radius:4px"></div><span class="kv">4px · tag / 小控件</span></div>
+          <div class="shape-box"><div class="shape-box__demo" style="border-radius:6px"></div><span class="kv">6px · 按钮 / 输入框</span></div>
+          <div class="shape-box"><div class="shape-box__demo" style="border-radius:8px"></div><span class="kv">8px · 卡片 / 表格</span></div>
+          <div class="shape-box"><div class="shape-box__demo" style="border-radius:12px"></div><span class="kv">12px · 模态 / 大面板</span></div>
+        </div>
+        <div class="divider"></div>
+        <div class="row" style="gap:20px">
+          <div class="shadow-box"><div class="shadow-box__demo" style="box-shadow:var(--shadow-xs)"></div><span class="kv">xs · 可点击卡 hover</span></div>
+          <div class="shadow-box"><div class="shadow-box__demo" style="box-shadow:var(--shadow-md)"></div><span class="kv">md · 下拉 / Toast</span></div>
+          <div class="shadow-box"><div class="shadow-box__demo" style="box-shadow:var(--shadow-lg)"></div><span class="kv">lg · 模态框</span></div>
+        </div>
+        <p class="demo__note" style="margin-top:12px">卡片默认无阴影（1px 边框即可）；阴影只属于浮层。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ 05 组件 -->
+<section class="sec" id="sec-components">
+  <div class="sec__head"><span class="sec__no">05</span><h2 class="sec__title">组件规范</h2></div>
+  <p class="sec__desc">每个组件给出全部状态；视觉严格遵循上方 token。</p>
+
+  <!-- 5.1 按钮 -->
+  <div class="demo">
+    <div class="demo__title">按钮 <span class="tag">4 种款式 × 3 种尺寸 · 全部状态</span></div>
+    <div class="demo__body">
+      <div class="label-inline">款式 × 尺寸（默认态）</div>
+      <div class="row" style="gap:24px">
+        <div class="row" style="gap:8px"><button class="btn btn--primary btn--sm">加入待执行清单</button><button class="btn btn--primary btn--md">加入待执行清单</button><button class="btn btn--primary btn--lg">加入待执行清单</button></div>
+        <div class="row" style="gap:8px"><button class="btn btn--secondary btn--sm">导出 CSV</button><button class="btn btn--secondary btn--md">导出 CSV</button><button class="btn btn--secondary btn--lg">导出 CSV</button></div>
+        <div class="row" style="gap:8px"><button class="btn btn--ghost btn--sm">取消</button><button class="btn btn--ghost btn--md">取消</button><button class="btn btn--ghost btn--lg">取消</button></div>
+        <div class="row" style="gap:8px"><button class="btn btn--danger btn--sm">删除策略</button><button class="btn btn--danger btn--md">删除策略</button><button class="btn btn--danger btn--lg">删除策略</button></div>
+      </div>
+      <div class="divider"></div>
+      <div class="label-inline">状态演示（primary / secondary / ghost / danger 各一行）</div>
+      <div class="row" style="gap:8px;margin-bottom:8px">
+        <button class="btn btn--primary btn--md">默认</button>
+        <button class="btn btn--primary btn--md is-hover">Hover</button>
+        <button class="btn btn--primary btn--md is-active">Active</button>
+        <button class="btn btn--primary btn--md" disabled>Disabled</button>
+        <button class="btn btn--primary btn--md is-loading"><span class="spinner"></span>提交中</button>
+      </div>
+      <div class="row" style="gap:8px;margin-bottom:8px">
+        <button class="btn btn--secondary btn--md">默认</button>
+        <button class="btn btn--secondary btn--md is-hover">Hover</button>
+        <button class="btn btn--secondary btn--md is-active">Active</button>
+        <button class="btn btn--secondary btn--md" disabled>Disabled</button>
+      </div>
+      <div class="row" style="gap:8px;margin-bottom:8px">
+        <button class="btn btn--ghost btn--md">默认</button>
+        <button class="btn btn--ghost btn--md is-hover">Hover</button>
+        <button class="btn btn--ghost btn--md is-active">Active</button>
+        <button class="btn btn--ghost btn--md" disabled>Disabled</button>
+      </div>
+      <div class="row" style="gap:8px">
+        <button class="btn btn--danger btn--md">默认</button>
+        <button class="btn btn--danger btn--md is-hover">Hover</button>
+        <button class="btn btn--danger btn--md is-active">Active</button>
+        <button class="btn btn--danger btn--md" disabled>Disabled</button>
+      </div>
+      <div class="divider"></div>
+      <div class="row" style="gap:12px">
+        <button class="btn btn--primary btn--md" data-loading-demo><svg class="ic ic--14"><use href="#i-plus"/></svg>加入待执行清单</button>
+        <span class="kv">点击体验：loading 1.2s → Toast 成功通知（含撤销）</span>
+      </div>
+      <p class="demo__note" style="margin-top:8px">文案铁律：所有执行类按钮为「加入待执行清单 / 标记已执行」心态，禁止「一键买入」式 CTA。</p>
+    </div>
+  </div>
+
+  <!-- 5.2 表单 -->
+  <div class="demo">
+    <div class="demo__title">输入框 / 下拉 / 搜索框 <span class="tag">聚焦 / 错误 / 禁用态</span></div>
+    <div class="demo__body">
+      <div class="grid grid--3">
+        <div class="field">
+          <label class="field__label" for="inp1">触发价（¥）</label>
+          <input class="input num" id="inp1" type="text" value="11.20">
+          <span class="field__help">数字列右对齐 + tabular-nums</span>
+        </div>
+        <div class="field">
+          <label class="field__label" for="inp2">聚焦态</label>
+          <input class="input is-focus" id="inp2" type="text" placeholder="请输入代码或名称">
+        </div>
+        <div class="field">
+          <label class="field__label" for="inp3">错误态</label>
+          <input class="input is-error" id="inp3" type="text" value="0">
+          <span class="field__help field__help--error">触发价必须大于 0</span>
+        </div>
+        <div class="field">
+          <label class="field__label" for="inp4">禁用态</label>
+          <input class="input" id="inp4" type="text" value="本地 PostgreSQL" disabled>
+        </div>
+        <div class="field" style="max-width:220px">
+          <label class="field__label">方向（下拉）</label>
+          <div class="select">
+            <button class="input select__trigger" type="button"><span>买入</span><svg class="ic ic--14"><use href="#i-chevron-down"/></svg></button>
+            <div class="select__menu">
+              <div class="select__option is-selected">买入<svg class="ic ic--14"><use href="#i-check"/></svg></div>
+              <div class="select__option">卖出</div>
+              <div class="select__option">观望</div>
+            </div>
+          </div>
+        </div>
+        <div class="field" style="max-width:260px">
+          <label class="field__label" for="search1">搜索框</label>
+          <div class="input-icon">
+            <svg class="ic ic--16"><use href="#i-search"/></svg>
+            <input class="input input--clear" id="search1" type="text" placeholder="搜索代码 / 名称（Ctrl+K）">
+            <button class="input-clear is-show" id="searchClear" type="button" aria-label="清空"><svg class="ic ic--14"><use href="#i-x"/></svg></button>
+          </div>
+          <span class="field__help">Esc 清空 · 支持拼音首字母</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5.3 DataTable -->
+  <div class="demo">
+    <div class="demo__title">DataTable <span class="tag">紧凑密度 · sticky 表头 · 数字右对齐 tabular-nums · 涨跌红绿 ▲▼ · 空值「—」 · 汇总行</span></div>
+    <div class="demo__body">
+      <div class="table-toolbar">
+        <span class="table-toolbar__meta">持仓明细 · 共 10 项 · 截至 2025-01-15 收盘</span>
+        <div class="row" style="gap:8px">
+          <div class="density-toggle" role="group" aria-label="密度切换">
+            <button type="button" class="is-on" data-density="compact">紧凑 32</button>
+            <button type="button" data-density="normal">标准 40</button>
+          </div>
+          <button class="btn btn--secondary btn--sm"><svg class="ic ic--14"><use href="#i-download"/></svg>导出 CSV</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="data" id="holdingsTable">
+          <caption>持仓明细 · 数据来源：本地 PostgreSQL（ashare 库）</caption>
+          <thead>
+            <tr>
+              <th>名称 / 代码</th><th>类型</th>
+              <th class="num">持仓成本</th><th class="num">现价</th><th class="num is-sorted">今日涨跌<span class="sort">▼</span></th>
+              <th class="num">持仓数量</th><th class="num">持仓盈亏（¥）</th><th class="num">盈亏比例</th><th class="num">市值（¥）</th><th>信号</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="cell-name">平安银行</span><span class="cell-code mono">000001</span></td><td><span class="badge b-neutral">股票</span></td>
+              <td class="num">10.85</td><td class="num">11.32</td>
+              <td class="num"><span class="delta delta--up"><span class="arrow">▲</span>+2.07%</span></td>
+              <td class="num">5,000</td>
+              <td class="num"><span class="delta delta--up"><span class="arrow">▲</span>+¥2,350.00</span></td>
+              <td class="num"><span class="delta delta--up"><span class="arrow">▲</span>+4.33%</span></td>
+              <td class="num">¥56,600.00</td><td><span class="badge b-neutral"><span class="dot"></span>持有</span></td>
+            </tr>
+            <tr>
+              <td><span class="cell-name">沪深300ETF</span><span class="cell-code mono">510300</span></td><td><span class="badge b-info">ETF</span></td>
+              <td class="num">3.856</td><td class="num">3.912</td>
+              <td class="num"><span class="delta delta--up"><span class="arrow">▲</span>+0.46%</span></td>
+              <td class="num">10,000</td>
+              <td class="num"><span class="delta delta--up"><span class="arrow">▲</span>+¥560.00</span></td>
+              <td class="num"><span class="delta delta--up"><span class="arrow">▲</span>+1.45%</span></td>
+              <td class="num">¥39,120.00</td><td><span class="badge b-up"><span class="dot"></span>买入</span></td>
+            </tr>
+            <tr>
+              <td><span class="cell-name">贵州茅台</span><span class="cell-code mono">600519</span></td><td><span class="badge b-neutral">股票</span></td>
+              <td class="num">1,680.00</td><td class="num">1,725.50</td>
+              <td class="num"><span class="delta delta--down"><span class="arrow">▼</span>-0.62%</span></td>
+              <td class="num">100</td>
+              <td class="num"><span class="delta delta--up"><span class="arrow">▲</span>+¥4,550.00</span></td>
+              <td class="num"><span class="delta delta--up"><span class="arrow">▲</span>+2.71%</span></td>
+              <td class="num">¥172,550.00</td><td><span class="badge b-down"><span class="dot"></span>卖出</span></td>
+            </tr>
+            <tr>
+              <td><span class="cell-name">中概互联ETF</span><span class="cell-code mono">513050</span></td><td><span class="badge b-info">ETF</span></td>
+              <td class="num">1.245</td><td class="num">1.198</td>
+              <td class="num"><span class="delta delta--down"><span class="arrow">▼</span>-1.32%</span></td>
+              <td class="num">20,000</td>
+              <td class="num"><span class="delta delta--down"><span class="arrow">▼</span>-¥940.00</span></td>
+              <td class="num"><span class="delta delta--down"><span class="arrow">▼</span>-3.77%</span></td>
+              <td class="num">¥23,960.00</td><td><span class="badge b-info"><span class="dot"></span>调仓</span></td>
+            </tr>
+            <tr>
+              <td><span class="cell-name">易方达蓝筹精选</span><span class="cell-code mono">009267</span></td><td><span class="badge b-violet">场外基金</span></td>
+              <td class="num">2.1043</td><td class="num">2.0871</td>
+              <td class="num"><span class="delta delta--down"><span class="arrow">▼</span>-0.37%</span></td>
+              <td class="num">8,000.00</td>
+              <td class="num"><span class="delta delta--down"><span class="arrow">▼</span>-¥137.60</span></td>
+              <td class="num"><span class="delta delta--down"><span class="arrow">▼</span>-0.82%</span></td>
+              <td class="num">¥16,696.80</td><td><span class="badge b-neutral"><span class="dot"></span>持有</span></td>
+            </tr>
+            <tr>
+              <td><span class="cell-name">招商中证白酒</span><span class="cell-code mono">161725</span></td><td><span class="badge b-violet">场外基金</span></td>
+              <td class="num">0.9865</td><td class="num">1.0124</td>
+              <td class="num"><span class="delta delta--up"><span class="arrow">▲</span>+1.86%</span></td>
+              <td class="num">12,000.00</td>
+              <td class="num"><span class="delta delta--up"><span class="arrow">▲</span>+¥310.80</span></td>
+              <td class="num"><span class="delta delta--up"><span class="arrow">▲</span>+2.62%</span></td>
+              <td class="num">¥12,148.80</td><td><span class="badge b-neutral"><span class="dot"></span>持有</span></td>
+            </tr>
+            <tr>
+              <td><span class="cell-name">宁德时代</span><span class="cell-code mono">300750</span></td><td><span class="badge b-neutral">股票</span></td>
+              <td class="num">178.60</td><td class="num">192.35</td>
+              <td class="num"><span class="delta delta--up"><span class="arrow">▲</span>+3.24%</span></td>
+              <td class="num">600</td>
+              <td class="num"><span class="delta delta--up"><span class="arrow">▲</span>+¥8,250.00</span></td>
+              <td class="num"><span class="delta delta--up"><span class="arrow">▲</span>+7.70%</span></td>
+              <td class="num">¥115,410.00</td><td><span class="badge b-up"><span class="dot"></span>买入</span></td>
+            </tr>
+            <tr>
+              <td><span class="cell-name">国债ETF</span><span class="cell-code mono">511010</span></td><td><span class="badge b-info">ETF</span></td>
+              <td class="num">112.35</td><td class="num">112.18</td>
+              <td class="num"><span class="delta delta--flat"><span class="arrow">▼</span>-0.04%</span></td>
+              <td class="num">2,000</td>
+              <td class="num"><span class="delta delta--down"><span class="arrow">▼</span>-¥340.00</span></td>
+              <td class="num"><span class="delta delta--down"><span class="arrow">▼</span>-0.15%</span></td>
+              <td class="num">¥224,360.00</td><td><span class="badge b-neutral"><span class="dot"></span>持有</span></td>
+            </tr>
+            <tr>
+              <td><span class="cell-name">科创50ETF</span><span class="cell-code mono">588000</span></td><td><span class="badge b-info">ETF</span></td>
+              <td class="num">0.892</td><td class="num">0.905</td>
+              <td class="num"><span class="delta delta--up"><span class="arrow">▲</span>+0.89%</span></td>
+              <td class="num">30,000</td>
+              <td class="num"><span class="delta delta--up"><span class="arrow">▲</span>+¥390.00</span></td>
+              <td class="num"><span class="delta delta--up"><span class="arrow">▲</span>+1.46%</span></td>
+              <td class="num">¥27,150.00</td><td><span class="badge b-info"><span class="dot"></span>调仓</span></td>
+            </tr>
+            <tr>
+              <td><span class="cell-name">华夏现金宝</span><span class="cell-code mono">000961</span></td><td><span class="badge b-violet">场外基金</span></td>
+              <td class="num">1.0000</td><td class="num">1.0000</td>
+              <td class="num muted">— 0.00%</td>
+              <td class="num muted">—</td>
+              <td class="num muted">—</td>
+              <td class="num muted">—</td>
+              <td class="num">¥30,000.00</td><td><span class="badge b-neutral"><span class="dot"></span>持有</span></td>
+            </tr>
+            <tr class="summary">
+              <td>合计（10 项）</td><td>—</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">—</td>
+              <td class="num"><span class="delta delta--up"><span class="arrow">▲</span>+¥14,993.20</span></td>
+              <td class="num"><span class="delta delta--up"><span class="arrow">▲</span>+2.13%</span></td>
+              <td class="num">¥717,995.60</td><td>—</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="demo__note" style="margin-top:8px">规范：几百行必须虚拟滚动（视口 + 8 行 overscan）；空值统一「—」；只有涨跌 / 盈亏列着色；sticky 表头滚动时浮出下投影；窄屏首列 sticky。</p>
+    </div>
+  </div>
+
+  <!-- 5.4 指标卡 -->
+  <div class="demo">
+    <div class="demo__title">指标卡 <span class="tag">含 sparkline 内联 SVG · 无坐标轴</span></div>
+    <div class="grid grid--3 demo__body">
+      <div class="card">
+        <div class="kpi__label"><svg class="ic ic--16"><use href="#i-thermometer"/></svg>市场温度</div>
+        <div class="kpi__value">78</div>
+        <div class="kpi__delta"><span class="badge b-up badge--lg">进攻</span> <span class="delta delta--up" style="margin-left:4px"><span class="arrow">▲</span>较昨日 +5</span></div>
+        <div class="kpi__spark">
+          <svg width="100%" height="40" viewBox="0 0 200 40" preserveAspectRatio="none" aria-hidden="true">
+            <defs><linearGradient id="sgA" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" style="stop-color:var(--cat-1);stop-opacity:.12"/><stop offset="1" style="stop-color:var(--cat-1);stop-opacity:0"/>
+            </linearGradient></defs>
+            <path d="M0 34 L10 31 L20 33 L30 28 L40 30 L50 24 L60 26 L70 20 L80 22 L90 17 L100 19 L110 14 L120 15 L130 11 L140 12 L150 9 L160 10 L170 7 L180 6 L190 5 L200 4 L200 40 L0 40 Z" fill="url(#sgA)"/>
+            <polyline points="0,34 10,31 20,33 30,28 40,30 50,24 60,26 70,20 80,22 90,17 100,19 110,14 120,15 130,11 140,12 150,9 160,10 170,7 180,6 190,5 200,4" fill="none" stroke="var(--cat-1)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+      </div>
+      <div class="card">
+        <div class="kpi__label"><svg class="ic ic--16"><use href="#i-wallet"/></svg>总资产</div>
+        <div class="kpi__value">¥717,995.60</div>
+        <div class="kpi__delta"><span class="delta delta--up"><span class="arrow">▲</span>+¥6,120.32（+0.86%）</span> <span class="kv" style="margin-left:4px">今日</span></div>
+        <div class="kpi__spark">
+          <svg width="100%" height="40" viewBox="0 0 200 40" preserveAspectRatio="none" aria-hidden="true">
+            <defs><linearGradient id="sgB" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" style="stop-color:var(--cat-2);stop-opacity:.12"/><stop offset="1" style="stop-color:var(--cat-2);stop-opacity:0"/>
+            </linearGradient></defs>
+            <path d="M0 30 L14 26 L28 28 L42 22 L56 25 L70 18 L84 20 L98 14 L112 17 L126 12 L140 15 L154 10 L168 12 L182 8 L200 6 L200 40 L0 40 Z" fill="url(#sgB)"/>
+            <polyline points="0,30 14,26 28,28 42,22 56,25 70,18 84,20 98,14 112,17 126,12 140,15 154,10 168,12 182,8 200,6" fill="none" stroke="var(--cat-2)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+      </div>
+      <div class="card">
+        <div class="kpi__label"><svg class="ic ic--16"><use href="#i-list"/></svg>待执行清单</div>
+        <div class="kpi__value">3</div>
+        <div class="kpi__delta"><span class="kv">2 买入 · 1 卖出 · 0 已完成 · 禁止自动下单</span></div>
+        <div class="row" style="gap:8px;margin-top:14px">
+          <button class="btn btn--primary btn--sm">查看清单</button>
+          <button class="btn btn--ghost btn--sm">全部标记已执行</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5.5 Badge -->
+  <div class="demo">
+    <div class="demo__title">Badge 全矩阵 <span class="tag">信号 / 资产 / 锁定期 / 温度档位 · 含可点击筛选变体</span></div>
+    <div class="demo__body">
+      <div class="label-inline">信号类型</div>
+      <div class="row" style="gap:8px;margin-bottom:16px">
+        <span class="badge b-up"><span class="dot"></span>买入</span>
+        <span class="badge b-down"><span class="dot"></span>卖出</span>
+        <span class="badge b-info"><span class="dot"></span>调仓</span>
+        <span class="badge b-neutral"><span class="dot"></span>持有</span>
+      </div>
+      <div class="label-inline">资产类型</div>
+      <div class="row" style="gap:8px;margin-bottom:16px">
+        <span class="badge b-neutral"><span class="dot"></span>股票</span>
+        <span class="badge b-info"><span class="dot"></span>ETF</span>
+        <span class="badge b-violet"><span class="dot"></span>场外基金</span>
+        <span class="badge b-neutral"><span class="dot"></span>指数</span>
+      </div>
+      <div class="label-inline">锁定期 / 温度档位</div>
+      <div class="row" style="gap:8px;margin-bottom:16px">
+        <span class="badge b-warning"><svg class="ic ic--12"><use href="#i-lock"/></svg>锁定期至 2025-06-30</span>
+        <span class="badge b-up badge--lg"><span class="dot"></span>进攻 78</span>
+        <span class="badge b-warning badge--lg"><span class="dot"></span>均衡 45</span>
+        <span class="badge b-info badge--lg"><span class="dot"></span>防守 12</span>
+      </div>
+      <div class="divider"></div>
+      <div class="label-inline">可点击筛选变体（点击 = 按该标签筛选表格）</div>
+      <div class="row" style="gap:8px">
+        <button class="badge b-up badge--filter" type="button"><span class="dot"></span>买入</button>
+        <button class="badge b-down badge--filter" type="button"><span class="dot"></span>卖出</button>
+        <button class="badge b-info badge--filter" type="button"><span class="dot"></span>调仓</button>
+        <button class="badge b-neutral badge--filter" type="button"><span class="dot"></span>持有</button>
+      </div>
+      <p class="demo__note" style="margin-top:8px">温度档位配色：进攻=涨红、均衡=警告琥珀、防守=信息蓝（蓝=冷，避开跌绿混淆）。</p>
+    </div>
+  </div>
+
+  <!-- 5.6 数据新鲜度横幅 -->
+  <div class="demo">
+    <div class="demo__title">数据新鲜度横幅 <span class="tag">info / 红色警告两态 · sticky 在顶栏下方</span></div>
+    <div class="demo__body" style="display:flex;flex-direction:column;gap:12px">
+      <div class="banner banner--info" role="status" aria-live="polite">
+        <svg class="ic ic--16"><use href="#i-info"/></svg>
+        <span class="banner__text">行情数据更新至 15:00:02 · 本地 PostgreSQL · 净值更新至 2025-01-14</span>
+        <button class="btn btn--ghost btn--sm"><svg class="ic ic--14"><use href="#i-sync"/></svg>立即同步</button>
+        <button class="banner__close" type="button" aria-label="关闭"><svg class="ic ic--14"><use href="#i-x"/></svg></button>
+      </div>
+      <div class="banner banner--danger" role="alert" aria-live="assertive">
+        <svg class="ic ic--16"><use href="#i-alert-triangle"/></svg>
+        <span class="banner__text">数据已过期 2 小时，可能影响调仓信号准确性 · 最后更新 13:05</span>
+        <button class="btn btn--secondary btn--sm"><svg class="ic ic--14"><use href="#i-sync"/></svg>立即同步</button>
+      </div>
+      <p class="demo__note">告警态不可关闭、role="alert"；正常态可关闭、aria-live="polite"。</p>
+    </div>
+  </div>
+
+  <!-- 5.7 长任务进度条 -->
+  <div class="demo">
+    <div class="demo__title">补深长任务进度条 <span class="tag">行内 / 卡片 / 全局细条 · 确定 / 不确定 / 完成 / 失败</span></div>
+    <div class="demo__body">
+      <div class="grid grid--2">
+        <div class="task">
+          <div class="task__head">
+            <svg class="ic ic--16" style="color:var(--brand-600)"><use href="#i-database"/></svg>
+            <span class="task__name">补深 2023 年日线数据</span>
+            <span class="task__meta" id="taskMeta">312 / 850 · 37%</span>
+          </div>
+          <div class="progress" id="taskBar" role="progressbar" aria-valuenow="37" aria-valuemin="0" aria-valuemax="100"><div class="progress__fill" id="taskFill" style="width:37%"></div></div>
+          <div class="task__foot">
+            <span>预计剩余 4 分钟 · 本地 PostgreSQL</span>
+            <button class="btn btn--ghost btn--sm" style="margin-left:auto" id="taskAdvance">模拟推进</button>
+            <button class="btn btn--ghost btn--sm" id="taskCancel">取消</button>
+          </div>
+        </div>
+        <div class="task">
+          <div class="task__head">
+            <svg class="ic ic--16" style="color:var(--brand-600)"><use href="#i-bar-chart"/></svg>
+            <span class="task__name">回测：三策略对比（2020–2024）</span>
+            <span class="task__meta">68%</span>
+          </div>
+          <div class="progress progress--lg"><div class="progress__fill" style="width:68%"></div></div>
+          <div class="task__foot"><span>正在计算第五轮 · 权益曲线与五因子拆解</span></div>
+        </div>
+      </div>
+      <div class="divider"></div>
+      <div class="grid grid--3">
+        <div class="task">
+          <div class="task__head"><span class="task__name">不确定态</span><span class="task__meta">处理中</span></div>
+          <div class="progress progress--indeterminate"><div class="progress__fill"></div></div>
+          <div class="task__foot"><span>未知总量 · 1.5s 滑块循环</span></div>
+        </div>
+        <div class="task">
+          <div class="task__head">
+            <svg class="ic ic--16" style="color:var(--success-text)"><use href="#i-check"/></svg>
+            <span class="task__name">已完成</span><span class="task__meta">100%</span>
+          </div>
+          <div class="progress progress--done"><div class="progress__fill" style="width:100%"></div></div>
+          <div class="task__foot"><span>补深 2024 年日线 · 用时 3 分 12 秒</span></div>
+        </div>
+        <div class="task">
+          <div class="task__head">
+            <svg class="ic ic--16" style="color:var(--danger-text)"><use href="#i-alert-triangle"/></svg>
+            <span class="task__name">失败</span><span class="task__meta">42%</span>
+          </div>
+          <div class="progress progress--failed"><div class="progress__fill" style="width:42%"></div></div>
+          <div class="task__foot"><span>本地库连接超时</span><button class="btn btn--secondary btn--sm" style="margin-left:auto">重试</button></div>
+        </div>
+      </div>
+      <div class="divider"></div>
+      <div class="label-inline">全局细条（多任务并行时贴在顶栏底部，高 2px）</div>
+      <div class="card" style="padding:0;overflow:hidden">
+        <div class="progress progress--thin"><div class="progress__fill" style="width:64%"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5.8 空状态 / 骨架屏 -->
+  <div class="demo">
+    <div class="demo__title">空状态 / 骨架屏 <span class="tag">>300ms 等待才显示骨架，防闪烁</span></div>
+    <div class="grid grid--2 demo__body">
+      <div class="card">
+        <div class="empty">
+          <div class="empty__icon"><svg class="ic ic--24"><use href="#i-table"/></svg></div>
+          <div class="empty__title">暂无持仓记录</div>
+          <div class="empty__desc">导入交易流水或手动添加第一笔持仓，开始你的本地投研。</div>
+          <button class="btn btn--primary btn--sm" style="margin-top:4px"><svg class="ic ic--14"><use href="#i-plus"/></svg>添加持仓</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="empty">
+          <div class="empty__icon"><svg class="ic ic--24"><use href="#i-search"/></svg></div>
+          <div class="empty__title">没有匹配 "600519" 的标的</div>
+          <div class="empty__desc">试试代码或拼音首字母，或清除当前筛选条件。</div>
+          <button class="btn btn--secondary btn--sm" style="margin-top:4px">清除筛选</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="empty">
+          <div class="empty__icon"><svg class="ic ic--24"><use href="#i-list"/></svg></div>
+          <div class="empty__title">今日无调仓信号</div>
+          <div class="empty__desc">所有策略均处于持有区间，收盘后自动复查。</div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="empty">
+          <div class="empty__icon" style="background:var(--danger-bg);color:var(--danger-text)"><svg class="ic ic--24"><use href="#i-alert-triangle"/></svg></div>
+          <div class="empty__title">本地数据库连接失败</div>
+          <div class="empty__desc">请检查 PostgreSQL 服务是否运行（127.0.0.1:5432）。</div>
+          <button class="btn btn--secondary btn--sm" style="margin-top:4px"><svg class="ic ic--14"><use href="#i-sync"/></svg>重试</button>
+        </div>
+      </div>
+    </div>
+    <div class="divider"></div>
+    <div class="grid grid--3">
+      <div class="card" style="padding:0;overflow:hidden">
+        <div style="padding:12px 12px 0"><span class="kv">表格骨架</span></div>
+        <div style="padding:12px 0">
+          <div class="sk-row"><div class="sk sk--text" style="width:30%"></div><div class="sk sk--text" style="width:16%;margin-left:auto"></div><div class="sk sk--text" style="width:16%"></div><div class="sk sk--text" style="width:16%"></div></div>
+          <div class="sk-row"><div class="sk sk--text" style="width:34%"></div><div class="sk sk--text" style="width:16%;margin-left:auto"></div><div class="sk sk--text" style="width:16%"></div><div class="sk sk--text" style="width:16%"></div></div>
+          <div class="sk-row"><div class="sk sk--text" style="width:26%"></div><div class="sk sk--text" style="width:16%;margin-left:auto"></div><div class="sk sk--text" style="width:16%"></div><div class="sk sk--text" style="width:16%"></div></div>
+          <div class="sk-row"><div class="sk sk--text" style="width:32%"></div><div class="sk sk--text" style="width:16%;margin-left:auto"></div><div class="sk sk--text" style="width:16%"></div><div class="sk sk--text" style="width:16%"></div></div>
+          <div class="sk-row"><div class="sk sk--text" style="width:28%"></div><div class="sk sk--text" style="width:16%;margin-left:auto"></div><div class="sk sk--text" style="width:16%"></div><div class="sk sk--text" style="width:16%"></div></div>
+        </div>
+      </div>
+      <div class="card">
+        <span class="kv">KPI 卡骨架</span>
+        <div style="margin-top:12px">
+          <div class="sk sk--text" style="width:40%"></div>
+          <div class="sk sk--value" style="width:60%;margin-top:10px"></div>
+          <div class="sk sk--text" style="width:50%;margin-top:10px"></div>
+        </div>
+      </div>
+      <div class="card">
+        <span class="kv">图表骨架</span>
+        <div style="display:flex;align-items:flex-end;gap:6px;height:96px;margin-top:12px">
+          <div class="sk" style="flex:1;height:40%"></div><div class="sk" style="flex:1;height:65%"></div><div class="sk" style="flex:1;height:50%"></div>
+          <div class="sk" style="flex:1;height:80%"></div><div class="sk" style="flex:1;height:55%"></div><div class="sk" style="flex:1;height:90%"></div>
+          <div class="sk" style="flex:1;height:60%"></div><div class="sk" style="flex:1;height:75%"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5.9 Tabs / 模态 / Toast -->
+  <div class="demo">
+    <div class="demo__title">Tabs / 模态框 / Toast</div>
+    <div class="demo__body">
+      <div data-tabs>
+        <div class="tabs" role="tablist">
+          <button class="tab is-active" role="tab" aria-selected="true" data-tab="t1">持仓明细<span class="tab__count">10</span></button>
+          <button class="tab" role="tab" aria-selected="false" data-tab="t2">成交流水<span class="tab__count">0</span></button>
+          <button class="tab" role="tab" aria-selected="false" data-tab="t3">模拟仓台账</button>
+        </div>
+        <div class="tabpanel" data-tabpanel="t1">
+          <div class="table-wrap" style="max-height:280px">
+            <table class="data">
+              <thead><tr><th>名称 / 代码</th><th class="num">成交价</th><th class="num">数量</th><th class="num">金额（¥）</th><th>时间</th></tr></thead>
+              <tbody>
+                <tr><td><span class="cell-name">沪深300ETF</span><span class="cell-code mono">510300</span></td><td class="num">3.856</td><td class="num">5,000</td><td class="num">¥19,280.00</td><td>2025-01-13 14:52</td></tr>
+                <tr><td><span class="cell-name">宁德时代</span><span class="cell-code mono">300750</span></td><td class="num">178.60</td><td class="num">600</td><td class="num">¥107,160.00</td><td>2025-01-13 10:31</td></tr>
+                <tr><td><span class="cell-name">平安银行</span><span class="cell-code mono">000001</span></td><td class="num">10.85</td><td class="num">5,000</td><td class="num">¥54,250.00</td><td>2025-01-10 11:05</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="tabpanel" data-tabpanel="t2" hidden>
+          <div class="card"><div class="empty">
+            <div class="empty__icon"><svg class="ic ic--24"><use href="#i-table"/></svg></div>
+            <div class="empty__title">暂无成交记录</div>
+            <div class="empty__desc">导入交易流水后，这里会显示全部成交流水。</div>
+            <button class="btn btn--secondary btn--sm" style="margin-top:4px"><svg class="ic ic--14"><use href="#i-download"/></svg>导入流水</button>
+          </div></div>
+        </div>
+        <div class="tabpanel" data-tabpanel="t3" hidden>
+          <div class="card" style="padding:0;overflow:hidden" id="ledgerSkeleton">
+            <div style="padding:12px 12px 0"><span class="kv">模拟仓台账加载中…</span></div>
+            <div style="padding:12px 0">
+              <div class="sk-row"><div class="sk sk--text" style="width:26%"></div><div class="sk sk--text" style="width:18%;margin-left:auto"></div><div class="sk sk--text" style="width:18%"></div></div>
+              <div class="sk-row"><div class="sk sk--text" style="width:30%"></div><div class="sk sk--text" style="width:18%;margin-left:auto"></div><div class="sk sk--text" style="width:18%"></div></div>
+              <div class="sk-row"><div class="sk sk--text" style="width:24%"></div><div class="sk sk--text" style="width:18%;margin-left:auto"></div><div class="sk sk--text" style="width:18%"></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="divider"></div>
+      <div class="row" style="gap:12px">
+        <button class="btn btn--primary btn--md" id="openModal"><svg class="ic ic--14"><use href="#i-plus"/></svg>打开模态框（加入待执行清单）</button>
+        <button class="btn btn--secondary btn--md" id="toastInfo">Toast 信息</button>
+        <button class="btn btn--secondary btn--md" id="toastSuccess">Toast 成功（含撤销）</button>
+        <button class="btn btn--secondary btn--md" id="toastError">Toast 错误（常驻）</button>
+      </div>
+      <p class="demo__note" style="margin-top:8px">模态框：focus trap + Esc 关闭 + 关闭后焦点还原；Toast：info/success 4s 自动消失，error 常驻，最多堆叠 3 条。</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ 06 图标 -->
+<section class="sec" id="sec-icons">
+  <div class="sec__head"><span class="sec__no">06</span><h2 class="sec__title">图标规范</h2></div>
+  <p class="sec__desc">内联 SVG（离线硬约束）· 24px 网格 · 1.75px 描边 · 圆角线帽 · currentColor · 无填充。</p>
+  <div class="demo">
+    <div class="row demo__body" style="gap:28px">
+      <div class="ic-cell"><svg class="ic ic--16"><use href="#i-search"/></svg><span class="ic-cell__label">16 · 按钮内</span></div>
+      <div class="ic-cell"><svg class="ic ic--18"><use href="#i-sync"/></svg><span class="ic-cell__label">18 · 导航 / 表格</span></div>
+      <div class="ic-cell"><svg class="ic ic--20"><use href="#i-layout"/></svg><span class="ic-cell__label">20</span></div>
+      <div class="ic-cell"><svg class="ic ic--24"><use href="#i-thermometer"/></svg><span class="ic-cell__label">24 · 空状态</span></div>
+      <div class="ic-cell"><svg class="ic ic--18"><use href="#i-database"/></svg><span class="ic-cell__label">数据库</span></div>
+      <div class="ic-cell"><svg class="ic ic--18"><use href="#i-lock"/></svg><span class="ic-cell__label">锁定期</span></div>
+      <div class="ic-cell"><svg class="ic ic--18"><use href="#i-list"/></svg><span class="ic-cell__label">待执行清单</span></div>
+      <div class="ic-cell"><svg class="ic ic--18"><use href="#i-trending-up"/></svg><span class="ic-cell__label">趋势</span></div>
+      <div class="ic-cell"><svg class="ic ic--18"><use href="#i-alert-triangle"/></svg><span class="ic-cell__label">警告</span></div>
+      <div class="ic-cell"><svg class="ic ic--18"><use href="#i-info"/></svg><span class="ic-cell__label">信息</span></div>
+    </div>
+    <p class="demo__note" style="margin-top:12px">与文字混排：flex 居中对齐，图标比文字小 0–2px；禁止用 emoji 替代图标。</p>
+  </div>
+</section>
+
+<!-- ============================================================ 07 暗色模式 -->
+<section class="sec" id="sec-dark">
+  <div class="sec__head"><span class="sec__no">07</span><h2 class="sec__title">暗色模式（预留）</h2></div>
+  <p class="sec__desc">语义 token 双份、组件样式不变：不是机械反色，而是保持色相、明度翻转、降饱和。点击右上角「深色」即时验证。</p>
+  <div class="demo">
+    <div class="grid grid--2">
+      <div>
+        <div class="label-inline">关键映射（浅 → 深）</div>
+        <table class="data" style="min-width:420px">
+          <thead><tr><th>Token</th><th>浅色</th><th>暗色</th></tr></thead>
+          <tbody>
+            <tr><td>bg-canvas</td><td class="mono">#F6F7F9</td><td class="mono">#0C0E12</td></tr>
+            <tr><td>bg-surface</td><td class="mono">#FFFFFF</td><td class="mono">#14171C</td></tr>
+            <tr><td>border-default</td><td class="mono">#E4E7EC</td><td class="mono">#262B33</td></tr>
+            <tr><td>brand-600</td><td class="mono">#2B4ACB</td><td class="mono">#6E8BFF</td></tr>
+            <tr><td>up-600（涨）</td><td class="mono">#C62F2F</td><td class="mono">#FF8080</td></tr>
+            <tr><td>down-600（跌）</td><td class="mono">#0A7A52</td><td class="mono">#3ECF8E</td></tr>
+            <tr><td>danger-text</td><td class="mono">#B42318</td><td class="mono">#FDA29B</td></tr>
+            <tr><td>info-text</td><td class="mono">#175CD3</td><td class="mono">#84CAFF</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div>
+        <div class="label-inline">映射原则</div>
+        <div class="avoid-list">
+          <li><span class="no">1</span><span>浅色用 600 档文字色，暗色用 400 档；tint 背景改为「彩色 @ 14–16% 透明度」叠加在 surface 上。</span></li>
+          <li><span class="no">2</span><span>阴影在暗色下基本失效，层级靠 surface / subtle 明度差 + 边框。</span></li>
+          <li><span class="no">3</span><span>图表网格 #222831、基线 #333A44；分类色板换 400 档（色相不变）。</span></li>
+          <li><span class="no">4</span><span>红涨绿跌语义不变，仅提亮；组件零改代码，仅覆盖变量。</span></li>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ 08 反模式 -->
+<section class="sec" id="sec-avoid">
+  <div class="sec__head"><span class="sec__no">08</span><h2 class="sec__title">明确不要做的</h2></div>
+  <p class="sec__desc">反模式清单，评审时的硬性否决项。</p>
+  <div class="demo">
+    <div class="avoid-list">
+      <li><span class="no">1</span><span><b>禁渐变堆砌</b>：渐变背景/按钮/横幅、玻璃拟态、彩色光晕；唯一允许的渐变是图表面积填充（12%→0%）。</span></li>
+      <li><span class="no">2</span><span><b>禁大圆角 + 重阴影卡片</b>：圆角 ≤12px；卡片用 1px 边框而非投影堆叠。</span></li>
+      <li><span class="no">3</span><span><b>禁无意义装饰</b>：空状态插画、吉祥物、欢迎页大图；空状态 = 线性图标 + 一句话 + 一个动作。</span></li>
+      <li><span class="no">4</span><span><b>禁冗长动效</b>：任何动效 ≤200ms；禁无限循环装饰动画、视差、页面切换转场。</span></li>
+      <li><span class="no">5</span><span><b>禁纯颜色传达信息</b>：涨跌/信号/风险必须同时有符号或文字；禁 #FF0000 / #00A150 原色；禁状态色当行情色用。</span></li>
+      <li><span class="no">6</span><span><b>禁交易催促感设计</b>：无「一键买入/立即清仓」CTA、无倒计时；所有动作是「加入待执行清单」。</span></li>
+      <li><span class="no">7</span><span><b>禁数字左对齐与非等宽</b>：价格/金额/百分比右对齐 + tabular-nums；禁表格内数字折行。</span></li>
+      <li><span class="no">8</span><span><b>禁花哨表格</b>：彩色表头、全边框网格、整行涨跌背景着色、null/N/A 空值。</span></li>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ 09 证据层组件（v1.1 增量） -->
+<section class="sec" id="sec-evidence">
+  <div class="sec__head"><span class="sec__no">09</span><h2 class="sec__title">证据层组件</h2></div>
+  <p class="sec__desc">LLM 事件抽取 / 新闻 / 风控与决策审计。本段只新增 7 个组件与 1 条「观点方向」色轴，不改动 01–08 的任何 token 与组件。全段遵守一条铁律：<b>颜色永不单独承载语义</b>——方向给「色 + 符号 + 文字」，强度给点数，确定性给徽章，样本不足直接降级为「无结论」。</p>
+
+  <!-- 9.1 方向语义决策 -->
+  <div class="demo">
+    <div class="demo__title">9.1 方向语义决策 <span class="tag">为什么「事件利多/利空」不用涨红跌绿</span></div>
+    <div class="demo__body">
+      <div class="grid grid--2">
+        <div class="card">
+          <div class="label-inline">行情层（既有，不变）· 已实现的价格变动</div>
+          <div class="row" style="gap:20px">
+            <span class="delta delta--up" style="font-size:20px;font-weight:600"><span class="arrow">▲</span>+2.07%</span>
+            <span class="delta delta--down" style="font-size:20px;font-weight:600"><span class="arrow">▼</span>-0.62%</span>
+          </div>
+          <p class="demo__note" style="margin-top:10px">#C62F2F / #0A7A52，必须带 ▲▼，只用于价格、涨跌幅、盈亏、成交金额。</p>
+        </div>
+        <div class="card">
+          <div class="label-inline">观点层（新增）· 对未来的方向判断</div>
+          <div class="row" style="gap:8px">
+            <span class="badge b-evtpos badge--lg"><span class="dot"></span>＋ 利多</span>
+            <span class="badge b-evtneg badge--lg"><span class="dot"></span>− 利空</span>
+            <span class="badge b-evtneu badge--lg"><span class="dot"></span>· 中性</span>
+          </div>
+          <p class="demo__note" style="margin-top:10px">#2B4ACB（靛蓝）/ #9A3412（陶土赭）/ #475467（石板灰），符号固定 ＋ − ·，<b>禁用 ▲▼</b>。</p>
+        </div>
+      </div>
+      <div class="divider"></div>
+      <div class="avoid-list">
+        <li><span class="no" style="background:var(--brand-50);color:var(--brand-600)">1</span><span><b>语义正交。</b>红/绿已被「已实现涨跌」占满。事件方向是概率性预期，若也用红绿，用户会把「利空」读成「今天跌了 3%」，并误以为因子是行情的同义词。</span></li>
+        <li><span class="no" style="background:var(--brand-50);color:var(--brand-600)">2</span><span><b>色盲安全。</b>蓝—赭是发散型配色里对比最稳的组合（红绿恰恰是最差组合，红绿色盲约 8%）；同屏同时出现行情红绿与事件蓝赭时，两轴在灰度下仍可区分。</span></li>
+        <li><span class="no" style="background:var(--brand-50);color:var(--brand-600)">3</span><span><b>一轴一义。</b>全产品只有两条彩色语义轴：行情（红涨绿跌）与观点（靛多赭空）。警告琥珀 #B54708、危险 #B42318、成功 #047857、信息 #175CD3 仍各管一摊，不得借给方向。</span></li>
+        <li><span class="no" style="background:var(--brand-50);color:var(--brand-600)">4</span><span><b>数据即符号。</b>direction 字段本身就是 −1 / 0 / +1，Badge 前缀直接用 − 0 ＋，与后端枚举一一对应，无需二次翻译。</span></li>
+        <li><span class="no" style="background:var(--brand-50);color:var(--brand-600)">5</span><span><b>结论不可用就不上色。</b>样本 &lt; 30 天或显著性的 p 未过线时，数值退回 --text-primary，只留琥珀「样本不足」提示：<b>颜色代表「可信的结论」，不是「算出来的数」</b>。</span></li>
+      </div>
+    </div>
+  </div>
+
+  <!-- 9.2 EventRow -->
+  <div class="demo">
+    <div class="demo__title">9.2 EventRow · 新闻事件行 <span class="tag">分类 + 方向 + 强度 1–3 点 + 确定性 + 标题（截断）+ 重要度 + 时间 + 来源</span></div>
+    <div class="demo__body">
+      <div class="table-toolbar">
+        <span class="table-toolbar__meta">今日事件 · 14 条 · 按重要度降序 · 关键词打分（非模型判断）</span>
+        <span class="kv">右侧数字 = 重要度 0–100 · 点 = 强度 1–3</span>
+      </div>
+      <div class="evt-list">
+        <div class="evt-row">
+          <div><span class="badge b-neutral badge--xs">宏观</span></div>
+          <div><span class="badge b-evtpos"><span class="dot"></span>＋ 利多</span></div>
+          <div style="min-width:0">
+            <div class="evt-row__title"><a href="#">央行宣布降准 0.5 个百分点，释放长期资金约 1 万亿元</a></div>
+            <div class="evt-row__meta"><span>降准</span><span class="sep">·</span><span>新华社</span><span class="sep">·</span><span class="kw">降准</span><span class="kw">流动性</span><span class="kw">宽货币</span></div>
+          </div>
+          <div class="evt-row__side">
+            <span class="dots dots--pos" title="强度 3/3"><i class="on"></i><i class="on"></i><i class="on"></i></span>
+            <span class="badge b-neutral badge--xs"><svg class="ic ic--12"><use href="#i-check"/></svg>已确认</span>
+            <span class="imp imp--high">95</span>
+            <span class="evt-time">01-14 19:03</span>
+          </div>
+        </div>
+        <div class="evt-row">
+          <div><span class="badge b-neutral badge--xs">公司</span></div>
+          <div><span class="badge b-evtpos"><span class="dot"></span>＋ 利多</span></div>
+          <div style="min-width:0">
+            <div class="evt-row__title"><a href="#">宁德时代 200 亿元定增获证监会批复，投向匈牙利电池工厂</a></div>
+            <div class="evt-row__meta"><span>定增获批</span><span class="sep">·</span><span>证券时报</span><span class="sep">·</span><span class="kw">宁德时代</span><span class="kw">定增</span><span class="kw">扩产</span></div>
+          </div>
+          <div class="evt-row__side">
+            <span class="dots dots--pos" title="强度 2/3"><i class="on"></i><i class="on"></i><i></i></span>
+            <span class="badge b-neutral badge--xs"><svg class="ic ic--12"><use href="#i-check"/></svg>已确认</span>
+            <span class="imp">82</span>
+            <span class="evt-time">01-15 08:12</span>
+          </div>
+        </div>
+        <div class="evt-row">
+          <div><span class="badge b-neutral badge--xs">海外</span></div>
+          <div><span class="badge b-evtneg"><span class="dot"></span>− 利空</span></div>
+          <div style="min-width:0">
+            <div class="evt-row__title"><a href="#">美国拟进一步收紧对华半导体设备出口管制，涉及 12 类设备</a></div>
+            <div class="evt-row__meta"><span>出口管制</span><span class="sep">·</span><span>路透中文</span><span class="sep">·</span><span class="kw">半导体</span><span class="kw">出口管制</span><span class="kw">国产替代</span></div>
+          </div>
+          <div class="evt-row__side">
+            <span class="dots dots--neg" title="强度 3/3"><i class="on"></i><i class="on"></i><i class="on"></i></span>
+            <span class="badge b-warning badge--xs">传闻</span>
+            <span class="imp imp--high">88</span>
+            <span class="evt-time">01-15 07:40</span>
+          </div>
+        </div>
+        <div class="evt-row">
+          <div><span class="badge b-neutral badge--xs">行业</span></div>
+          <div><span class="badge b-evtpos"><span class="dot"></span>＋ 利多</span></div>
+          <div style="min-width:0">
+            <div class="evt-row__title"><a href="#">白酒节前动销好于预期，3 家券商上调行业评级至「增持」</a></div>
+            <div class="evt-row__meta"><span>评级上调</span><span class="sep">·</span><span>财联社</span><span class="sep">·</span><span class="kw">白酒</span><span class="kw">动销</span></div>
+          </div>
+          <div class="evt-row__side">
+            <span class="dots dots--pos" title="强度 2/3"><i class="on"></i><i class="on"></i><i></i></span>
+            <span class="badge b-info badge--xs">分析师</span>
+            <span class="imp">64</span>
+            <span class="evt-time">01-14 16:20</span>
+          </div>
+        </div>
+        <div class="evt-row">
+          <div><span class="badge b-neutral badge--xs">政策</span></div>
+          <div><span class="badge b-evtneu"><span class="dot"></span>· 中性</span></div>
+          <div style="min-width:0">
+            <div class="evt-row__title"><a href="#">上交所调整融资融券标的范围，新增 200 只、调出 46 只</a></div>
+            <div class="evt-row__meta"><span>标的调整</span><span class="sep">·</span><span>上交所</span><span class="sep">·</span><span class="kw">两融</span><span class="kw">标的</span></div>
+          </div>
+          <div class="evt-row__side">
+            <span class="dots dots--neu" title="强度 1/3"><i class="on"></i><i></i><i></i></span>
+            <span class="badge b-neutral badge--xs"><svg class="ic ic--12"><use href="#i-check"/></svg>已确认</span>
+            <span class="imp">58</span>
+            <span class="evt-time">01-14 17:30</span>
+          </div>
+        </div>
+        <div class="evt-row">
+          <div><span class="badge b-neutral badge--xs">公司</span></div>
+          <div><span class="badge b-evtneg"><span class="dot"></span>− 利空</span></div>
+          <div style="min-width:0">
+            <div class="evt-row__title"><a href="#">某新能源车企被曝裁员 30%，公司暂未回应</a></div>
+            <div class="evt-row__meta"><span>裁员</span><span class="sep">·</span><span>财新</span><span class="sep">·</span><span class="kw">新能源车</span><span class="kw">裁员</span></div>
+          </div>
+          <div class="evt-row__side">
+            <span class="dots dots--neg" title="强度 2/3"><i class="on"></i><i class="on"></i><i></i></span>
+            <span class="badge b-neutral badge--xs badge--dashed">未标注</span>
+            <span class="imp">51</span>
+            <span class="evt-time">01-15 09:05</span>
+          </div>
+        </div>
+        <div class="evt-row" style="background:var(--bg-subtle)">
+          <div><span class="badge b-neutral badge--xs">政策</span></div>
+          <div><span class="badge b-evtpos"><span class="dot"></span>＋ 利多</span></div>
+          <div style="min-width:0">
+            <div class="evt-row__title"><a href="#">证监会就《上市公司监管指引第 8 号——上市公司资金往来、对外担保的监管要求》公开征求意见</a></div>
+            <div class="evt-row__meta"><span>征求意见</span><span class="sep">·</span><span>证监会</span><span class="sep">·</span><span class="kv">标题超长时单行截断，hover 出 title 全文</span></div>
+          </div>
+          <div class="evt-row__side">
+            <span class="dots dots--pos" title="强度 2/3"><i class="on"></i><i class="on"></i><i></i></span>
+            <span class="badge b-neutral badge--xs"><svg class="ic ic--12"><use href="#i-check"/></svg>已确认</span>
+            <span class="imp">72</span>
+            <span class="evt-time">01-13 18:00</span>
+          </div>
+        </div>
+      </div>
+      <p class="demo__note" style="margin-top:8px">行高 60px（上下内边距 10 + 标题 21 + 元信息 18 + 2）；分类徽章 18px；方向徽章 20px；强度点 5px / 间距 3px；hover 仅整行换底 #F4F7FE，不做位移与放大。事件类型（event_type）放第二行行首，与 category 徽章区分：category 是稳定分类，event_type 是抽取结果。</p>
+      <div class="divider"></div>
+      <div class="grid grid--2">
+        <div class="card" style="padding:0">
+          <div class="empty" style="padding:28px 16px">
+            <div class="empty__icon"><svg class="ic ic--24"><use href="#i-list"/></svg></div>
+            <div class="empty__title">今日暂无新增事件</div>
+            <div class="empty__desc">新闻源最后更新 01-14 22:00，今日抓取任务将在 08:30 重跑。</div>
+            <button class="btn btn--secondary btn--sm" style="margin-top:4px"><svg class="ic ic--14"><use href="#i-sync"/></svg>立即抓取</button>
+          </div>
+        </div>
+        <div class="card" style="padding:0">
+          <div class="empty" style="padding:28px 16px">
+            <div class="empty__icon"><svg class="ic ic--24"><use href="#i-search"/></svg></div>
+            <div class="empty__title">没有匹配「降准」的事件</div>
+            <div class="empty__desc">近 30 天 0 条命中；试试更短的关键词或切换分类。</div>
+            <button class="btn btn--secondary btn--sm" style="margin-top:4px">清除筛选</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 9.3 EventFactorCard -->
+  <div class="demo">
+    <div class="demo__title">9.3 EventFactorCard · 今日事件因子 <span class="tag">-1~1 市场级方向 · 数值 + 方向标签 + n_events + 近 30 日迷你双向柱 · 「无事件 / 未抓取 / 抽取中」三态必须分开</span></div>
+    <div class="demo__body">
+      <div class="grid grid--2">
+        <!-- 正常·偏多 -->
+        <div class="factor-card">
+          <div class="factor-card__head"><svg class="ic ic--16"><use href="#i-bar-chart"/></svg>今日事件因子<span class="spacer"></span><span class="mono" style="font-size:11px">2025-01-15</span></div>
+          <div class="factor-card__val">
+            <span class="factor-card__num factor-card__num--pos">+0.42</span>
+            <span class="badge b-evtpos"><span class="dot"></span>偏多</span>
+            <span class="kv">强度 2/3</span>
+          </div>
+          <div class="factor-card__meta"><span>14 条事件</span><span class="sep">·</span><span>关键词打分</span><span class="sep">·</span><span>非模型判断</span><span class="sep">·</span><span>样本 46 天</span></div>
+          <div class="factor-card__chart"><svg data-bipolar data-values="0.18,0.05,-0.12,0.24,0.31,-0.06,0.02,0.15,-0.22,-0.08,0.11,0.28,0.36,0.12,-0.05,0.09,0.22,0.41,0.18,0.06,-0.14,-0.26,0.03,0.16,0.29,0.35,0.08,-0.11,0.21,0.42" aria-label="近 30 日事件因子双向柱，零轴以上为偏多"></svg></div>
+          <div class="factor-card__axis"><span>12-16</span><span>零轴以上 = 偏多</span><span>01-15</span></div>
+        </div>
+        <!-- 正常·偏空 -->
+        <div class="factor-card">
+          <div class="factor-card__head"><svg class="ic ic--16"><use href="#i-bar-chart"/></svg>今日事件因子<span class="spacer"></span><span class="mono" style="font-size:11px">2025-01-16</span></div>
+          <div class="factor-card__val">
+            <span class="factor-card__num factor-card__num--neg">-0.38</span>
+            <span class="badge b-evtneg"><span class="dot"></span>偏空</span>
+            <span class="kv">强度 2/3</span>
+          </div>
+          <div class="factor-card__meta"><span>11 条事件</span><span class="sep">·</span><span>2 条传闻已降权</span><span class="sep">·</span><span>样本 47 天</span></div>
+          <div class="factor-card__chart"><svg data-bipolar data-values="-0.30,-0.15,0.10,-0.45,-0.20,0,-0.50,-0.35,0.15,-0.25,-0.40,-0.10,-0.55,-0.30,0.20,-0.45,-0.25,-0.35,-0.10,-0.50,-0.30,0.05,-0.40,-0.55,-0.20,-0.35,-0.45,-0.25,-0.40,-0.38" aria-label="近 30 日事件因子双向柱，零轴以下为偏空"></svg></div>
+          <div class="factor-card__axis"><span>12-17</span><span>零轴以下 = 偏空</span><span>01-16</span></div>
+        </div>
+        <!-- 样本不足 -->
+        <div class="factor-card">
+          <div class="factor-card__head"><svg class="ic ic--16"><use href="#i-bar-chart"/></svg>今日事件因子<span class="spacer"></span><span class="mono" style="font-size:11px">2024-11-08</span></div>
+          <div class="factor-card__val">
+            <span class="factor-card__num factor-card__num--neu">+0.08</span>
+            <span class="badge b-warning"><span class="dot"></span>样本不足</span>
+          </div>
+          <div class="factor-card__meta"><span>6 条事件</span><span class="sep">·</span><span>样本 12 / 30 天</span></div>
+          <div class="factor-card__chart"><svg data-bipolar data-weak="1" data-values="0.10,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,-0.05,0.20,0,0.15,-0.10,0.25,0.05,0,0.20,0.10,0.08,0.08" aria-label="近 30 日事件因子，其中 18 个交易日无事件"></svg></div>
+          <div class="factor-card__axis"><span>09-26</span><span>灰色短线 = 当日无事件（≠ 中性）</span><span>11-08</span></div>
+          <div class="weak-note"><svg class="ic ic--14" style="margin-top:2px"><use href="#i-alert-triangle"/></svg><span>样本 12 / 30 天，结论不可用。因子数值不建议进入任何决策，等样本满 30 天再评估。</span></div>
+        </div>
+        <!-- 无重大事件（静息态，属于正常，不是空态） -->
+        <div class="factor-card">
+          <div class="factor-card__head"><svg class="ic ic--16"><use href="#i-bar-chart"/></svg>今日事件因子<span class="spacer"></span><span class="mono" style="font-size:11px">2025-01-20</span></div>
+          <div class="factor-card__val">
+            <span class="factor-card__num factor-card__num--na">—</span>
+            <span class="badge b-evtneu"><span class="dot"></span>· 无事件</span>
+            <span class="kv">n_events 0</span>
+          </div>
+          <div class="factor-card__meta"><span>32 条已抓取</span><span class="sep">·</span><span>0 条达重要度门槛</span><span class="sep">·</span><span>不补 0.00</span></div>
+          <div class="factor-card__chart">
+            <div style="height:44px;display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--text-disabled);border-top:1px solid var(--border-default);border-bottom:1px solid var(--border-default)">当日 0 条事件 · 只画 1px 基线段</div>
+          </div>
+          <div class="factor-card__axis"><span>12-20</span><span>静息态：不是「中性」，是「没有输入」</span><span>01-20</span></div>
+        </div>
+      </div>
+
+      <div class="label-inline" style="margin-top:16px">两种「取不到数」的服务端空态 —— 与上面的「无事件」必须分开，文案与颜色都不同</div>
+      <div class="grid grid--2">
+        <div class="factor-card factor-card--na" style="padding:12px">
+          <div class="factor-card__head"><svg class="ic ic--14"><use href="#i-database"/></svg>今日事件因子<span class="spacer"></span><span class="badge b-warning badge--xs badge--dashed">未抓取</span></div>
+          <div class="factor-card__val" style="margin:4px 0 0"><span class="factor-card__num factor-card__num--na" style="font-size:20px;line-height:28px">—</span></div>
+          <div class="factor-card__meta" style="margin-top:4px"><span>新闻源未更新 · 最后成功 01-16 22:00</span></div>
+          <div class="row" style="gap:8px;margin-top:10px">
+            <button class="btn btn--secondary btn--sm"><svg class="ic ic--14"><use href="#i-sync"/></svg>立即抓取</button>
+            <span class="kv mono" style="font-size:11px">fetched 0 / extracted 0</span>
+          </div>
+        </div>
+        <div class="factor-card" style="padding:12px">
+          <div class="factor-card__head"><svg class="ic ic--14"><use href="#i-sync"/></svg>今日事件因子<span class="spacer"></span><span class="badge b-info badge--xs">抽取中</span></div>
+          <div class="factor-card__val" style="margin:4px 0 0"><span class="factor-card__num factor-card__num--na" style="font-size:20px;line-height:28px">—</span></div>
+          <div class="factor-card__meta" style="margin-top:4px"><span>已抓取 32 条 · 已抽取 0 条</span></div>
+          <div class="progress progress--thin progress--indeterminate" style="margin-top:12px"><div class="progress__fill"></div></div>
+          <div class="factor-card__axis" style="margin-top:6px"><span class="mono" style="font-size:11px">fetched 32 / extracted 0</span><span>不显示「加载中」骨架，避免误判为系统故障</span></div>
+        </div>
+      </div>
+      <p class="demo__note" style="margin-top:12px">尺寸：卡片 padding 16，数值 24/32 · 600 · tabular-nums，柱区高 44px（零轴居中，单边最大 18px），30 槽柱宽自适应、槽间距 2px。方向标签文案固定「偏多 / 偏空 / 中性」；<b>0.00 且 n_events&gt;0 显示中性（石板灰）</b>，n_events=0 画 1px 灰短线并显示「今日无事件」，两者绝不可混淆。</p>
+    </div>
+  </div>
+
+  <!-- 9.4 GateBanner / AccountLockCard -->
+  <div class="demo">
+    <div class="demo__title">9.4 GateBanner / AccountLockCard · D 账户为什么没启动 <span class="tag">拦（琥珀）/ 用户主动停用（灰）/ 运行中（绿）· 门槛清单带当前值</span></div>
+    <div class="demo__body" style="display:flex;flex-direction:column;gap:16px">
+      <!-- 行内横幅 -->
+      <div class="gate-banner" role="status">
+        <svg class="ic ic--16"><use href="#i-lock"/></svg>
+        <span class="gate-banner__text"><b>D-news-event 未启动</b>：事件因子未过预登记门槛（precision 0.64 &lt; 0.70 · |IC| 0.021 &lt; 0.03）</span>
+        <button class="btn btn--secondary btn--sm">查看门槛</button>
+      </div>
+
+      <div class="grid grid--2">
+        <!-- 未过线 -->
+        <div class="gate gate--blocked">
+          <div class="gate__head">
+            <span class="gate__icon"><svg class="ic ic--16"><use href="#i-lock"/></svg></span>
+            <div style="min-width:0">
+              <div class="gate__title">D-news-event 未启动<span class="badge b-warning badge--xs">门槛未过</span></div>
+              <div class="gate__desc">事件因子尚未通过预登记否决线，账户不被装配，也不产生任何模拟成交。</div>
+            </div>
+          </div>
+          <div class="gate__conds">
+            <div class="cond-group">前置条件</div>
+            <div class="cond is-pass">
+              <span class="cond__name">评估样本 sample_days</span><span class="cond__thr">≥ 30 天</span><span class="cond__cur">46 天</span>
+              <span class="cond__mark"><svg class="ic ic--14"><use href="#i-check"/></svg></span>
+            </div>
+            <div class="cond is-pass">
+              <span class="cond__name">人工标注 labeled_count</span><span class="cond__thr">≥ 30 条</span><span class="cond__cur">34 条</span>
+              <span class="cond__mark"><svg class="ic ic--14"><use href="#i-check"/></svg></span>
+            </div>
+            <div class="cond-group cond-group--sep">否决线</div>
+            <div class="cond is-fail">
+              <span class="cond__name">因子 |IC|</span><span class="cond__thr">≥ 0.03</span><span class="cond__cur">0.021</span>
+              <span class="cond__mark"><svg class="ic ic--14"><use href="#i-x"/></svg></span>
+            </div>
+            <div class="cond is-weak">
+              <span class="cond__name">近似 p 值</span><span class="cond__thr">&lt; 0.10</span><span class="cond__cur">0.231</span>
+              <span class="cond__mark"><svg class="ic ic--14"><use href="#i-alert-triangle"/></svg></span>
+            </div>
+            <div class="cond is-fail">
+              <span class="cond__name">事件精确率 precision</span><span class="cond__thr">≥ 0.70</span><span class="cond__cur">0.64</span>
+              <span class="cond__mark"><svg class="ic ic--14"><use href="#i-x"/></svg></span>
+            </div>
+          </div>
+          <div class="gate__foot">
+            <span class="gate__stat">2 通过 · 2 未达 · 1 未定</span>
+            <button class="btn btn--secondary btn--sm">查看研究台账</button>
+            <button class="btn btn--ghost btn--sm">为什么不能手动开？</button>
+          </div>
+        </div>
+
+        <!-- 运行中 -->
+        <div class="gate gate--running">
+          <div class="gate__head">
+            <span class="gate__icon"><svg class="ic ic--16"><use href="#i-trending-up"/></svg></span>
+            <div style="min-width:0">
+              <div class="gate__title">D-news-event 运行中<span class="badge b-success badge--xs"><span class="dot"></span>已过线</span></div>
+              <div class="gate__desc">2024-12-02 按门槛自动启动，与 A/B/C 账户同口径记账，仍为模拟盘。</div>
+            </div>
+          </div>
+          <div class="gate__conds">
+            <div class="cond-group">前置条件</div>
+            <div class="cond is-pass">
+              <span class="cond__name">评估样本 sample_days</span><span class="cond__thr">≥ 30 天</span><span class="cond__cur">92 天</span>
+              <span class="cond__mark"><svg class="ic ic--14"><use href="#i-check"/></svg></span>
+            </div>
+            <div class="cond is-pass">
+              <span class="cond__name">人工标注 labeled_count</span><span class="cond__thr">≥ 30 条</span><span class="cond__cur">210 条</span>
+              <span class="cond__mark"><svg class="ic ic--14"><use href="#i-check"/></svg></span>
+            </div>
+            <div class="cond-group cond-group--sep">否决线</div>
+            <div class="cond is-pass">
+              <span class="cond__name">因子 |IC|</span><span class="cond__thr">≥ 0.03</span><span class="cond__cur">0.041</span>
+              <span class="cond__mark"><svg class="ic ic--14"><use href="#i-check"/></svg></span>
+            </div>
+            <div class="cond is-pass">
+              <span class="cond__name">近似 p 值</span><span class="cond__thr">&lt; 0.10</span><span class="cond__cur">0.032</span>
+              <span class="cond__mark"><svg class="ic ic--14"><use href="#i-check"/></svg></span>
+            </div>
+            <div class="cond is-pass">
+              <span class="cond__name">事件精确率 precision</span><span class="cond__thr">≥ 0.70</span><span class="cond__cur">0.76</span>
+              <span class="cond__mark"><svg class="ic ic--14"><use href="#i-check"/></svg></span>
+            </div>
+          </div>
+          <div class="gate__foot">
+            <span class="gate__stat">5 / 5 项达成 · 已运行 31 个交易日</span>
+            <button class="btn btn--secondary btn--sm">查看研究台账</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid--2" style="align-items:start">
+        <!-- 前置未过：判定链未进入 -->
+        <div class="gate gate--blocked">
+          <div class="gate__head">
+            <span class="gate__icon"><svg class="ic ic--16"><use href="#i-lock"/></svg></span>
+            <div style="min-width:0">
+              <div class="gate__title">D-news-event 未启动<span class="badge b-warning badge--xs">前置不足</span></div>
+              <div class="gate__desc">评估样本不足 30 天，后 3 项未进入判定，账户不会被装配。</div>
+            </div>
+          </div>
+          <div class="gate__conds">
+            <div class="cond-group">前置条件<span class="cond-group__hint">未满足 → 下方 3 项不判定</span></div>
+            <div class="cond is-fail">
+              <span class="cond__name">评估样本 sample_days</span><span class="cond__thr">≥ 30 天</span><span class="cond__cur">22 天</span>
+              <span class="cond__mark"><svg class="ic ic--14"><use href="#i-x"/></svg></span>
+            </div>
+            <div class="cond is-fail">
+              <span class="cond__name">人工标注 labeled_count</span><span class="cond__thr">≥ 30 条</span><span class="cond__cur">18 条</span>
+              <span class="cond__mark"><svg class="ic ic--14"><use href="#i-x"/></svg></span>
+            </div>
+            <div class="cond-group cond-group--sep">否决线</div>
+            <div class="cond is-insufficient">
+              <span class="cond__name">因子 |IC|</span><span class="cond__thr">≥ 0.03</span><span class="cond__cur">—</span>
+              <span class="cond__mark cond__mark--dot"></span>
+            </div>
+            <div class="cond is-insufficient">
+              <span class="cond__name">近似 p 值</span><span class="cond__thr">&lt; 0.10</span><span class="cond__cur">—</span>
+              <span class="cond__mark cond__mark--dot"></span>
+            </div>
+            <div class="cond is-insufficient">
+              <span class="cond__name">事件精确率 precision</span><span class="cond__thr">≥ 0.70</span><span class="cond__cur">—</span>
+              <span class="cond__mark cond__mark--dot"></span>
+            </div>
+          </div>
+          <div class="gate__foot">
+            <span class="gate__stat gate__stat--warn">前置 2 项未满足 · 判定 3 项未判定</span>
+            <button class="btn btn--secondary btn--sm">查看研究台账</button>
+          </div>
+        </div>
+
+      <!-- 用户主动停用 -->
+      <div class="gate gate--off">
+        <div class="gate__head">
+          <span class="gate__icon"><svg class="ic ic--16"><use href="#i-lock"/></svg></span>
+          <div style="min-width:0">
+            <div class="gate__title">D-news-event 已停用<span class="badge b-neutral badge--xs">你的设置</span></div>
+            <div class="gate__desc">门槛已全部通过（precision 0.76 / |IC| 0.041 / p 0.032 / 92 天 / 标注 210 条），但你在 2025-01-06 手动关闭了该账户，系统不会自动重新启用。</div>
+          </div>
+        </div>
+        <div class="gate__foot">
+          <span class="gate__stat">5 / 5 通过 · 未装配</span>
+          <button class="btn btn--primary btn--sm">启用账户</button>
+          <button class="btn btn--ghost btn--sm">查看研究台账</button>
+        </div>
+      </div>
+      </div>
+
+      <p class="demo__note">文案模板（未启动）：<span class="mono" style="font-size:12px">D-news-event 未启动：事件因子未过预登记门槛（precision {当前} &lt; {阈值}）</span>。门槛<b>五项固定顺序：样本天数 → 人工标注条数（前置条件）→ |IC| → p → precision（否决线）</b>，各自给出阈值与当前值；前置不满足时后三项不判定，显示「—」而不是 ✗。判据与阈值由后端返回，前端不重算、不改写。<b>禁止</b>只少显示一个账户而不解释，也<b>禁止</b>只列三条——否则会出现「3/3 达成但 D 没开」的自相矛盾。</p>
+      <p class="demo__note" style="margin-top:4px">渲染规则：① 5 项<b>必须分组</b>（「前置条件 2 项」+「否决线 3 项」），平铺会让人误读成 5 个并列条件；② 前置未过时，后三行 <code>current</code> 渲染 <code>—</code>、标记渲染<b>空心点</b>（实心=已判定 / 空心=未判定，与事件强度点同一套点语言），<b>不得用 ✗</b>——✗ 表示「判定为不通过」，而它们根本没被判定；③ 计数分两种：全判定写 <code>2 通过 · 2 未达 · 1 未定</code>，前置不足写 <code>前置 2 项未满足 · 判定 3 项未判定</code>，<b>不写「x / 5 项达成」</b>（会把未判定算成未达成）。</p>
+    </div>
+  </div>
+
+  <!-- 9.5 ExecutabilityBadge / FundProfileCell -->
+  <div class="demo">
+    <div class="demo__title">9.5 ExecutabilityBadge / FundProfileCell · 这条建议能不能执行 <span class="tag">硬拦（暂停申购）= 危险红；软提醒（限购 / 持有期）= 琥珀；未知 = 虚线灰</span></div>
+    <div class="demo__body">
+      <div class="table-wrap" style="max-height:none">
+        <table class="data data--normal" style="min-width:980px">
+          <caption>基金可执行性 · 只影响「能否执行」，不参与排序打分</caption>
+          <thead>
+            <tr><th>基金</th><th>申购状态</th><th>执行性</th><th class="num">日限购</th><th class="num">起购</th><th class="num">费率</th><th class="num">持有期</th><th class="num">规模（亿）</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="cell-name">易方达蓝筹精选</span><span class="cell-code mono">009267</span></td>
+              <td><span class="badge b-warning"><svg class="ic ic--12"><use href="#i-lock"/></svg>限购</span></td>
+              <td><div class="exec"><div class="exec__line"><span class="badge b-warning badge--xs">软提醒</span></div><div class="exec__note">超额度需拆单或延后</div></div></td>
+              <td class="num">¥10,000</td><td class="num">¥10</td><td class="num">0.15%</td><td class="num">30 天</td><td class="num">82.4</td>
+            </tr>
+            <tr>
+              <td><span class="cell-name">工银前沿医疗</span><span class="cell-code mono">001717</span></td>
+              <td><span class="badge b-neutral"><svg class="ic ic--12"><use href="#i-check"/></svg>开放申购</span></td>
+              <td><div class="exec"><div class="exec__line"><span class="badge b-warning badge--xs">低于起购 ¥100</span></div><div class="exec__note">本次 ¥60，未达起购线 · 调整金额</div></div></td>
+              <td class="num muted">—</td><td class="num">¥100</td><td class="num">0.15%</td><td class="num muted">—</td><td class="num">24.9</td>
+            </tr>
+            <tr>
+              <td><span class="cell-name">华夏中证半导体 ETF 联接 A</span><span class="cell-code mono">008887</span></td>
+              <td><span class="badge b-danger"><svg class="ic ic--12"><use href="#i-x"/></svg>暂停申购</span></td>
+              <td><div class="exec"><div class="exec__line"><span class="badge b-danger badge--xs">硬拦</span></div><div class="exec__note exec__note--hard">不可执行 · 建议已置灰</div></div></td>
+              <td class="num muted">—</td><td class="num">¥10</td><td class="num">0.12%</td><td class="num">7 天</td><td class="num">46.1</td>
+            </tr>
+            <tr>
+              <td><span class="cell-name">招商中证白酒</span><span class="cell-code mono">161725</span></td>
+              <td><span class="badge b-warning"><svg class="ic ic--12"><use href="#i-lock"/></svg>限购</span></td>
+              <td><div class="exec"><div class="exec__line"><span class="badge b-warning badge--xs">软提醒</span></div><div class="exec__note">日限 ¥1,000，建议 5,000 需 5 天定投</div></div></td>
+              <td class="num">¥1,000</td><td class="num">¥10</td><td class="num">0.10%</td><td class="num">7 天</td><td class="num">63.8</td>
+            </tr>
+            <tr>
+              <td><span class="cell-name">广发纳斯达克 100（QDII）</span><span class="cell-code mono">270042</span></td>
+              <td><span class="badge b-neutral badge--dashed"><svg class="ic ic--12"><use href="#i-info"/></svg>未知</span></td>
+              <td><div class="exec"><div class="exec__line"><span class="badge b-neutral badge--xs badge--dashed">需确认</span></div><div class="exec__note">状态抓取失败，按可执行处理前请人工确认</div></div></td>
+              <td class="num muted">—</td><td class="num">¥100</td><td class="num">0.50%</td><td class="num muted">—</td><td class="num">21.6</td>
+            </tr>
+            <tr>
+              <td><span class="cell-name">南方中证 500ETF 联接 A</span><span class="cell-code mono">160119</span></td>
+              <td><span class="badge b-neutral"><svg class="ic ic--12"><use href="#i-info"/></svg>开放申购 · 资料过期</span></td>
+              <td><div class="exec"><div class="exec__line"><span class="badge b-neutral badge--xs badge--muted">资料更新于 2024-06-30</span></div><div class="exec__note">刷新后复核，期间按可执行处理</div></div></td>
+              <td class="num">¥50,000</td><td class="num">¥10</td><td class="num">0.12%</td><td class="num muted">—</td><td class="num">38.7</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="demo__note" style="margin-top:8px">硬拦与软提醒不是「深浅」差异，而是「形状」差异：硬拦 = 危险色实心徽章 + 置灰的建议 + 不可点的 CTA；软提醒 = 琥珀色徽章 + 一句具体后果（拆单 / 持有期 / 改金额）；未知 = 虚线描边 + 明确的「需人工确认」，<b>不得默认按可执行放行</b>。</p>
+      <p class="demo__note" style="margin-top:4px">两条连带规则：① <b>兜底</b>——未识别/未归类的规则一律 <span class="badge b-neutral badge--blocked-fallback badge--xs">不可执行</span> 灰虚线红字（长版「不可执行（原因未归类）」），<b>不得用危险红实心</b>：红实心等于断言「确定不可执行」，而兜底恰恰是「不知道」。② <b>stale 降级</b>——`reasons` 含 `stale_profile` 时，状态徽章后缀统一为「· 资料过期」（`open`→开放申购 · 资料过期、`limited`→限额申购 · 资料过期、`unknown` 不加后缀），<b>禁止出现「已核实」</b>；过期信息只由灰实线徽章「资料更新于 YYYY-MM-DD」承载一次，不重复写「资料过期」四个字。7 天阈值与分档<b>只在后端</b>，前端只判 `stale_profile` 是否存在。</p>
+
+      <div class="divider"></div>
+
+      <div class="grid grid--2">
+        <div class="card">
+          <div class="demo__title" style="font-size:14px">可执行 · 仅提醒（软）</div>
+          <div class="row" style="gap:6px;margin-top:10px">
+            <span class="badge b-warning"><svg class="ic ic--12"><use href="#i-lock"/></svg>限购 ¥1万/日</span>
+            <span class="badge b-warning"><svg class="ic ic--12"><use href="#i-lock"/></svg>持有期 30 天</span>
+          </div>
+          <dl class="fund-facts">
+            <div><dt>基金</dt><dd>易方达蓝筹精选 009267</dd></div>
+            <div><dt>申购状态</dt><dd>开放 · 限购</dd></div>
+            <div><dt>日限购</dt><dd>¥10,000</dd></div>
+            <div><dt>起购 / 费率</dt><dd>¥10 / 0.15%</dd></div>
+            <div><dt>持有期</dt><dd>30 天</dd></div>
+            <div><dt>规模 / 成立</dt><dd>82.4 亿 / 2015-06-19</dd></div>
+            <div><dt>基金经理</dt><dd>张坤</dd></div>
+          </dl>
+          <div class="softwarn" style="margin-top:12px">
+            <svg class="ic ic--16" style="margin-top:2px"><use href="#i-alert-triangle"/></svg>
+            <span>本次建议金额 ¥30,000，超过日限购 ¥10,000，将拆为 3 个交易日执行；持有 30 天内赎回费 1.5%。</span>
+          </div>
+          <div class="row" style="gap:8px;margin-top:12px">
+            <button class="btn btn--primary btn--md">加入待执行清单</button>
+            <button class="btn btn--ghost btn--md">改按定投</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="demo__title" style="font-size:14px">不可执行 · 硬拦（暂停申购）</div>
+          <div class="row" style="gap:6px;margin-top:10px">
+            <span class="badge b-danger"><svg class="ic ic--12"><use href="#i-x"/></svg>暂停申购</span>
+            <span class="badge b-neutral">持有中：¥16,696.80</span>
+          </div>
+          <dl class="fund-facts">
+            <div><dt>基金</dt><dd>华夏中证半导体 ETF 联接 A</dd></div>
+            <div><dt>代码</dt><dd class="mono">008887</dd></div>
+            <div><dt>申购状态</dt><dd style="color:var(--danger-text)">暂停申购</dd></div>
+            <div><dt>起购 / 费率</dt><dd>¥10 / 0.12%</dd></div>
+            <div><dt>持有期</dt><dd>7 天</dd></div>
+            <div><dt>规模 / 成立</dt><dd>46.1 亿 / 2020-03-11</dd></div>
+          </dl>
+          <div class="hardblock" style="margin-top:12px">
+            <svg class="ic ic--16" style="margin-top:2px"><use href="#i-alert-triangle"/></svg>
+            <span>该基金当前<b>暂停申购</b>，本次「加仓至 8%」的建议无法执行。目标权重保留，等恢复申购后自动重排。</span>
+          </div>
+          <div class="row" style="gap:8px;margin-top:12px">
+            <button class="btn btn--primary btn--md" disabled>加入待执行清单</button>
+            <button class="btn btn--secondary btn--md">看同类替代</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="demo__title" style="font-size:14px">可执行 · 资料过期（硬拦降级，需核对）</div>
+          <div class="row" style="gap:6px;margin-top:10px">
+            <span class="badge b-warning"><svg class="ic ic--12"><use href="#i-lock"/></svg>暂停申购（资料过期）</span>
+            <span class="badge b-neutral badge--muted">资料更新于 2024-06-30</span>
+          </div>
+          <dl class="fund-facts">
+            <div><dt>基金</dt><dd>华夏中证半导体 ETF 联接 A</dd></div>
+            <div><dt>代码</dt><dd class="mono">008887</dd></div>
+            <div><dt>申购状态</dt><dd style="color:var(--warning-text)">暂停申购 · 6 个月前</dd></div>
+            <div><dt>起购 / 费率</dt><dd>¥10 / 0.12%</dd></div>
+            <div><dt>持有期</dt><dd>7 天</dd></div>
+            <div><dt>规模 / 成立</dt><dd>46.1 亿 / 2020-03-11</dd></div>
+          </dl>
+          <div class="softwarn" style="margin-top:12px">
+            <svg class="ic ic--16" style="margin-top:2px"><use href="#i-alert-triangle"/></svg>
+            <span>资料更新于 <b>2024-06-30</b>，当时显示<b>暂停申购</b>，可能已恢复。已按「可执行」处理，下单前请核对；C 端确认前不再自动重试。</span>
+          </div>
+          <div class="row" style="gap:8px;margin-top:12px">
+            <button class="btn btn--primary btn--md">加入待执行清单</button>
+            <button class="btn btn--secondary btn--md">复制参数</button>
+          </div>
+          <p class="demo__note" style="margin:10px 0 0">二次确认弹窗：主样式「先去核对资料」（初始焦点）/ 次样式「仍要加入计划（我会自己核对）」。<b>红实心在此态禁用</b>——`resolveExec` 已把它降级为可执行，红色会与可点的 CTA 自相矛盾。</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 9.6 AuditFindingRow -->
+  <div class="demo">
+    <div class="demo__title">9.6 AuditFindingRow · 决策审计发现 <span class="tag">三类矛盾 · 严重度（高/中）· 证据链接 · 空态</span></div>
+    <div class="demo__body">
+      <div class="table-toolbar">
+        <span class="table-toolbar__meta">审计区间 2025-01-06 → 01-15 · 核对 12 个标的 / 3 个区间 · 发现 3 项矛盾</span>
+        <span class="kv">被拒原因（T+1 / 不足一手 / 涨跌停）不计入矛盾</span>
+      </div>
+      <div class="find-list">
+        <div class="find-row find-row--high">
+          <div style="min-width:0">
+            <div class="find-row__head">
+              <svg class="ic ic--16" style="color:var(--danger-text)"><use href="#i-alert-triangle"/></svg>
+              <span class="badge b-danger badge--xs">高</span>
+              <span class="find-row__type">目标上调却无动作</span>
+              <span class="badge b-neutral badge--xs">target_up_no_action</span>
+              <span class="cell-name" style="font-size:13px">沪深300ETF<span class="cell-code mono">510300</span></span>
+            </div>
+            <div class="find-row__body">目标权重 <b>18% → 24%</b>，区间内 <b>0 笔成交</b>，且无任何拒绝原因记录 —— 最该警惕的一类：计划可能根本没被执行。</div>
+            <div class="find-row__foot">
+              <span>2025-01-06 → 01-10（5 个交易日）</span><span class="sep">·</span>
+              <a href="#">目标快照</a><a href="#">成交流水</a><span class="sep">·</span><span>需补录未执行原因</span>
+            </div>
+          </div>
+          <div class="find-row__actions">
+            <button class="btn btn--ghost btn--sm">标记已核对</button>
+          </div>
+        </div>
+
+        <div class="find-row find-row--high">
+          <div style="min-width:0">
+            <div class="find-row__head">
+              <svg class="ic ic--16" style="color:var(--danger-text)"><use href="#i-alert-triangle"/></svg>
+              <span class="badge b-danger badge--xs">高</span>
+              <span class="find-row__type">目标清零却净买入</span>
+              <span class="badge b-neutral badge--xs">exit_but_bought</span>
+              <span class="cell-name" style="font-size:13px">中概互联ETF<span class="cell-code mono">513050</span></span>
+            </div>
+            <div class="find-row__body">目标权重 <b>5% → 0%</b>（退出），区间净买入 <b>+¥12,400</b>（+10,300 份）—— 方向与目标完全相反，可能是手动加仓覆盖了策略。</div>
+            <div class="find-row__foot">
+              <span>2025-01-09</span><span class="sep">·</span>
+              <a href="#">成交流水</a><span class="sep">·</span><span>需确认是否手动干预</span>
+            </div>
+          </div>
+          <div class="find-row__actions">
+            <button class="btn btn--ghost btn--sm">标记已核对</button>
+          </div>
+        </div>
+
+        <div class="find-row find-row--mid">
+          <div style="min-width:0">
+            <div class="find-row__head">
+              <svg class="ic ic--16" style="color:var(--warning-text)"><use href="#i-alert-triangle"/></svg>
+              <span class="badge b-warning badge--xs">中</span>
+              <span class="find-row__type">目标上调却净卖出</span>
+              <span class="badge b-neutral badge--xs">target_up_but_sold</span>
+              <span class="cell-name" style="font-size:13px">贵州茅台<span class="cell-code mono">600519</span></span>
+            </div>
+            <div class="find-row__body">目标权重 <b>12% → 15%</b>，区间净卖出 <b>−¥38,200</b>（−200 股）—— 方向相悖，但可能是止盈或税费优化，需人工判断。</div>
+            <div class="find-row__foot">
+              <span>2025-01-08</span><span class="sep">·</span>
+              <a href="#">目标快照</a><a href="#">成交流水</a>
+            </div>
+          </div>
+          <div class="find-row__actions">
+            <button class="btn btn--ghost btn--sm">标记已核对</button>
+          </div>
+        </div>
+      </div>
+      <p class="demo__note" style="margin-top:8px">行高随内容 64–80px；左侧 3px 竖条=严重度（高 #B42318 / 中 #B54708）；严重度由后端给出，UI 不重算。默认映射：target_up_no_action、exit_but_bought → 高；target_up_but_sold → 中。</p>
+
+      <div class="divider"></div>
+
+      <div class="card">
+        <div class="empty" style="padding:24px 16px">
+          <div class="empty__icon" style="background:var(--success-bg);color:var(--success-text)"><svg class="ic ic--24"><use href="#i-check"/></svg></div>
+          <div class="empty__title">本期审计未发现矛盾</div>
+          <div class="empty__desc">目标与成交一致：核对 12 个标的 / 3 个区间。被拒原因（T+1、不足一手、涨跌停）不计入矛盾。</div>
+          <button class="btn btn--secondary btn--sm" style="margin-top:4px"><svg class="ic ic--14"><use href="#i-download"/></svg>导出审计报告</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 9.7 ResearchTrialTable -->
+  <div class="demo">
+    <div class="demo__title">9.7 ResearchTrialTable · 研究台账 <span class="tag">假设 / 对象 / 结论 / 样本 / IC / precision / 登记时间 · 未过线置灰</span></div>
+    <div class="demo__body">
+      <div class="table-toolbar">
+        <span class="table-toolbar__meta">共 4 项试验 · 结论口径事先登记，事后不可改</span>
+        <div class="row" style="gap:8px">
+          <span class="badge b-success badge--xs">pass</span>
+          <span class="badge b-danger badge--xs">fail</span>
+          <span class="badge b-warning badge--xs">inconclusive</span>
+          <span class="badge b-neutral badge--xs">pending</span>
+        </div>
+      </div>
+      <div class="table-wrap" style="max-height:none">
+        <table class="data trial-table" style="min-width:1020px">
+          <caption>研究台账 · 否决线：precision &lt; 0.70 砍 · |IC| &lt; 0.03 砍 · p ≥ 0.10 为 inconclusive · 样本 &lt; 30 天或标注 &lt; 30 条为 inconclusive</caption>
+          <thead>
+            <tr><th>假设</th><th>对象</th><th>结论</th><th class="num">样本（天）</th><th class="num">IC</th><th class="num">precision</th><th>登记时间</th><th>备注</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="cell-name">新闻事件日频因子 → 次日收益</span></td>
+              <td>沪深300</td>
+              <td><span class="badge b-success"><span class="dot"></span>pass</span></td>
+              <td class="num">92</td><td class="num">0.041</td><td class="num">0.76</td><td>2024-10-08</td>
+              <td><span class="badge b-neutral badge--xs">已装配 D 账户</span></td>
+            </tr>
+            <tr class="is-fail">
+              <td><span class="cell-name">财报超预期因子 → 20 日超额</span></td>
+              <td>中证500</td>
+              <td><span class="badge b-danger"><span class="dot"></span>fail</span></td>
+              <td class="num">140</td><td class="num">0.012</td><td class="num">0.58</td><td>2024-09-12</td>
+              <td><span class="trial-note">命中否决线 · 已废弃</span></td>
+            </tr>
+            <tr class="is-inconclusive">
+              <td><span class="cell-name">政策关键词强度 → 5 日方向</span></td>
+              <td>上证50</td>
+              <td><span class="badge b-warning"><span class="dot"></span>inconclusive</span></td>
+              <td class="num">22</td><td class="num">0.055</td><td class="num">0.71</td><td>2024-12-20</td>
+              <td><span class="trial-note">样本 &lt; 30 天，继续累积</span></td>
+            </tr>
+            <tr class="is-pending">
+              <td><span class="cell-name">北向资金异常流 → 创业板指</span></td>
+              <td>创业板指</td>
+              <td><span class="badge b-neutral"><span class="dot"></span>pending</span></td>
+              <td class="num muted">—</td><td class="num muted">—</td><td class="num muted">—</td><td>2025-01-15</td>
+              <td><span class="kv">待评估 · 今晚 22:00 重算</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="demo__note" style="margin-top:8px">置灰规则：<b>fail</b> 行文字降一级（#667085）+ 首列 2px 危险色竖条，结论徽章保持全色（结论本身必须醒目）；<b>inconclusive</b> 行首列 2px 琥珀竖条，样本列加琥珀注；<b>pending</b> 行未计算列一律「—」不用 0。禁止整行降透明度——会连带削弱结论徽章的可读性。</p>
+    </div>
+  </div>
+
+  <!-- 9.8 FactorSeriesChart -->
+  <div class="demo">
+    <div class="demo__title">9.8 FactorSeriesChart · 因子时间序列 <span class="tag">-1~1 双向 · 零轴居中 · 正=偏多（靛蓝）/ 负=偏空（陶土赭）· 与行情红绿区分</span></div>
+    <div class="demo__body">
+      <div class="chart-panel">
+        <div class="chart-head"><span class="chart-title">事件因子 · 近 60 个交易日</span><span class="chart-sub">截至 2025-01-15 · source_version news_v3</span></div>
+        <div class="chart-legend">
+          <span><i class="sw" style="background:var(--evt-pos-bar)"></i>因子 &gt; 0（偏多）</span>
+          <span><i class="sw" style="background:var(--evt-neg-bar)"></i>因子 &lt; 0（偏空）</span>
+          <span><i class="sw sw--zero"></i>当日无事件（n=0）</span>
+          <span><i class="sw sw--ma"></i>10 日均值</span>
+        </div>
+        <div class="chart-wrap">
+          <svg id="factorChart" data-series data-start="2024-10-22" aria-label="事件因子近 60 个交易日双向柱状图，零轴以上为偏多，以下为偏空" role="img" data-values="0.18,0.05,-0.12,0.24,0.31,-0.06,0.02,0.15,-0.22,-0.08,0.11,0.28,0.36,0.12,-0.05,0.09,0.22,0.41,0.18,0.06,-0.14,-0.26,0.03,0.16,0.29,0.35,0.08,-0.11,0.21,0.44,0.52,0.33,0.14,-0.09,0.07,0.25,0.38,0.19,0.02,-0.18,-0.31,-0.12,0.06,0.23,0.41,0.55,0.34,0.11,-0.04,0.17,0.28,0.46,0.62,0.39,0.20,-0.07,0.13,0.31,0.48,0.42"></svg>
+        </div>
+        <details style="margin-top:10px;font-size:12px;color:var(--text-tertiary)">
+          <summary style="cursor:pointer">数据表（最近 5 个交易日）</summary>
+          <table class="data" style="min-width:auto;margin-top:8px">
+            <thead><tr><th>交易日</th><th class="num">因子</th><th>方向</th><th class="num">n_events</th></tr></thead>
+            <tbody>
+              <tr><td>2025-01-15</td><td class="num">+0.42</td><td>偏多</td><td class="num">14</td></tr>
+              <tr><td>2025-01-14</td><td class="num">+0.48</td><td>偏多</td><td class="num">19</td></tr>
+              <tr><td>2025-01-13</td><td class="num">+0.31</td><td>偏多</td><td class="num">12</td></tr>
+              <tr><td>2025-01-10</td><td class="num">+0.13</td><td>偏多</td><td class="num">8</td></tr>
+              <tr><td>2025-01-09</td><td class="num">-0.07</td><td>偏空</td><td class="num">6</td></tr>
+            </tbody>
+          </table>
+        </details>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="chart-panel">
+        <div class="chart-head"><span class="chart-title">事件因子 · 近 12 个交易日</span><span class="chart-sub">样本不足，禁用结论</span></div>
+        <div class="chart-legend">
+          <span><i class="sw" style="background:var(--evt-pos-bar);opacity:.38"></i>因子 &gt; 0（降透明度）</span>
+          <span><i class="sw" style="background:var(--evt-neg-bar);opacity:.38"></i>因子 &lt; 0</span>
+          <span><i class="sw sw--zero"></i>当日无事件</span>
+        </div>
+        <div class="chart-wrap">
+          <span class="chart-pill">样本 12 / 30 天</span>
+          <svg id="factorChartWeak" data-series data-weak="1" data-start="2024-12-27" aria-label="事件因子近 12 个交易日，样本不足" role="img" data-values="0.10,0,0,0.20,0,0.15,-0.10,0.25,0.05,0.20,0.10,0.08"></svg>
+        </div>
+        <p class="demo__note" style="margin-top:10px">弱样本画法：柱体统一 opacity .38 + 右上角琥珀「样本 12 / 30 天」胶囊 + 副标题写明「禁用结论」。<b>不是</b>把柱子调浅就够——必须同时给出样本量与禁用说明。</p>
+      </div>
+
+      <p class="demo__note" style="margin-top:12px">SVG 画法：viewBox 宽随容器（min 320）、高固定 220；绘图区 padL 40 / padR 40 / padT 14 / padB 28；零轴恒在绘图区垂直中点（1px #E4E7EC），±0.5、±1 为 1px 网格线 #EEF1F4；柱宽 = 槽宽 × 0.68、槽内居中；负值从零轴向下，正值向上；<b>不要用面积图或渐变</b>，双向柱 + 零轴才能读懂「方向」。day 级 &lt;title&gt; 给出日期与数值，右侧另附「偏多/偏空」文字，不靠颜色单独表意。</p>
+    </div>
+  </div>
+
+<script>
+(function(){
+  "use strict";
+  var NS = 'http://www.w3.org/2000/svg';
+  function nums(str){ return (str||'').split(',').map(function(s){ return parseFloat(s); }); }
+  function clear(el){ while(el.firstChild){ el.removeChild(el.firstChild); } }
+  function mk(name, attrs){
+    var el = document.createElementNS(NS, name);
+    for(var k in attrs){ if(attrs.hasOwnProperty(k)) el.setAttribute(k, attrs[k]); }
+    return el;
+  }
+
+  /* ---------- 迷你双向柱（30 槽） ---------- */
+  function drawSpark(svg){
+    var vals = nums(svg.getAttribute('data-values'));
+    if(!vals.length) return;
+    var h = 44, w = Math.max(120, Math.round(svg.getBoundingClientRect().width || svg.clientWidth || 240));
+    var mid = h / 2, maxH = mid - 4;
+    var gap = vals.length > 40 ? 1 : (vals.length > 20 ? 1.5 : 2);
+    var bw = Math.max(1, (w - gap * (vals.length - 1)) / vals.length);
+    var weak = svg.getAttribute('data-weak') === '1';
+    svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+    clear(svg);
+    svg.appendChild(mk('line', {x1:0, x2:w, y1:(mid + .5), y2:(mid + .5), 'class':'chart-axis'}));
+    vals.forEach(function(v, i){
+      var r = mk('rect', {x:(i * (bw + gap)).toFixed(2), width:bw.toFixed(2)});
+      if(!isFinite(v) || v === 0){
+        r.setAttribute('y', String(mid));
+        r.setAttribute('height', '1');
+        r.setAttribute('class', 'bar-zero');
+      }else{
+        var hh = Math.max(1.5, Math.abs(v) * maxH);
+        r.setAttribute('y', (v > 0 ? mid - hh : mid).toFixed(2));
+        r.setAttribute('height', hh.toFixed(2));
+        r.setAttribute('class', v > 0 ? 'bar-pos' : 'bar-neg');
+      }
+      if(weak) r.setAttribute('opacity', '.38');
+      svg.appendChild(r);
+    });
+  }
+
+  /* ---------- 时间序列（含零轴、网格、均值线、日期标签） ---------- */
+  function tradingDates(startISO, n){
+    var d = new Date(startISO + 'T00:00:00'), out = [];
+    while(out.length < n){
+      var wd = d.getDay();
+      if(wd !== 0 && wd !== 6) out.push(new Date(d.getTime()));
+      d.setDate(d.getDate() + 1);
+    }
+    return out;
+  }
+  function mmdd(d){
+    var m = d.getMonth() + 1, dd = d.getDate();
+    return (m < 10 ? '0' : '') + m + '-' + (dd < 10 ? '0' : '') + dd;
+  }
+  function shortDate(d){
+    return d.getFullYear() + '-' + (d.getMonth() + 1 < 10 ? '0' : '') + (d.getMonth() + 1) + '-' + (d.getDate() < 10 ? '0' : '') + d.getDate();
+  }
+
+  function drawSeries(svg){
+    var vals = nums(svg.getAttribute('data-values'));
+    if(!vals.length) return;
+    var start = svg.getAttribute('data-start') || '2024-10-22';
+    var dates = tradingDates(start, vals.length);
+    var w = Math.max(320, Math.round(svg.getBoundingClientRect().width || svg.clientWidth || 720));
+    var h = 220, padL = 40, padR = 40, padT = 14, padB = 28;
+    var pw = w - padL - padR, ph = h - padT - padB, zeroY = padT + ph / 2;
+    var weak = svg.getAttribute('data-weak') === '1';
+    svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+    clear(svg);
+
+    var clipId = 'clip-' + svg.id;
+    var defs = mk('defs', {});
+    var cp = mk('clipPath', {id: clipId});
+    cp.appendChild(mk('rect', {x:padL, y:padT, width:pw, height:ph}));
+    defs.appendChild(cp);
+    svg.appendChild(defs);
+
+    [1, .5, 0, -.5, -1].forEach(function(v){
+      var y = zeroY - v * (ph / 2);
+      svg.appendChild(mk('line', {
+        x1:padL, x2:(w - padR), y1:y.toFixed(1), y2:y.toFixed(1),
+        'class': v === 0 ? 'chart-axis' : 'chart-grid'
+      }));
+      var t = mk('text', {x:(padL - 6), y:(y + 3.5).toFixed(1), 'text-anchor':'end', 'class':'chart-tick'});
+      t.textContent = v === 0 ? '0' : ((v > 0 ? '+' : '') + v.toFixed(1));
+      svg.appendChild(t);
+    });
+
+    var g = mk('g', {'clip-path':'url(#' + clipId + ')'});
+    var slot = pw / vals.length;
+    var bw = Math.max(1.5, slot * .68);
+    vals.forEach(function(v, i){
+      var x = padL + i * slot + (slot - bw) / 2;
+      var r = mk('rect', {x:x.toFixed(2), width:bw.toFixed(2)});
+      var title = mk('title', {});
+      title.textContent = mmdd(dates[i]) + ' · 因子 ' + (v > 0 ? '+' : '') + v.toFixed(2);
+      r.appendChild(title);
+      if(!isFinite(v) || v === 0){
+        r.setAttribute('y', String(zeroY));
+        r.setAttribute('height', '1');
+        r.setAttribute('class', 'bar-zero');
+      }else{
+        var hh = Math.max(1.5, Math.abs(v) * (ph / 2 - 2));
+        r.setAttribute('y', (v > 0 ? zeroY - hh : zeroY).toFixed(2));
+        r.setAttribute('height', hh.toFixed(2));
+        r.setAttribute('class', v > 0 ? 'bar-pos' : 'bar-neg');
+      }
+      if(weak) r.setAttribute('opacity', '.38');
+      g.appendChild(r);
+    });
+
+    /* 10 日均值线 */
+    var pts = [];
+    for(var i = 9; i < vals.length; i++){
+      var s = 0;
+      for(var k = i - 9; k <= i; k++) s += vals[k];
+      var m = s / 10;
+      pts.push((padL + i * slot + slot / 2).toFixed(1) + ',' + (zeroY - m * (ph / 2 - 2)).toFixed(1));
+    }
+    if(pts.length > 1) g.appendChild(mk('polyline', {points:pts.join(' '), 'class':'ma-line'}));
+    svg.appendChild(g);
+
+    /* x 轴日期 */
+    var step = Math.ceil(vals.length / 6);
+    vals.forEach(function(v, i){
+      if(i % step !== 0 && i !== vals.length - 1) return;
+      if(vals.length === 60 && i === 60) return;
+      var t = mk('text', {x:(padL + i * slot + slot / 2).toFixed(1), y:(h - 8), 'text-anchor':'middle', 'class':'chart-tick'});
+      t.textContent = mmdd(dates[i]);
+      svg.appendChild(t);
+    });
+
+    /* 右侧文字冗余：偏多 / 偏空 */
+    var tp = mk('text', {x:(w - padR + 8), y:(padT + 9), 'class':'chart-lbl-pos'});
+    tp.textContent = '偏多';
+    svg.appendChild(tp);
+    var tn = mk('text', {x:(w - padR + 8), y:(h - padB - 1), 'class':'chart-lbl-neg'});
+    tn.textContent = '偏空';
+    svg.appendChild(tn);
+  }
+
+  function renderAll(){
+    document.querySelectorAll('svg[data-bipolar]').forEach(drawSpark);
+    document.querySelectorAll('svg[data-series]').forEach(drawSeries);
+  }
+  renderAll();
+  var rt = null;
+  window.addEventListener('resize', function(){
+    clearTimeout(rt);
+    rt = setTimeout(renderAll, 120);
+  });
+})();
+</script>
+</section>
+
+<footer class="footer">
+  <span>ashare-fund-copilot 设计系统原型 v1.0</span>
+  <span>·</span>
+  <span>视觉设计架构师产出</span>
+  <span>·</span>
+  <span>单文件 · 零外部依赖 · 本地离线可用</span>
+  <span>·</span>
+  <span>所有色值以 :root CSS 变量为唯一事实源</span>
+</footer>
+
+</main>
+
+<!-- ================= 模态框 ================= -->
+<div class="overlay" id="modalOverlay" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+  <div class="modal">
+    <div class="modal__header">
+      <span class="modal__title" id="modalTitle">加入待执行清单</span>
+      <button class="modal__close" type="button" aria-label="关闭" id="modalClose"><svg class="ic ic--16"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="modal__body">
+      <div class="field">
+        <label class="field__label" for="mName">标的</label>
+        <input class="input" id="mName" type="text" value="平安银行 000001" readonly>
+      </div>
+      <div class="grid grid--2" style="gap:12px">
+        <div class="field">
+          <label class="field__label" for="mDir">方向</label>
+          <input class="input" id="mDir" type="text" value="买入" readonly>
+        </div>
+        <div class="field">
+          <label class="field__label" for="mPrice">触发价（¥）</label>
+          <input class="input num" id="mPrice" type="text" value="11.20">
+        </div>
+      </div>
+      <div class="field">
+        <label class="field__label" for="mQty">数量（股）</label>
+        <input class="input num" id="mQty" type="text" value="500">
+        <span class="field__help">加入后不会自动下单，需手动在券商端执行。</span>
+      </div>
+    </div>
+    <div class="modal__footer">
+      <button class="btn btn--ghost btn--md" type="button" id="modalCancel">取消</button>
+      <button class="btn btn--primary btn--md" type="button" id="modalSubmit" data-loading-demo><svg class="ic ic--14"><use href="#i-plus"/></svg>加入待执行清单</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= Toast 容器 ================= -->
+<div class="toasts" id="toasts" aria-live="polite" aria-atomic="false"></div>
+
+<script>
+(function(){
+  "use strict";
+  var root = document.documentElement;
+
+  /* ---------- 主题切换 ---------- */
+  var themeToggle = document.getElementById('themeToggle');
+  var themeIcon = document.getElementById('themeIcon');
+  var themeLabel = document.getElementById('themeLabel');
+  function syncTheme(){
+    var dark = root.getAttribute('data-theme') === 'dark';
+    themeIcon.innerHTML = '<use href="' + (dark ? '#i-sun' : '#i-moon') + '"/>';
+    themeLabel.textContent = dark ? '浅色' : '深色';
+  }
+  try{ if(localStorage.getItem('ashare-ds-theme') === 'dark'){ root.setAttribute('data-theme','dark'); } }catch(e){}
+  syncTheme();
+  themeToggle.addEventListener('click', function(){
+    var dark = root.getAttribute('data-theme') === 'dark';
+    root.setAttribute('data-theme', dark ? 'light' : 'dark');
+    try{ localStorage.setItem('ashare-ds-theme', dark ? 'light' : 'dark'); }catch(e){}
+    syncTheme();
+  });
+
+  /* ---------- Toast ---------- */
+  var toastBox = document.getElementById('toasts');
+  var TOAST_ICONS = { info:'#i-info', success:'#i-check', error:'#i-alert-triangle' };
+  function showToast(opts){
+    opts = opts || {};
+    var type = opts.type || 'info';
+    while(toastBox.children.length >= 3){ toastBox.removeChild(toastBox.firstChild); }
+    var el = document.createElement('div');
+    el.className = 'toast toast--' + type;
+    el.setAttribute('role', type === 'error' ? 'alert' : 'status');
+    var html = '<svg class="ic ic--18 toast__icon"><use href="' + TOAST_ICONS[type] + '"/></svg>'
+      + '<div class="toast__main"><div class="toast__title">' + (opts.title || '') + '</div>'
+      + (opts.desc ? '<div class="toast__desc">' + opts.desc + '</div>' : '') + '</div>'
+      + '<div class="toast__actions">';
+    if(opts.action){
+      html += '<button class="btn--link" type="button">' + opts.action.label + '</button>';
+    }
+    html += '<button class="toast__close" type="button" aria-label="关闭"><svg class="ic ic--14"><use href="#i-x"/></svg></button></div>';
+    el.innerHTML = html;
+    toastBox.appendChild(el);
+    var timer = type === 'error' ? null : setTimeout(remove, (opts.action ? 6000 : 4000));
+    function remove(){ if(timer) clearTimeout(timer); if(el.parentNode) el.parentNode.removeChild(el); }
+    el.querySelector('.toast__close').addEventListener('click', remove);
+    var actBtn = el.querySelector('.btn--link');
+    if(actBtn && opts.action){ actBtn.addEventListener('click', function(){ remove(); opts.action.fn && opts.action.fn(); }); }
+  }
+  document.getElementById('toastInfo').addEventListener('click', function(){
+    showToast({ type:'info', title:'数据同步已开始', desc:'正在拉取 2025-01-15 收盘行情' });
+  });
+  document.getElementById('toastSuccess').addEventListener('click', function(){
+    showToast({ type:'success', title:'已加入待执行清单', desc:'平安银行 · 买入 @ ¥11.20 · 500 股',
+      action:{ label:'撤销', fn:function(){ showToast({ type:'info', title:'已撤销' }); } } });
+  });
+  document.getElementById('toastError').addEventListener('click', function(){
+    showToast({ type:'error', title:'同步失败', desc:'本地 PostgreSQL 连接超时，请检查服务后重试' });
+  });
+
+  /* ---------- 按钮 loading 演示 ---------- */
+  document.querySelectorAll('[data-loading-demo]').forEach(function(btn){
+    var original = btn.innerHTML;
+    btn.addEventListener('click', function(){
+      if(btn.classList.contains('is-loading')) return;
+      btn.classList.add('is-loading');
+      var w = btn.offsetWidth;
+      btn.style.width = w + 'px';
+      btn.innerHTML = '<span class="spinner"></span><span>提交中</span>';
+      setTimeout(function(){
+        btn.classList.remove('is-loading');
+        btn.innerHTML = original;
+        btn.style.width = '';
+        if(btn.id === 'modalSubmit'){ closeModal(); }
+        showToast({ type:'success', title:'已加入待执行清单', desc:'平安银行 · 买入 @ ¥11.20 · 500 股',
+          action:{ label:'撤销', fn:function(){ showToast({ type:'info', title:'已撤销' }); } } });
+      }, 1200);
+    });
+  });
+
+  /* ---------- Tabs ---------- */
+  document.querySelectorAll('[data-tabs]').forEach(function(group){
+    var tabs = group.querySelectorAll('.tab');
+    var panels = group.querySelectorAll('[data-tabpanel]');
+    tabs.forEach(function(tab){
+      tab.addEventListener('click', function(){
+        tabs.forEach(function(t){ t.classList.remove('is-active'); t.setAttribute('aria-selected','false'); });
+        tab.classList.add('is-active'); tab.setAttribute('aria-selected','true');
+        var key = tab.getAttribute('data-tab');
+        panels.forEach(function(p){ p.hidden = (p.getAttribute('data-tabpanel') !== key); });
+        if(key === 't3'){ loadLedger(); }
+      });
+    });
+  });
+  var ledgerLoaded = false;
+  function loadLedger(){
+    if(ledgerLoaded) return;
+    ledgerLoaded = true;
+    setTimeout(function(){
+      var box = document.getElementById('ledgerSkeleton');
+      if(!box) return;
+      box.innerHTML = '<table class="data" style="min-width:auto"><thead><tr><th>策略</th><th class="num">权益（¥）</th><th class="num">收益率</th></tr></thead><tbody>'
+        + '<tr><td class="cell-name">策略A · 均值回归</td><td class="num">¥128,450.00</td><td class="num"><span class="delta delta--up"><span class="arrow">▲</span>+12.40%</span></td></tr>'
+        + '<tr><td class="cell-name">策略B · 动量轮动</td><td class="num">¥115,200.00</td><td class="num"><span class="delta delta--up"><span class="arrow">▲</span>+8.15%</span></td></tr>'
+        + '<tr><td class="cell-name">策略C · 因子配置</td><td class="num">¥109,830.00</td><td class="num"><span class="delta delta--down"><span class="arrow">▼</span>-1.27%</span></td></tr>'
+        + '</tbody></table>';
+    }, 900);
+  }
+
+  /* ---------- 模态框（focus trap + Esc） ---------- */
+  var overlay = document.getElementById('modalOverlay');
+  var lastFocus = null;
+  function focusables(){
+    return Array.prototype.filter.call(
+      overlay.querySelectorAll('button, input, select, textarea, [href], [tabindex]:not([tabindex="-1"])'),
+      function(el){ return !el.disabled && el.offsetParent !== null; }
+    );
+  }
+  function openModal(){
+    lastFocus = document.activeElement;
+    overlay.classList.add('is-open');
+    document.body.style.overflow = 'hidden';
+    var f = focusables();
+    if(f.length) f[0].focus();
+  }
+  function closeModal(){
+    overlay.classList.remove('is-open');
+    document.body.style.overflow = '';
+    if(lastFocus && lastFocus.focus) lastFocus.focus();
+  }
+  document.getElementById('openModal').addEventListener('click', openModal);
+  document.getElementById('modalClose').addEventListener('click', closeModal);
+  document.getElementById('modalCancel').addEventListener('click', closeModal);
+  overlay.addEventListener('mousedown', function(e){ if(e.target === overlay) closeModal(); });
+  overlay.addEventListener('keydown', function(e){
+    if(e.key === 'Escape'){ closeModal(); return; }
+    if(e.key !== 'Tab') return;
+    var f = focusables();
+    if(!f.length) return;
+    var first = f[0], last = f[f.length - 1];
+    if(e.shiftKey && document.activeElement === first){ last.focus(); e.preventDefault(); }
+    else if(!e.shiftKey && document.activeElement === last){ first.focus(); e.preventDefault(); }
+  });
+
+  /* ---------- Badge 可点击筛选 ---------- */
+  document.querySelectorAll('.badge--filter').forEach(function(badge){
+    badge.addEventListener('click', function(){
+      badge.classList.toggle('is-on');
+      var on = badge.classList.contains('is-on');
+      showToast({ type:'info', title: on ? ('已筛选：' + badge.textContent.trim()) : ('已取消筛选：' + badge.textContent.trim()) });
+    });
+  });
+
+  /* ---------- 搜索框清除 ---------- */
+  var search = document.getElementById('search1');
+  var searchClear = document.getElementById('searchClear');
+  function syncClear(){ searchClear.classList.toggle('is-show', search.value.length > 0); }
+  search.addEventListener('input', syncClear);
+  search.addEventListener('keydown', function(e){ if(e.key === 'Escape'){ search.value = ''; syncClear(); } });
+  searchClear.addEventListener('click', function(){ search.value = ''; syncClear(); search.focus(); });
+  syncClear();
+
+  /* ---------- 表格密度切换 ---------- */
+  var table = document.getElementById('holdingsTable');
+  document.querySelectorAll('[data-density]').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      document.querySelectorAll('[data-density]').forEach(function(b){ b.classList.remove('is-on'); });
+      btn.classList.add('is-on');
+      table.classList.toggle('data--normal', btn.getAttribute('data-density') === 'normal');
+    });
+  });
+
+  /* ---------- 进度条推进演示 ---------- */
+  var taskFill = document.getElementById('taskFill');
+  var taskBar = document.getElementById('taskBar');
+  var taskMeta = document.getElementById('taskMeta');
+  var taskTimer = null;
+  function resetTask(){
+    if(taskTimer){ clearInterval(taskTimer); taskTimer = null; }
+    taskBar.classList.remove('progress--done','progress--failed');
+    taskFill.style.width = '37%';
+    taskBar.setAttribute('aria-valuenow','37');
+    taskMeta.textContent = '312 / 850 · 37%';
+  }
+  document.getElementById('taskAdvance').addEventListener('click', function(){
+    if(taskTimer) return;
+    var pct = 37, done = 850;
+    taskTimer = setInterval(function(){
+      pct += 3; done = Math.round(850 * pct / 100);
+      if(pct >= 100){
+        pct = 100; done = 850;
+        clearInterval(taskTimer); taskTimer = null;
+        taskBar.classList.add('progress--done');
+        taskMeta.textContent = '850 / 850 · 100%';
+        showToast({ type:'success', title:'补深完成', desc:'2023 年日线数据已写入本地 PostgreSQL' });
+      }else{
+        taskMeta.textContent = done + ' / 850 · ' + pct + '%';
+      }
+      taskFill.style.width = pct + '%';
+      taskBar.setAttribute('aria-valuenow', String(pct));
+    }, 120);
+  });
+  document.getElementById('taskCancel').addEventListener('click', function(){
+    if(taskTimer){ clearInterval(taskTimer); taskTimer = null; }
+    resetTask();
+    showToast({ type:'info', title:'任务已取消（演示）' });
+  });
+})();
+</script>
+</body>
+</html>

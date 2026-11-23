@@ -1,0 +1,3198 @@
+{
+ "generated_at": "2026-11-19T23:42:05",
+ "source": "akshare.stock_info_bj_name_code (北交所名录)",
+ "counts": {
+  "official": 356,
+  "instruments_920": 351,
+  "in_list": 351,
+  "not_in_list": 0,
+  "unconfirmed": 0,
+  "missing_from_db": 5,
+  "zero_bar": 344
+ },
+ "in_list": [
+  {
+   "code": "920000",
+   "name": "安徽凤凰",
+   "list_date_local": "2024-10-08",
+   "bars": 492,
+   "official_list_date": "2020-12-23",
+   "official_name": "安徽凤凰"
+  },
+  {
+   "code": "920001",
+   "name": "纬达光电",
+   "list_date_local": "2024-10-08",
+   "bars": 492,
+   "official_list_date": "2022-12-27",
+   "official_name": "纬达光电"
+  },
+  {
+   "code": "920002",
+   "name": "万达轴承",
+   "list_date_local": "2024-10-08",
+   "bars": 492,
+   "official_list_date": "2024-05-30",
+   "official_name": "万达轴承"
+  },
+  {
+   "code": "920003",
+   "name": "中诚咨询",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2025-11-07",
+   "official_name": "中诚咨询"
+  },
+  {
+   "code": "920005",
+   "name": "鼎佳精密",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2025-07-31",
+   "official_name": "鼎佳精密"
+  },
+  {
+   "code": "920006",
+   "name": "晟楠科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-05-18",
+   "official_name": "晟楠科技"
+  },
+  {
+   "code": "920007",
+   "name": "酉立智能",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2025-08-08",
+   "official_name": "酉立智能"
+  },
+  {
+   "code": "920008",
+   "name": "成电光信",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2024-08-29",
+   "official_name": "成电光信"
+  },
+  {
+   "code": "920009",
+   "name": "丹娜生物",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2025-11-03",
+   "official_name": "丹娜生物"
+  },
+  {
+   "code": "920010",
+   "name": "凯添燃气",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2020-07-27",
+   "official_name": "凯添燃气"
+  },
+  {
+   "code": "920011",
+   "name": "晨光电机",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-04-08",
+   "official_name": "晨光电机"
+  },
+  {
+   "code": "920012",
+   "name": "创达新材",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-04-13",
+   "official_name": "创达新材"
+  },
+  {
+   "code": "920014",
+   "name": "特瑞斯",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-12-13",
+   "official_name": "特瑞斯"
+  },
+  {
+   "code": "920015",
+   "name": "锦华新材",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2025-09-25",
+   "official_name": "锦华新材"
+  },
+  {
+   "code": "920016",
+   "name": "中草香料",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2024-09-13",
+   "official_name": "中草香料"
+  },
+  {
+   "code": "920017",
+   "name": "星昊医药",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-05-31",
+   "official_name": "星昊医药"
+  },
+  {
+   "code": "920018",
+   "name": "宏远股份",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2025-08-20",
+   "official_name": "宏远股份"
+  },
+  {
+   "code": "920019",
+   "name": "铜冠矿建",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2024-10-11",
+   "official_name": "铜冠矿建"
+  },
+  {
+   "code": "920020",
+   "name": "泰凯英",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2025-10-28",
+   "official_name": "泰凯英"
+  },
+  {
+   "code": "920021",
+   "name": "流金科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2020-07-27",
+   "official_name": "流金科技"
+  },
+  {
+   "code": "920022",
+   "name": "世昌股份",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2025-09-19",
+   "official_name": "世昌股份"
+  },
+  {
+   "code": "920023",
+   "name": "*ST田野",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-02-02",
+   "official_name": "*ST田野"
+  },
+  {
+   "code": "920025",
+   "name": "凯达重工",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-09-23",
+   "official_name": "凯达重工"
+  },
+  {
+   "code": "920026",
+   "name": "卓兆点胶",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-10-19",
+   "official_name": "卓兆点胶"
+  },
+  {
+   "code": "920027",
+   "name": "交大铁发",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2025-06-10",
+   "official_name": "交大铁发"
+  },
+  {
+   "code": "920028",
+   "name": "新恒泰",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-03-20",
+   "official_name": "新恒泰"
+  },
+  {
+   "code": "920029",
+   "name": "开发科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2025-03-28",
+   "official_name": "开发科技"
+  },
+  {
+   "code": "920030",
+   "name": "德众汽车",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2020-11-27",
+   "official_name": "德众汽车"
+  },
+  {
+   "code": "920033",
+   "name": "康普化学",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-12-21",
+   "official_name": "康普化学"
+  },
+  {
+   "code": "920035",
+   "name": "精创电气",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2025-12-02",
+   "official_name": "精创电气"
+  },
+  {
+   "code": "920036",
+   "name": "觅睿科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-03-09",
+   "official_name": "觅睿科技"
+  },
+  {
+   "code": "920037",
+   "name": "广信科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2025-06-26",
+   "official_name": "广信科技"
+  },
+  {
+   "code": "920038",
+   "name": "森合高科",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-08-05",
+   "official_name": "森合高科"
+  },
+  {
+   "code": "920039",
+   "name": "国义招标",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2021-08-18",
+   "official_name": "国义招标"
+  },
+  {
+   "code": "920045",
+   "name": "蘅东光",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2025-12-31",
+   "official_name": "蘅东光"
+  },
+  {
+   "code": "920046",
+   "name": "亿能电力",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-10-13",
+   "official_name": "亿能电力"
+  },
+  {
+   "code": "920047",
+   "name": "诺思兰德",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2020-11-24",
+   "official_name": "诺思兰德"
+  },
+  {
+   "code": "920050",
+   "name": "爱伦医疗",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-01-21",
+   "official_name": "爱伦医疗"
+  },
+  {
+   "code": "920055",
+   "name": "隆源股份",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-03-31",
+   "official_name": "隆源股份"
+  },
+  {
+   "code": "920056",
+   "name": "能之光",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2025-08-22",
+   "official_name": "能之光"
+  },
+  {
+   "code": "920057",
+   "name": "百甲科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-03-14",
+   "official_name": "百甲科技"
+  },
+  {
+   "code": "920058",
+   "name": "华洋赛车",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-08-10",
+   "official_name": "华洋赛车"
+  },
+  {
+   "code": "920059",
+   "name": "双英集团",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-08-19",
+   "official_name": "双英集团"
+  },
+  {
+   "code": "920060",
+   "name": "万源通",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2024-11-19",
+   "official_name": "万源通"
+  },
+  {
+   "code": "920061",
+   "name": "西磁科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-12-21",
+   "official_name": "西磁科技"
+  },
+  {
+   "code": "920062",
+   "name": "科润智控",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-07-13",
+   "official_name": "科润智控"
+  },
+  {
+   "code": "920065",
+   "name": "千岸科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-07-29",
+   "official_name": "千岸科技"
+  },
+  {
+   "code": "920066",
+   "name": "科拜尔",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2024-10-31",
+   "official_name": "科拜尔"
+  },
+  {
+   "code": "920068",
+   "name": "天工股份",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2025-05-13",
+   "official_name": "天工股份"
+  },
+  {
+   "code": "920069",
+   "name": "普昂医疗",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-03-27",
+   "official_name": "普昂医疗"
+  },
+  {
+   "code": "920071",
+   "name": "金钛股份",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-09-03",
+   "official_name": "金钛股份"
+  },
+  {
+   "code": "920072",
+   "name": "科莱瑞迪",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-06-29",
+   "official_name": "科莱瑞迪"
+  },
+  {
+   "code": "920075",
+   "name": "柏星龙",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-12-14",
+   "official_name": "柏星龙"
+  },
+  {
+   "code": "920076",
+   "name": "国亮新材",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-01-22",
+   "official_name": "国亮新材"
+  },
+  {
+   "code": "920077",
+   "name": "吉林碳谷",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2021-08-31",
+   "official_name": "吉林碳谷"
+  },
+  {
+   "code": "920078",
+   "name": "族兴新材",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-03-18",
+   "official_name": "族兴新材"
+  },
+  {
+   "code": "920079",
+   "name": "乔路铭",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-07-22",
+   "official_name": "乔路铭"
+  },
+  {
+   "code": "920080",
+   "name": "奥美森",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2025-10-10",
+   "official_name": "奥美森"
+  },
+  {
+   "code": "920081",
+   "name": "欧伦电气",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-07-10",
+   "official_name": "欧伦电气"
+  },
+  {
+   "code": "920082",
+   "name": "方正阀门",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2024-12-26",
+   "official_name": "方正阀门"
+  },
+  {
+   "code": "920083",
+   "name": "金戈新材",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-06-11",
+   "official_name": "金戈新材"
+  },
+  {
+   "code": "920086",
+   "name": "科马材料",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-01-16",
+   "official_name": "科马材料"
+  },
+  {
+   "code": "920087",
+   "name": "秋乐种业",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-12-07",
+   "official_name": "秋乐种业"
+  },
+  {
+   "code": "920088",
+   "name": "科力股份",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2024-10-29",
+   "official_name": "科力股份"
+  },
+  {
+   "code": "920089",
+   "name": "禾昌聚合",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2021-11-09",
+   "official_name": "禾昌聚合"
+  },
+  {
+   "code": "920090",
+   "name": "*ST同辉",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2021-08-09",
+   "official_name": "*ST同辉"
+  },
+  {
+   "code": "920091",
+   "name": "大鹏工业",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2025-11-21",
+   "official_name": "大鹏工业"
+  },
+  {
+   "code": "920092",
+   "name": "汉鑫科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2021-11-15",
+   "official_name": "汉鑫科技"
+  },
+  {
+   "code": "920093",
+   "name": "信胜科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-08-21",
+   "official_name": "信胜科技"
+  },
+  {
+   "code": "920096",
+   "name": "嘉晨智能",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-05-18",
+   "official_name": "嘉晨智能"
+  },
+  {
+   "code": "920098",
+   "name": "科隆新材",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2024-12-05",
+   "official_name": "科隆新材"
+  },
+  {
+   "code": "920099",
+   "name": "瑞华技术",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2024-09-25",
+   "official_name": "瑞华技术"
+  },
+  {
+   "code": "920100",
+   "name": "三协电机",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2025-09-08",
+   "official_name": "三协电机"
+  },
+  {
+   "code": "920101",
+   "name": "志高机械",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2025-08-14",
+   "official_name": "志高机械"
+  },
+  {
+   "code": "920106",
+   "name": "林泰新材",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2024-12-18",
+   "official_name": "林泰新材"
+  },
+  {
+   "code": "920107",
+   "name": "恒兴股份",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-08-17",
+   "official_name": "恒兴股份"
+  },
+  {
+   "code": "920108",
+   "name": "宏海科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2025-02-06",
+   "official_name": "宏海科技"
+  },
+  {
+   "code": "920110",
+   "name": "雷特科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-12-06",
+   "official_name": "雷特科技"
+  },
+  {
+   "code": "920111",
+   "name": "聚星科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2024-11-11",
+   "official_name": "聚星科技"
+  },
+  {
+   "code": "920112",
+   "name": "巴兰仕",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2025-08-28",
+   "official_name": "巴兰仕"
+  },
+  {
+   "code": "920116",
+   "name": "星图测控",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2025-01-02",
+   "official_name": "星图测控"
+  },
+  {
+   "code": "920117",
+   "name": "龙鑫智能",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-07-16",
+   "official_name": "龙鑫智能"
+  },
+  {
+   "code": "920118",
+   "name": "太湖远大",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2024-08-22",
+   "official_name": "太湖远大"
+  },
+  {
+   "code": "920119",
+   "name": "美德乐",
+   "list_date_local": "2026-01-30",
+   "bars": 169,
+   "official_list_date": "2026-01-30",
+   "official_name": "美德乐"
+  },
+  {
+   "code": "920121",
+   "name": "江天科技",
+   "list_date_local": "2025-12-25",
+   "bars": 193,
+   "official_list_date": "2025-12-25",
+   "official_name": "江天科技"
+  },
+  {
+   "code": "920122",
+   "name": "中纺标",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-09-27",
+   "official_name": "中纺标"
+  },
+  {
+   "code": "920123",
+   "name": "芭薇股份",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2024-03-29",
+   "official_name": "芭薇股份"
+  },
+  {
+   "code": "920124",
+   "name": "南特科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2025-11-27",
+   "official_name": "南特科技"
+  },
+  {
+   "code": "920125",
+   "name": "鸿仕达",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-04-24",
+   "official_name": "鸿仕达"
+  },
+  {
+   "code": "920126",
+   "name": "永大股份",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-06-15",
+   "official_name": "永大股份"
+  },
+  {
+   "code": "920128",
+   "name": "胜业电气",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2024-11-29",
+   "official_name": "胜业电气"
+  },
+  {
+   "code": "920130",
+   "name": "立方控股",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-11-02",
+   "official_name": "立方控股"
+  },
+  {
+   "code": "920132",
+   "name": "泰鹏智能",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-11-16",
+   "official_name": "泰鹏智能"
+  },
+  {
+   "code": "920136",
+   "name": "永励精密",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-07-09",
+   "official_name": "永励精密"
+  },
+  {
+   "code": "920138",
+   "name": "杰理科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-08-12",
+   "official_name": "杰理科技"
+  },
+  {
+   "code": "920139",
+   "name": "华岭股份",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-10-28",
+   "official_name": "华岭股份"
+  },
+  {
+   "code": "920145",
+   "name": "恒合股份",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2021-11-15",
+   "official_name": "恒合股份"
+  },
+  {
+   "code": "920146",
+   "name": "华阳变速",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2021-07-20",
+   "official_name": "华阳变速"
+  },
+  {
+   "code": "920149",
+   "name": "旭杰科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2020-07-27",
+   "official_name": "旭杰科技"
+  },
+  {
+   "code": "920152",
+   "name": "昆工科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-09-01",
+   "official_name": "昆工科技"
+  },
+  {
+   "code": "920156",
+   "name": "海昌智能",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-04-27",
+   "official_name": "海昌智能"
+  },
+  {
+   "code": "920157",
+   "name": "宇特光电",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-10-09",
+   "official_name": "宇特光电"
+  },
+  {
+   "code": "920158",
+   "name": "长江能科",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2025-10-16",
+   "official_name": "长江能科"
+  },
+  {
+   "code": "920159",
+   "name": "农大科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-01-28",
+   "official_name": "农大科技"
+  },
+  {
+   "code": "920160",
+   "name": "北矿检测",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2025-11-18",
+   "official_name": "北矿检测"
+  },
+  {
+   "code": "920161",
+   "name": "龙辰科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-05-27",
+   "official_name": "龙辰科技"
+  },
+  {
+   "code": "920162",
+   "name": "莫森泰克",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-10-15",
+   "official_name": "莫森泰克"
+  },
+  {
+   "code": "920163",
+   "name": "方大新材",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2020-07-27",
+   "official_name": "方大新材"
+  },
+  {
+   "code": "920165",
+   "name": "珈凯生物",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-08-11",
+   "official_name": "珈凯生物"
+  },
+  {
+   "code": "920166",
+   "name": "海圣医疗",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-02-12",
+   "official_name": "海圣医疗"
+  },
+  {
+   "code": "920167",
+   "name": "同享科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2020-07-27",
+   "official_name": "同享科技"
+  },
+  {
+   "code": "920168",
+   "name": "通宝光电",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-02-26",
+   "official_name": "通宝光电"
+  },
+  {
+   "code": "920169",
+   "name": "七丰精工",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-04-15",
+   "official_name": "七丰精工"
+  },
+  {
+   "code": "920171",
+   "name": "志晟信息",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2021-11-15",
+   "official_name": "志晟信息"
+  },
+  {
+   "code": "920174",
+   "name": "五新智能",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2021-08-20",
+   "official_name": "五新智能"
+  },
+  {
+   "code": "920175",
+   "name": "东方碳素",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-06-30",
+   "official_name": "东方碳素"
+  },
+  {
+   "code": "920176",
+   "name": "维琪科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-07-27",
+   "official_name": "维琪科技"
+  },
+  {
+   "code": "920177",
+   "name": "恒道科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-04-16",
+   "official_name": "恒道科技"
+  },
+  {
+   "code": "920178",
+   "name": "锐翔智能",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-05-15",
+   "official_name": "锐翔智能"
+  },
+  {
+   "code": "920179",
+   "name": "凯德石英",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-03-04",
+   "official_name": "凯德石英"
+  },
+  {
+   "code": "920180",
+   "name": "爱得科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-02-10",
+   "official_name": "爱得科技"
+  },
+  {
+   "code": "920181",
+   "name": "赛英电子",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-04-10",
+   "official_name": "赛英电子"
+  },
+  {
+   "code": "920183",
+   "name": "海菲曼",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-03-04",
+   "official_name": "海菲曼"
+  },
+  {
+   "code": "920184",
+   "name": "国源科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2020-07-27",
+   "official_name": "国源科技"
+  },
+  {
+   "code": "920185",
+   "name": "贝特瑞",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2020-07-27",
+   "official_name": "贝特瑞"
+  },
+  {
+   "code": "920186",
+   "name": "中科仪",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-04-29",
+   "official_name": "中科仪"
+  },
+  {
+   "code": "920187",
+   "name": "通领科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-03-05",
+   "official_name": "通领科技"
+  },
+  {
+   "code": "920188",
+   "name": "悦龙科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-03-30",
+   "official_name": "悦龙科技"
+  },
+  {
+   "code": "920189",
+   "name": "康美特",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-07-08",
+   "official_name": "康美特"
+  },
+  {
+   "code": "920190",
+   "name": "雷神科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-12-23",
+   "official_name": "雷神科技"
+  },
+  {
+   "code": "920191",
+   "name": "瑞尔竞达",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-04-20",
+   "official_name": "瑞尔竞达"
+  },
+  {
+   "code": "920193",
+   "name": "吉和昌",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-07-02",
+   "official_name": "吉和昌"
+  },
+  {
+   "code": "920195",
+   "name": "三祥科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-12-30",
+   "official_name": "三祥科技"
+  },
+  {
+   "code": "920196",
+   "name": "N南乳",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-10-16",
+   "official_name": "南方乳业"
+  },
+  {
+   "code": "920198",
+   "name": "微创光电",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2020-07-27",
+   "official_name": "微创光电"
+  },
+  {
+   "code": "920199",
+   "name": "倍益康",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-12-01",
+   "official_name": "倍益康"
+  },
+  {
+   "code": "920200",
+   "name": "振宏股份",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-05-07",
+   "official_name": "振宏股份"
+  },
+  {
+   "code": "920201",
+   "name": "百瑞吉",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-09-24",
+   "official_name": "百瑞吉"
+  },
+  {
+   "code": "920202",
+   "name": "安达股份",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-09-29",
+   "official_name": "安达股份"
+  },
+  {
+   "code": "920204",
+   "name": "沪江材料",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-01-18",
+   "official_name": "沪江材料"
+  },
+  {
+   "code": "920206",
+   "name": "彩客科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-06-08",
+   "official_name": "彩客科技"
+  },
+  {
+   "code": "920207",
+   "name": "众诚科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-09-23",
+   "official_name": "众诚科技"
+  },
+  {
+   "code": "920208",
+   "name": "青矩技术",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-06-29",
+   "official_name": "青矩技术"
+  },
+  {
+   "code": "920211",
+   "name": "新睿电子",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-06-05",
+   "official_name": "新睿电子"
+  },
+  {
+   "code": "920212",
+   "name": "智新电子",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2021-06-08",
+   "official_name": "智新电子"
+  },
+  {
+   "code": "920218",
+   "name": "新天力",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-05-29",
+   "official_name": "新天力"
+  },
+  {
+   "code": "920220",
+   "name": "朗信电气",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-05-22",
+   "official_name": "朗信电气"
+  },
+  {
+   "code": "920221",
+   "name": "易实精密",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-06-08",
+   "official_name": "易实精密"
+  },
+  {
+   "code": "920222",
+   "name": "益坤电气",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-06-30",
+   "official_name": "益坤电气"
+  },
+  {
+   "code": "920223",
+   "name": "荣亿精密",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-06-09",
+   "official_name": "荣亿精密"
+  },
+  {
+   "code": "920225",
+   "name": "利通科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2021-02-25",
+   "official_name": "利通科技"
+  },
+  {
+   "code": "920227",
+   "name": "美登科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-12-28",
+   "official_name": "美登科技"
+  },
+  {
+   "code": "920229",
+   "name": "世纪数码",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-09-22",
+   "official_name": "世纪数码"
+  },
+  {
+   "code": "920230",
+   "name": "欧康医药",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-12-09",
+   "official_name": "欧康医药"
+  },
+  {
+   "code": "920237",
+   "name": "力佳科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-11-25",
+   "official_name": "力佳科技"
+  },
+  {
+   "code": "920238",
+   "name": "长鹰硬科",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-07-24",
+   "official_name": "长鹰硬科"
+  },
+  {
+   "code": "920239",
+   "name": "长虹能源",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2021-02-09",
+   "official_name": "长虹能源"
+  },
+  {
+   "code": "920242",
+   "name": "建邦科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2020-07-27",
+   "official_name": "建邦科技"
+  },
+  {
+   "code": "920245",
+   "name": "威博液压",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-01-06",
+   "official_name": "威博液压"
+  },
+  {
+   "code": "920247",
+   "name": "华密新材",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-12-23",
+   "official_name": "华密新材"
+  },
+  {
+   "code": "920249",
+   "name": "利尔达",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-02-17",
+   "official_name": "利尔达"
+  },
+  {
+   "code": "920252",
+   "name": "天宏锂电",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-01-19",
+   "official_name": "天宏锂电"
+  },
+  {
+   "code": "920258",
+   "name": "聚仁新材",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-08-03",
+   "official_name": "聚仁新材"
+  },
+  {
+   "code": "920260",
+   "name": "中寰股份",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2021-11-15",
+   "official_name": "中寰股份"
+  },
+  {
+   "code": "920261",
+   "name": "一诺威",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-04-03",
+   "official_name": "一诺威"
+  },
+  {
+   "code": "920262",
+   "name": "太湖雪",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-12-30",
+   "official_name": "太湖雪"
+  },
+  {
+   "code": "920263",
+   "name": "中航泰达",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2020-07-27",
+   "official_name": "中航泰达"
+  },
+  {
+   "code": "920266",
+   "name": "生物谷",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2020-07-27",
+   "official_name": "生物谷"
+  },
+  {
+   "code": "920267",
+   "name": "鑫汇科",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-05-27",
+   "official_name": "鑫汇科"
+  },
+  {
+   "code": "920268",
+   "name": "百迈科",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-09-09",
+   "official_name": "百迈科"
+  },
+  {
+   "code": "920269",
+   "name": "杰锋动力",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-09-07",
+   "official_name": "杰锋动力"
+  },
+  {
+   "code": "920270",
+   "name": "天铭科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-09-02",
+   "official_name": "天铭科技"
+  },
+  {
+   "code": "920271",
+   "name": "邦德股份",
+   "list_date_local": "2024-10-08",
+   "bars": 492,
+   "official_list_date": "2022-06-02",
+   "official_name": "邦德股份"
+  },
+  {
+   "code": "920273",
+   "name": "一致魔芋",
+   "list_date_local": "2024-10-08",
+   "bars": 492,
+   "official_list_date": "2023-02-21",
+   "official_name": "一致魔芋"
+  },
+  {
+   "code": "920274",
+   "name": "宏裕包材",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-08-18",
+   "official_name": "宏裕包材"
+  },
+  {
+   "code": "920275",
+   "name": "驱动力",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2021-01-25",
+   "official_name": "驱动力"
+  },
+  {
+   "code": "920278",
+   "name": "鹿得医疗",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2020-07-27",
+   "official_name": "鹿得医疗"
+  },
+  {
+   "code": "920284",
+   "name": "灵鸽科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-12-19",
+   "official_name": "灵鸽科技"
+  },
+  {
+   "code": "920288",
+   "name": "华大海天",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-08-28",
+   "official_name": "华大海天"
+  },
+  {
+   "code": "920289",
+   "name": "华汇智能",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-09-04",
+   "official_name": "华汇智能"
+  },
+  {
+   "code": "920298",
+   "name": "腾信精密",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2026-09-16",
+   "official_name": "腾信精密"
+  },
+  {
+   "code": "920299",
+   "name": "灿能电力",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-06-10",
+   "official_name": "灿能电力"
+  },
+  {
+   "code": "920300",
+   "name": "辰光医疗",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-12-07",
+   "official_name": "辰光医疗"
+  },
+  {
+   "code": "920304",
+   "name": "迪尔化工",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-04-18",
+   "official_name": "迪尔化工"
+  },
+  {
+   "code": "920339",
+   "name": "恒太照明",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-11-17",
+   "official_name": "恒太照明"
+  },
+  {
+   "code": "920344",
+   "name": "三元基因",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2021-01-08",
+   "official_name": "三元基因"
+  },
+  {
+   "code": "920346",
+   "name": "威贸电子",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-02-23",
+   "official_name": "威贸电子"
+  },
+  {
+   "code": "920351",
+   "name": "华光源海",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-12-29",
+   "official_name": "华光源海"
+  },
+  {
+   "code": "920357",
+   "name": "雅葆轩",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-11-18",
+   "official_name": "雅葆轩"
+  },
+  {
+   "code": "920363",
+   "name": "莱赛激光",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-12-28",
+   "official_name": "莱赛激光"
+  },
+  {
+   "code": "920367",
+   "name": "新赣江",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-02-09",
+   "official_name": "新赣江"
+  },
+  {
+   "code": "920368",
+   "name": "连城数控",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2020-07-27",
+   "official_name": "连城数控"
+  },
+  {
+   "code": "920370",
+   "name": "新安洁",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2020-07-27",
+   "official_name": "新安洁"
+  },
+  {
+   "code": "920371",
+   "name": "欧福蛋业",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-01-18",
+   "official_name": "欧福蛋业"
+  },
+  {
+   "code": "920374",
+   "name": "云里物里",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-11-29",
+   "official_name": "云里物里"
+  },
+  {
+   "code": "920375",
+   "name": "派诺科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-12-14",
+   "official_name": "派诺科技"
+  },
+  {
+   "code": "920378",
+   "name": "泰德股份",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-06-20",
+   "official_name": "泰德股份"
+  },
+  {
+   "code": "920392",
+   "name": "佳合科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-12-30",
+   "official_name": "佳合科技"
+  },
+  {
+   "code": "920394",
+   "name": "民士达",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-04-25",
+   "official_name": "民士达"
+  },
+  {
+   "code": "920395",
+   "name": "朗鸿科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-09-01",
+   "official_name": "朗鸿科技"
+  },
+  {
+   "code": "920396",
+   "name": "常辅股份",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2020-11-18",
+   "official_name": "常辅股份"
+  },
+  {
+   "code": "920402",
+   "name": "硅烷科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-09-28",
+   "official_name": "硅烷科技"
+  },
+  {
+   "code": "920403",
+   "name": "康农种业",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2024-01-18",
+   "official_name": "康农种业"
+  },
+  {
+   "code": "920405",
+   "name": "海希通讯",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2021-11-05",
+   "official_name": "海希通讯"
+  },
+  {
+   "code": "920407",
+   "name": "驰诚股份",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-02-16",
+   "official_name": "驰诚股份"
+  },
+  {
+   "code": "920414",
+   "name": "欧普泰",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-12-12",
+   "official_name": "欧普泰"
+  },
+  {
+   "code": "920415",
+   "name": "恒拓开源",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2020-07-27",
+   "official_name": "恒拓开源"
+  },
+  {
+   "code": "920418",
+   "name": "苏轴股份",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2020-07-27",
+   "official_name": "苏轴股份"
+  },
+  {
+   "code": "920419",
+   "name": "路斯股份",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-03-11",
+   "official_name": "路斯股份"
+  },
+  {
+   "code": "920422",
+   "name": "润普食品",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-03-01",
+   "official_name": "润普食品"
+  },
+  {
+   "code": "920425",
+   "name": "乐创技术",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-01-30",
+   "official_name": "乐创技术"
+  },
+  {
+   "code": "920427",
+   "name": "华维设计",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2021-02-05",
+   "official_name": "华维设计"
+  },
+  {
+   "code": "920429",
+   "name": "康比特",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-12-15",
+   "official_name": "康比特"
+  },
+  {
+   "code": "920433",
+   "name": "大唐药业",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2020-07-27",
+   "official_name": "大唐药业"
+  },
+  {
+   "code": "920436",
+   "name": "大地电气",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2021-11-15",
+   "official_name": "大地电气"
+  },
+  {
+   "code": "920438",
+   "name": "戈碧迦",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2024-03-25",
+   "official_name": "戈碧迦"
+  },
+  {
+   "code": "920445",
+   "name": "龙竹科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2020-07-27",
+   "official_name": "龙竹科技"
+  },
+  {
+   "code": "920454",
+   "name": "同心传动",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2021-11-15",
+   "official_name": "同心传动"
+  },
+  {
+   "code": "920455",
+   "name": "汇隆活塞",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-06-21",
+   "official_name": "汇隆活塞"
+  },
+  {
+   "code": "920469",
+   "name": "富恒新材",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-09-18",
+   "official_name": "富恒新材"
+  },
+  {
+   "code": "920471",
+   "name": "美邦科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-05-25",
+   "official_name": "美邦科技"
+  },
+  {
+   "code": "920475",
+   "name": "三友科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2020-07-27",
+   "official_name": "三友科技"
+  },
+  {
+   "code": "920476",
+   "name": "海能技术",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-10-14",
+   "official_name": "海能技术"
+  },
+  {
+   "code": "920478",
+   "name": "峆一药业",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-02-23",
+   "official_name": "峆一药业"
+  },
+  {
+   "code": "920489",
+   "name": "佳先股份",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2020-07-27",
+   "official_name": "佳先股份"
+  },
+  {
+   "code": "920491",
+   "name": "奥迪威",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-06-14",
+   "official_name": "奥迪威"
+  },
+  {
+   "code": "920493",
+   "name": "并行科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-11-01",
+   "official_name": "并行科技"
+  },
+  {
+   "code": "920496",
+   "name": "许昌智能",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2024-01-26",
+   "official_name": "许昌智能"
+  },
+  {
+   "code": "920504",
+   "name": "博迅生物",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-08-17",
+   "official_name": "博迅生物"
+  },
+  {
+   "code": "920505",
+   "name": "九菱科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-12-21",
+   "official_name": "九菱科技"
+  },
+  {
+   "code": "920508",
+   "name": "殷图网联",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2020-07-27",
+   "official_name": "殷图网联"
+  },
+  {
+   "code": "920509",
+   "name": "同惠电子",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2021-01-11",
+   "official_name": "同惠电子"
+  },
+  {
+   "code": "920510",
+   "name": "丰光精密",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2020-12-28",
+   "official_name": "丰光精密"
+  },
+  {
+   "code": "920519",
+   "name": "万德股份",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-09-15",
+   "official_name": "万德股份"
+  },
+  {
+   "code": "920522",
+   "name": "纳科诺尔",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-11-16",
+   "official_name": "纳科诺尔"
+  },
+  {
+   "code": "920523",
+   "name": "德瑞锂电",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2021-06-03",
+   "official_name": "德瑞锂电"
+  },
+  {
+   "code": "920526",
+   "name": "凯华材料",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-12-22",
+   "official_name": "凯华材料"
+  },
+  {
+   "code": "920527",
+   "name": "夜光明",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-10-27",
+   "official_name": "夜光明"
+  },
+  {
+   "code": "920533",
+   "name": "骏创科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-05-24",
+   "official_name": "骏创科技"
+  },
+  {
+   "code": "920541",
+   "name": "铁大科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-03-10",
+   "official_name": "铁大科技"
+  },
+  {
+   "code": "920547",
+   "name": "无锡晶海",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-12-12",
+   "official_name": "无锡晶海"
+  },
+  {
+   "code": "920553",
+   "name": "凯腾精工",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2021-08-06",
+   "official_name": "凯腾精工"
+  },
+  {
+   "code": "920556",
+   "name": "雅达股份",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-03-17",
+   "official_name": "雅达股份"
+  },
+  {
+   "code": "920564",
+   "name": "天润科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-06-17",
+   "official_name": "天润科技"
+  },
+  {
+   "code": "920566",
+   "name": "梓橦宫",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2021-08-13",
+   "official_name": "梓橦宫"
+  },
+  {
+   "code": "920570",
+   "name": "坤博精工",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-11-23",
+   "official_name": "坤博精工"
+  },
+  {
+   "code": "920571",
+   "name": "国航远洋",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-12-15",
+   "official_name": "国航远洋"
+  },
+  {
+   "code": "920575",
+   "name": "*ST康乐",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-03-15",
+   "official_name": "*ST康乐"
+  },
+  {
+   "code": "920576",
+   "name": "天力复合",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-07-12",
+   "official_name": "天力复合"
+  },
+  {
+   "code": "920578",
+   "name": "巨能股份",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-05-12",
+   "official_name": "巨能股份"
+  },
+  {
+   "code": "920579",
+   "name": "机科股份",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-11-30",
+   "official_name": "机科股份"
+  },
+  {
+   "code": "920580",
+   "name": "科创新材",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-05-13",
+   "official_name": "科创新材"
+  },
+  {
+   "code": "920592",
+   "name": "华信永道",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-07-10",
+   "official_name": "华信永道"
+  },
+  {
+   "code": "920593",
+   "name": "鼎智科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-04-13",
+   "official_name": "鼎智科技"
+  },
+  {
+   "code": "920599",
+   "name": "同力股份",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2021-02-22",
+   "official_name": "同力股份"
+  },
+  {
+   "code": "920608",
+   "name": "丰安股份",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-12-16",
+   "official_name": "丰安股份"
+  },
+  {
+   "code": "920627",
+   "name": "力王股份",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-09-07",
+   "official_name": "力王股份"
+  },
+  {
+   "code": "920634",
+   "name": "新威凌",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-11-24",
+   "official_name": "新威凌"
+  },
+  {
+   "code": "920639",
+   "name": "晨光电缆",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-07-12",
+   "official_name": "晨光电缆"
+  },
+  {
+   "code": "920640",
+   "name": "富士达",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2020-07-27",
+   "official_name": "富士达"
+  },
+  {
+   "code": "920641",
+   "name": "格利尔",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-12-02",
+   "official_name": "格利尔"
+  },
+  {
+   "code": "920642",
+   "name": "通易航天",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2021-08-16",
+   "official_name": "通易航天"
+  },
+  {
+   "code": "920651",
+   "name": "天罡股份",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-06-27",
+   "official_name": "天罡股份"
+  },
+  {
+   "code": "920656",
+   "name": "海昇药业",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2024-02-02",
+   "official_name": "海昇药业"
+  },
+  {
+   "code": "920662",
+   "name": "方盛股份",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-11-28",
+   "official_name": "方盛股份"
+  },
+  {
+   "code": "920663",
+   "name": "明阳科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-03-15",
+   "official_name": "明阳科技"
+  },
+  {
+   "code": "920665",
+   "name": "科强股份",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-09-26",
+   "official_name": "科强股份"
+  },
+  {
+   "code": "920670",
+   "name": "数字人",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2020-12-08",
+   "official_name": "数字人"
+  },
+  {
+   "code": "920675",
+   "name": "秉扬科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2020-12-28",
+   "official_name": "秉扬科技"
+  },
+  {
+   "code": "920679",
+   "name": "前进科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-11-10",
+   "official_name": "前进科技"
+  },
+  {
+   "code": "920682",
+   "name": "球冠电缆",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2020-07-27",
+   "official_name": "球冠电缆"
+  },
+  {
+   "code": "920685",
+   "name": "新芝生物",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-10-10",
+   "official_name": "新芝生物"
+  },
+  {
+   "code": "920689",
+   "name": "克莱特",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-03-21",
+   "official_name": "克莱特"
+  },
+  {
+   "code": "920690",
+   "name": "捷众科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2024-01-05",
+   "official_name": "捷众科技"
+  },
+  {
+   "code": "920693",
+   "name": "阿为特",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-10-27",
+   "official_name": "阿为特"
+  },
+  {
+   "code": "920694",
+   "name": "中裕科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-04-24",
+   "official_name": "中裕科技"
+  },
+  {
+   "code": "920699",
+   "name": "海达尔",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-05-09",
+   "official_name": "海达尔"
+  },
+  {
+   "code": "920701",
+   "name": "豪声电子",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-07-19",
+   "official_name": "豪声电子"
+  },
+  {
+   "code": "920703",
+   "name": "广厦环能",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-12-05",
+   "official_name": "广厦环能"
+  },
+  {
+   "code": "920706",
+   "name": "铁拓机械",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2024-03-08",
+   "official_name": "铁拓机械"
+  },
+  {
+   "code": "920717",
+   "name": "瑞星股份",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-07-03",
+   "official_name": "瑞星股份"
+  },
+  {
+   "code": "920718",
+   "name": "合肥高科",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-12-22",
+   "official_name": "合肥高科"
+  },
+  {
+   "code": "920719",
+   "name": "宁新新材",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-05-26",
+   "official_name": "宁新新材"
+  },
+  {
+   "code": "920720",
+   "name": "吉冈精密",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2021-11-24",
+   "official_name": "吉冈精密"
+  },
+  {
+   "code": "920725",
+   "name": "惠丰钻石",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-07-18",
+   "official_name": "惠丰钻石"
+  },
+  {
+   "code": "920726",
+   "name": "朱老六",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2021-05-27",
+   "official_name": "朱老六"
+  },
+  {
+   "code": "920729",
+   "name": "永顺生物",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2020-07-27",
+   "official_name": "永顺生物"
+  },
+  {
+   "code": "920735",
+   "name": "德源药业",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2021-02-19",
+   "official_name": "德源药业"
+  },
+  {
+   "code": "920748",
+   "name": "路桥信息",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-08-16",
+   "official_name": "路桥信息"
+  },
+  {
+   "code": "920751",
+   "name": "惠同新材",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-07-17",
+   "official_name": "惠同新材"
+  },
+  {
+   "code": "920753",
+   "name": "天纺标",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-10-31",
+   "official_name": "天纺标"
+  },
+  {
+   "code": "920765",
+   "name": "美之高",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2021-07-05",
+   "official_name": "美之高"
+  },
+  {
+   "code": "920768",
+   "name": "拾比佰",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2021-06-28",
+   "official_name": "拾比佰"
+  },
+  {
+   "code": "920770",
+   "name": "艾能聚",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-02-28",
+   "official_name": "艾能聚"
+  },
+  {
+   "code": "920779",
+   "name": "武汉蓝电",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-06-01",
+   "official_name": "武汉蓝电"
+  },
+  {
+   "code": "920781",
+   "name": "瑞奇智造",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-12-26",
+   "official_name": "瑞奇智造"
+  },
+  {
+   "code": "920786",
+   "name": "骑士乳业",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-10-13",
+   "official_name": "骑士乳业"
+  },
+  {
+   "code": "920790",
+   "name": "联迪信息",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-09-02",
+   "official_name": "联迪信息"
+  },
+  {
+   "code": "920792",
+   "name": "东和新材",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-03-30",
+   "official_name": "东和新材"
+  },
+  {
+   "code": "920799",
+   "name": "艾融软件",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2020-07-27",
+   "official_name": "艾融软件"
+  },
+  {
+   "code": "920802",
+   "name": "保丽洁",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-02-06",
+   "official_name": "保丽洁"
+  },
+  {
+   "code": "920806",
+   "name": "云星宇",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2024-01-11",
+   "official_name": "云星宇"
+  },
+  {
+   "code": "920807",
+   "name": "奔朗新材",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-12-20",
+   "official_name": "奔朗新材"
+  },
+  {
+   "code": "920808",
+   "name": "曙光数创",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-11-18",
+   "official_name": "曙光数创"
+  },
+  {
+   "code": "920809",
+   "name": "安达科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-03-23",
+   "official_name": "安达科技"
+  },
+  {
+   "code": "920810",
+   "name": "春光智能",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-12-16",
+   "official_name": "春光智能"
+  },
+  {
+   "code": "920819",
+   "name": "颖泰生物",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2020-07-27",
+   "official_name": "颖泰生物"
+  },
+  {
+   "code": "920821",
+   "name": "则成电子",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-07-06",
+   "official_name": "则成电子"
+  },
+  {
+   "code": "920826",
+   "name": "盖世食品",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2021-01-12",
+   "official_name": "盖世食品"
+  },
+  {
+   "code": "920832",
+   "name": "齐鲁华信",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2021-02-23",
+   "official_name": "齐鲁华信"
+  },
+  {
+   "code": "920833",
+   "name": "美心翼申",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-11-08",
+   "official_name": "美心翼申"
+  },
+  {
+   "code": "920834",
+   "name": "三维装备",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-08-22",
+   "official_name": "三维装备"
+  },
+  {
+   "code": "920837",
+   "name": "华原股份",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-05-15",
+   "official_name": "华原股份"
+  },
+  {
+   "code": "920839",
+   "name": "万通液压",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2020-11-09",
+   "official_name": "万通液压"
+  },
+  {
+   "code": "920855",
+   "name": "浙江大农",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-12-29",
+   "official_name": "浙江大农"
+  },
+  {
+   "code": "920856",
+   "name": "浩淼科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2020-12-25",
+   "official_name": "浩淼科技"
+  },
+  {
+   "code": "920857",
+   "name": "泓禧科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-02-28",
+   "official_name": "泓禧科技"
+  },
+  {
+   "code": "920866",
+   "name": "绿亨科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-12-09",
+   "official_name": "绿亨科技"
+  },
+  {
+   "code": "920870",
+   "name": "恒进感应",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-07-05",
+   "official_name": "恒进感应"
+  },
+  {
+   "code": "920871",
+   "name": "派特尔",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-07-22",
+   "official_name": "派特尔"
+  },
+  {
+   "code": "920873",
+   "name": "中设咨询",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2021-11-15",
+   "official_name": "中设咨询"
+  },
+  {
+   "code": "920876",
+   "name": "慧为智能",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-11-09",
+   "official_name": "慧为智能"
+  },
+  {
+   "code": "920879",
+   "name": "基康技术",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-12-20",
+   "official_name": "基康技术"
+  },
+  {
+   "code": "920885",
+   "name": "星辰科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2021-07-08",
+   "official_name": "星辰科技"
+  },
+  {
+   "code": "920892",
+   "name": "广咨国际",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2021-10-28",
+   "official_name": "广咨国际"
+  },
+  {
+   "code": "920895",
+   "name": "花溪科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-04-06",
+   "official_name": "花溪科技"
+  },
+  {
+   "code": "920896",
+   "name": "旺成科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-04-19",
+   "official_name": "旺成科技"
+  },
+  {
+   "code": "920906",
+   "name": "舜宇精工",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-02-22",
+   "official_name": "舜宇精工"
+  },
+  {
+   "code": "920914",
+   "name": "远航精密",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-11-11",
+   "official_name": "远航精密"
+  },
+  {
+   "code": "920924",
+   "name": "广脉科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2021-11-03",
+   "official_name": "广脉科技"
+  },
+  {
+   "code": "920925",
+   "name": "锦好医疗",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2021-10-25",
+   "official_name": "锦好医疗"
+  },
+  {
+   "code": "920926",
+   "name": "鸿智科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-08-08",
+   "official_name": "鸿智科技"
+  },
+  {
+   "code": "920931",
+   "name": "无锡鼎邦",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2024-04-08",
+   "official_name": "无锡鼎邦"
+  },
+  {
+   "code": "920932",
+   "name": "科达自控",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2021-11-15",
+   "official_name": "科达自控"
+  },
+  {
+   "code": "920942",
+   "name": "恒立钻具",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-12-08",
+   "official_name": "恒立钻具"
+  },
+  {
+   "code": "920943",
+   "name": "优机股份",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-06-24",
+   "official_name": "优机股份"
+  },
+  {
+   "code": "920946",
+   "name": "森萱医药",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2020-07-27",
+   "official_name": "森萱医药"
+  },
+  {
+   "code": "920950",
+   "name": "迅安科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-01-11",
+   "official_name": "迅安科技"
+  },
+  {
+   "code": "920953",
+   "name": "国子软件",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-08-23",
+   "official_name": "国子软件"
+  },
+  {
+   "code": "920957",
+   "name": "汉维科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-12-14",
+   "official_name": "汉维科技"
+  },
+  {
+   "code": "920961",
+   "name": "创远信科",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2020-07-27",
+   "official_name": "创远信科"
+  },
+  {
+   "code": "920964",
+   "name": "润农节水",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2020-07-27",
+   "official_name": "润农节水"
+  },
+  {
+   "code": "920970",
+   "name": "大禹生物",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-05-18",
+   "official_name": "大禹生物"
+  },
+  {
+   "code": "920971",
+   "name": "天马新材",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-09-27",
+   "official_name": "天马新材"
+  },
+  {
+   "code": "920974",
+   "name": "凯大催化",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-03-08",
+   "official_name": "凯大催化"
+  },
+  {
+   "code": "920976",
+   "name": "视声智能",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-09-01",
+   "official_name": "视声智能"
+  },
+  {
+   "code": "920978",
+   "name": "开特股份",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-09-28",
+   "official_name": "开特股份"
+  },
+  {
+   "code": "920981",
+   "name": "晶赛科技",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2021-11-15",
+   "official_name": "晶赛科技"
+  },
+  {
+   "code": "920982",
+   "name": "锦波生物",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2023-07-20",
+   "official_name": "锦波生物"
+  },
+  {
+   "code": "920985",
+   "name": "海泰新能",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-08-08",
+   "official_name": "海泰新能"
+  },
+  {
+   "code": "920992",
+   "name": "中科美菱",
+   "list_date_local": null,
+   "bars": 0,
+   "official_list_date": "2022-10-18",
+   "official_name": "中科美菱"
+  }
+ ],
+ "not_in_list": [],
+ "unconfirmed": [],
+ "missing_from_db": [
+  {
+   "code": "920085",
+   "name": "森峰激光",
+   "list_date": "2026-11-06"
+  },
+  {
+   "code": "920285",
+   "name": "远大健科",
+   "list_date": "2026-10-23"
+  },
+  {
+   "code": "920296",
+   "name": "文峰光电",
+   "list_date": "2026-10-21"
+  },
+  {
+   "code": "920306",
+   "name": "天元重工",
+   "list_date": "2026-10-29"
+  },
+  {
+   "code": "920309",
+   "name": "菊乐股份",
+   "list_date": "2026-11-17"
+  }
+ ],
+ "zero_bar_codes": [
+  "920003",
+  "920005",
+  "920006",
+  "920007",
+  "920008",
+  "920009",
+  "920010",
+  "920011",
+  "920012",
+  "920014",
+  "920015",
+  "920016",
+  "920017",
+  "920018",
+  "920019",
+  "920020",
+  "920021",
+  "920022",
+  "920023",
+  "920025",
+  "920026",
+  "920027",
+  "920028",
+  "920029",
+  "920030",
+  "920033",
+  "920035",
+  "920036",
+  "920037",
+  "920038",
+  "920039",
+  "920045",
+  "920046",
+  "920047",
+  "920050",
+  "920055",
+  "920056",
+  "920057",
+  "920058",
+  "920059",
+  "920060",
+  "920061",
+  "920062",
+  "920065",
+  "920066",
+  "920068",
+  "920069",
+  "920071",
+  "920072",
+  "920075",
+  "920076",
+  "920077",
+  "920078",
+  "920079",
+  "920080",
+  "920081",
+  "920082",
+  "920083",
+  "920086",
+  "920087",
+  "920088",
+  "920089",
+  "920090",
+  "920091",
+  "920092",
+  "920093",
+  "920096",
+  "920098",
+  "920099",
+  "920100",
+  "920101",
+  "920106",
+  "920107",
+  "920108",
+  "920110",
+  "920111",
+  "920112",
+  "920116",
+  "920117",
+  "920118",
+  "920122",
+  "920123",
+  "920124",
+  "920125",
+  "920126",
+  "920128",
+  "920130",
+  "920132",
+  "920136",
+  "920138",
+  "920139",
+  "920145",
+  "920146",
+  "920149",
+  "920152",
+  "920156",
+  "920157",
+  "920158",
+  "920159",
+  "920160",
+  "920161",
+  "920162",
+  "920163",
+  "920165",
+  "920166",
+  "920167",
+  "920168",
+  "920169",
+  "920171",
+  "920174",
+  "920175",
+  "920176",
+  "920177",
+  "920178",
+  "920179",
+  "920180",
+  "920181",
+  "920183",
+  "920184",
+  "920185",
+  "920186",
+  "920187",
+  "920188",
+  "920189",
+  "920190",
+  "920191",
+  "920193",
+  "920195",
+  "920196",
+  "920198",
+  "920199",
+  "920200",
+  "920201",
+  "920202",
+  "920204",
+  "920206",
+  "920207",
+  "920208",
+  "920211",
+  "920212",
+  "920218",
+  "920220",
+  "920221",
+  "920222",
+  "920223",
+  "920225",
+  "920227",
+  "920229",
+  "920230",
+  "920237",
+  "920238",
+  "920239",
+  "920242",
+  "920245",
+  "920247",
+  "920249",
+  "920252",
+  "920258",
+  "920260",
+  "920261",
+  "920262",
+  "920263",
+  "920266",
+  "920267",
+  "920268",
+  "920269",
+  "920270",
+  "920274",
+  "920275",
+  "920278",
+  "920284",
+  "920288",
+  "920289",
+  "920298",
+  "920299",
+  "920300",
+  "920304",
+  "920339",
+  "920344",
+  "920346",
+  "920351",
+  "920357",
+  "920363",
+  "920367",
+  "920368",
+  "920370",
+  "920371",
+  "920374",
+  "920375",
+  "920378",
+  "920392",
+  "920394",
+  "920395",
+  "920396",
+  "920402",
+  "920403",
+  "920405",
+  "920407",
+  "920414",
+  "920415",
+  "920418",
+  "920419",
+  "920422",
+  "920425",
+  "920427",
+  "920429",
+  "920433",
+  "920436",
+  "920438",
+  "920445",
+  "920454",
+  "920455",
+  "920469",
+  "920471",
+  "920475",
+  "920476",
+  "920478",
+  "920489",
+  "920491",
+  "920493",
+  "920496",
+  "920504",
+  "920505",
+  "920508",
+  "920509",
+  "920510",
+  "920519",
+  "920522",
+  "920523",
+  "920526",
+  "920527",
+  "920533",
+  "920541",
+  "920547",
+  "920553",
+  "920556",
+  "920564",
+  "920566",
+  "920570",
+  "920571",
+  "920575",
+  "920576",
+  "920578",
+  "920579",
+  "920580",
+  "920592",
+  "920593",
+  "920599",
+  "920608",
+  "920627",
+  "920634",
+  "920639",
+  "920640",
+  "920641",
+  "920642",
+  "920651",
+  "920656",
+  "920662",
+  "920663",
+  "920665",
+  "920670",
+  "920675",
+  "920679",
+  "920682",
+  "920685",
+  "920689",
+  "920690",
+  "920693",
+  "920694",
+  "920699",
+  "920701",
+  "920703",
+  "920706",
+  "920717",
+  "920718",
+  "920719",
+  "920720",
+  "920725",
+  "920726",
+  "920729",
+  "920735",
+  "920748",
+  "920751",
+  "920753",
+  "920765",
+  "920768",
+  "920770",
+  "920779",
+  "920781",
+  "920786",
+  "920790",
+  "920792",
+  "920799",
+  "920802",
+  "920806",
+  "920807",
+  "920808",
+  "920809",
+  "920810",
+  "920819",
+  "920821",
+  "920826",
+  "920832",
+  "920833",
+  "920834",
+  "920837",
+  "920839",
+  "920855",
+  "920856",
+  "920857",
+  "920866",
+  "920870",
+  "920871",
+  "920873",
+  "920876",
+  "920879",
+  "920885",
+  "920892",
+  "920895",
+  "920896",
+  "920906",
+  "920914",
+  "920924",
+  "920925",
+  "920926",
+  "920931",
+  "920932",
+  "920942",
+  "920943",
+  "920946",
+  "920950",
+  "920953",
+  "920957",
+  "920961",
+  "920964",
+  "920970",
+  "920971",
+  "920974",
+  "920976",
+  "920978",
+  "920981",
+  "920982",
+  "920985",
+  "920992"
+ ]
+}

@@ -1,0 +1,133 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-11-23T21:09:25",
+  "paper_start": "2026-11-18",
+  "horizon": 5,
+  "min_orders": 30,
+  "wilson_lower_bar": 0.5,
+  "n_accounts": 6,
+  "n_ranked": 0,
+  "pooled_orders": {
+    "right": 0,
+    "wrong": 0,
+    "pending": 5,
+    "no_data": 0,
+    "unscored": 0,
+    "hit_rate": null,
+    "wilson95": [
+      0.0,
+      1.0
+    ]
+  },
+  "rows": [
+    {
+      "account_id": "A-trend-guard",
+      "strategy": "trend-guard",
+      "n_orders": 0,
+      "n_judged": 0,
+      "n_right": 0,
+      "n_pending": 0,
+      "n_no_data": 0,
+      "hit_rate": null,
+      "wilson_lower": null,
+      "wilson_upper": null,
+      "expectancy": null,
+      "account_judgement": "pending",
+      "verdict": "不建议晋级",
+      "reasons": [
+        "样本不足：已判定 0 笔 < 门槛 30 笔"
+      ]
+    },
+    {
+      "account_id": "B-inv-vol",
+      "strategy": "inv-vol",
+      "n_orders": 0,
+      "n_judged": 0,
+      "n_right": 0,
+      "n_pending": 0,
+      "n_no_data": 0,
+      "hit_rate": null,
+      "wilson_lower": null,
+      "wilson_upper": null,
+      "expectancy": null,
+      "account_judgement": "pending",
+      "verdict": "不建议晋级",
+      "reasons": [
+        "样本不足：已判定 0 笔 < 门槛 30 笔"
+      ]
+    },
+    {
+      "account_id": "C-dual-momentum",
+      "strategy": "dual-momentum",
+      "n_orders": 0,
+      "n_judged": 0,
+      "n_right": 0,
+      "n_pending": 0,
+      "n_no_data": 0,
+      "hit_rate": null,
+      "wilson_lower": null,
+      "wilson_upper": null,
+      "expectancy": null,
+      "account_judgement": "pending",
+      "verdict": "不建议晋级",
+      "reasons": [
+        "样本不足：已判定 0 笔 < 门槛 30 笔"
+      ]
+    },
+    {
+      "account_id": "E-advice",
+      "strategy": "",
+      "n_orders": 5,
+      "n_judged": 0,
+      "n_right": 0,
+      "n_pending": 5,
+      "n_no_data": 0,
+      "hit_rate": null,
+      "wilson_lower": null,
+      "wilson_upper": null,
+      "expectancy": null,
+      "account_judgement": "pending",
+      "verdict": "不建议晋级",
+      "reasons": [
+        "样本不足：已判定 0 笔 < 门槛 30 笔"
+      ]
+    },
+    {
+      "account_id": "F-pool-fund",
+      "strategy": "dual-momentum",
+      "n_orders": 0,
+      "n_judged": 0,
+      "n_right": 0,
+      "n_pending": 0,
+      "n_no_data": 0,
+      "hit_rate": null,
+      "wilson_lower": null,
+      "wilson_upper": null,
+      "expectancy": null,
+      "account_judgement": "pending",
+      "verdict": "不建议晋级",
+      "reasons": [
+        "样本不足：已判定 0 笔 < 门槛 30 笔"
+      ]
+    },
+    {
+      "account_id": "S-pool-stock",
+      "strategy": "dual-momentum",
+      "n_orders": 0,
+      "n_judged": 0,
+      "n_right": 0,
+      "n_pending": 0,
+      "n_no_data": 0,
+      "hit_rate": null,
+      "wilson_lower": null,
+      "wilson_upper": null,
+      "expectancy": null,
+      "account_judgement": "pending",
+      "verdict": "不建议晋级",
+      "reasons": [
+        "样本不足：已判定 0 笔 < 门槛 30 笔"
+      ]
+    }
+  ],
+  "note": "按 Wilson 95% 下界排序（不是命中率），样本不足/下界<0.5/前向期望≤0 一律「不建议晋级」。榜单只是预筛：晋级仍必须通过 admission（ACCEPT_DSR=0.95），且样本外只评估一次。"
+}

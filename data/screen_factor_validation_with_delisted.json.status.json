@@ -1,0 +1,19 @@
+{
+  "artifact": "screen_factor_validation_with_delisted.json",
+  "path": "data\\screen_factor_validation_with_delisted.json",
+  "status": "contains_consumed_holdout",
+  "status_label": "含已消费 holdout",
+  "holdout_window": [
+    "2025-01-01",
+    "2026-10-15"
+  ],
+  "evidence": {
+    "max_date_in_file": "2026-11-19",
+    "holdout_overlap": true
+  },
+  "sha256": "66acd6a19bcd6d7a652558cb2b438bcfe875dd858067cbc1803de7ff42ff320d",
+  "size_bytes": 4056,
+  "marked_at": "2026-11-19T20:38:33",
+  "note": "文件内容覆盖 2025-01-01 起的 holdout 区间，不能作为独立样本外证据；结论只能用于回溯性描述，晋级一律走前向纸面跟踪。",
+  "original_modified": false
+}

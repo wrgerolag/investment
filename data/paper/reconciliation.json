@@ -1,0 +1,918 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-11-23T21:09:25",
+  "paper_start": "2026-11-18",
+  "n_dates": 4,
+  "n_records": 24,
+  "summary": {
+    "1": {
+      "orders": {
+        "right": 0,
+        "wrong": 2,
+        "pending": 3,
+        "no_data": 0,
+        "unscored": 0,
+        "hit_rate": 0.0,
+        "wilson95": [
+          0.0,
+          0.6576
+        ]
+      },
+      "accounts": {
+        "right": 2,
+        "wrong": 16,
+        "pending": 6,
+        "hit_rate": 0.1111,
+        "wilson95": [
+          0.031,
+          0.328
+        ]
+      },
+      "backfilled_records": 14,
+      "trading_day_basis": true
+    },
+    "5": {
+      "orders": {
+        "right": 0,
+        "wrong": 0,
+        "pending": 5,
+        "no_data": 0,
+        "unscored": 0,
+        "hit_rate": null,
+        "wilson95": [
+          0.0,
+          1.0
+        ]
+      },
+      "accounts": {
+        "right": 0,
+        "wrong": 0,
+        "pending": 24,
+        "hit_rate": null,
+        "wilson95": [
+          0.0,
+          1.0
+        ]
+      },
+      "backfilled_records": 14,
+      "trading_day_basis": true
+    },
+    "20": {
+      "orders": {
+        "right": 0,
+        "wrong": 0,
+        "pending": 5,
+        "no_data": 0,
+        "unscored": 0,
+        "hit_rate": null,
+        "wilson95": [
+          0.0,
+          1.0
+        ]
+      },
+      "accounts": {
+        "right": 0,
+        "wrong": 0,
+        "pending": 24,
+        "hit_rate": null,
+        "wilson95": [
+          0.0,
+          1.0
+        ]
+      },
+      "backfilled_records": 14,
+      "trading_day_basis": true
+    }
+  },
+  "details": [
+    {
+      "account_id": "A-trend-guard",
+      "trade_date": "2026-11-18",
+      "horizon": 1,
+      "kind": "account",
+      "forward_return": 0.0,
+      "judgement": "wrong",
+      "backfilled": true
+    },
+    {
+      "account_id": "A-trend-guard",
+      "trade_date": "2026-11-18",
+      "horizon": 5,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": true
+    },
+    {
+      "account_id": "A-trend-guard",
+      "trade_date": "2026-11-18",
+      "horizon": 20,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": true
+    },
+    {
+      "account_id": "A-trend-guard",
+      "trade_date": "2026-11-19",
+      "horizon": 1,
+      "kind": "account",
+      "forward_return": 0.0,
+      "judgement": "wrong",
+      "backfilled": false
+    },
+    {
+      "account_id": "A-trend-guard",
+      "trade_date": "2026-11-19",
+      "horizon": 5,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": false
+    },
+    {
+      "account_id": "A-trend-guard",
+      "trade_date": "2026-11-19",
+      "horizon": 20,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": false
+    },
+    {
+      "account_id": "A-trend-guard",
+      "trade_date": "2026-11-20",
+      "horizon": 1,
+      "kind": "account",
+      "forward_return": 0.0,
+      "judgement": "wrong",
+      "backfilled": true
+    },
+    {
+      "account_id": "A-trend-guard",
+      "trade_date": "2026-11-20",
+      "horizon": 5,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": true
+    },
+    {
+      "account_id": "A-trend-guard",
+      "trade_date": "2026-11-20",
+      "horizon": 20,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": true
+    },
+    {
+      "account_id": "A-trend-guard",
+      "trade_date": "2026-11-23",
+      "horizon": 1,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": false
+    },
+    {
+      "account_id": "A-trend-guard",
+      "trade_date": "2026-11-23",
+      "horizon": 5,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": false
+    },
+    {
+      "account_id": "A-trend-guard",
+      "trade_date": "2026-11-23",
+      "horizon": 20,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": false
+    },
+    {
+      "account_id": "B-inv-vol",
+      "trade_date": "2026-11-18",
+      "horizon": 1,
+      "kind": "account",
+      "forward_return": -0.000104,
+      "judgement": "wrong",
+      "backfilled": true
+    },
+    {
+      "account_id": "B-inv-vol",
+      "trade_date": "2026-11-18",
+      "horizon": 5,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": true
+    },
+    {
+      "account_id": "B-inv-vol",
+      "trade_date": "2026-11-18",
+      "horizon": 20,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": true
+    },
+    {
+      "account_id": "B-inv-vol",
+      "trade_date": "2026-11-19",
+      "horizon": 1,
+      "kind": "account",
+      "forward_return": 0.000188,
+      "judgement": "right",
+      "backfilled": false
+    },
+    {
+      "account_id": "B-inv-vol",
+      "trade_date": "2026-11-19",
+      "horizon": 5,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": false
+    },
+    {
+      "account_id": "B-inv-vol",
+      "trade_date": "2026-11-19",
+      "horizon": 20,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": false
+    },
+    {
+      "account_id": "B-inv-vol",
+      "trade_date": "2026-11-20",
+      "horizon": 1,
+      "kind": "account",
+      "forward_return": -0.000124,
+      "judgement": "wrong",
+      "backfilled": true
+    },
+    {
+      "account_id": "B-inv-vol",
+      "trade_date": "2026-11-20",
+      "horizon": 5,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": true
+    },
+    {
+      "account_id": "B-inv-vol",
+      "trade_date": "2026-11-20",
+      "horizon": 20,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": true
+    },
+    {
+      "account_id": "B-inv-vol",
+      "trade_date": "2026-11-23",
+      "horizon": 1,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": false
+    },
+    {
+      "account_id": "B-inv-vol",
+      "trade_date": "2026-11-23",
+      "horizon": 5,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": false
+    },
+    {
+      "account_id": "B-inv-vol",
+      "trade_date": "2026-11-23",
+      "horizon": 20,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": false
+    },
+    {
+      "account_id": "C-dual-momentum",
+      "trade_date": "2026-11-18",
+      "horizon": 1,
+      "kind": "account",
+      "forward_return": 0.001558,
+      "judgement": "right",
+      "backfilled": true
+    },
+    {
+      "account_id": "C-dual-momentum",
+      "trade_date": "2026-11-18",
+      "horizon": 5,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": true
+    },
+    {
+      "account_id": "C-dual-momentum",
+      "trade_date": "2026-11-18",
+      "horizon": 20,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": true
+    },
+    {
+      "account_id": "C-dual-momentum",
+      "trade_date": "2026-11-19",
+      "horizon": 1,
+      "kind": "account",
+      "forward_return": -0.003111,
+      "judgement": "wrong",
+      "backfilled": false
+    },
+    {
+      "account_id": "C-dual-momentum",
+      "trade_date": "2026-11-19",
+      "horizon": 5,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": false
+    },
+    {
+      "account_id": "C-dual-momentum",
+      "trade_date": "2026-11-19",
+      "horizon": 20,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": false
+    },
+    {
+      "account_id": "C-dual-momentum",
+      "trade_date": "2026-11-20",
+      "horizon": 1,
+      "kind": "account",
+      "forward_return": -0.000142,
+      "judgement": "wrong",
+      "backfilled": true
+    },
+    {
+      "account_id": "C-dual-momentum",
+      "trade_date": "2026-11-20",
+      "horizon": 5,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": true
+    },
+    {
+      "account_id": "C-dual-momentum",
+      "trade_date": "2026-11-20",
+      "horizon": 20,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": true
+    },
+    {
+      "account_id": "C-dual-momentum",
+      "trade_date": "2026-11-23",
+      "horizon": 1,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": false
+    },
+    {
+      "account_id": "C-dual-momentum",
+      "trade_date": "2026-11-23",
+      "horizon": 5,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": false
+    },
+    {
+      "account_id": "C-dual-momentum",
+      "trade_date": "2026-11-23",
+      "horizon": 20,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": false
+    },
+    {
+      "account_id": "E-advice",
+      "trade_date": "2026-11-18",
+      "horizon": 1,
+      "kind": "account",
+      "forward_return": -0.000622,
+      "judgement": "wrong",
+      "backfilled": true
+    },
+    {
+      "account_id": "E-advice",
+      "trade_date": "2026-11-18",
+      "horizon": 5,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": true
+    },
+    {
+      "account_id": "E-advice",
+      "trade_date": "2026-11-18",
+      "horizon": 20,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": true
+    },
+    {
+      "account_id": "E-advice",
+      "trade_date": "2026-11-19",
+      "horizon": 1,
+      "kind": "order",
+      "code": "603276",
+      "asset_type": "stock",
+      "side": "buy",
+      "forward_return": -0.065999,
+      "judgement": "wrong",
+      "backfilled": false
+    },
+    {
+      "account_id": "E-advice",
+      "trade_date": "2026-11-19",
+      "horizon": 1,
+      "kind": "account",
+      "forward_return": -0.003893,
+      "judgement": "wrong",
+      "backfilled": false
+    },
+    {
+      "account_id": "E-advice",
+      "trade_date": "2026-11-19",
+      "horizon": 5,
+      "kind": "order",
+      "code": "603276",
+      "asset_type": "stock",
+      "side": "buy",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": false
+    },
+    {
+      "account_id": "E-advice",
+      "trade_date": "2026-11-19",
+      "horizon": 5,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": false
+    },
+    {
+      "account_id": "E-advice",
+      "trade_date": "2026-11-19",
+      "horizon": 20,
+      "kind": "order",
+      "code": "603276",
+      "asset_type": "stock",
+      "side": "buy",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": false
+    },
+    {
+      "account_id": "E-advice",
+      "trade_date": "2026-11-19",
+      "horizon": 20,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": false
+    },
+    {
+      "account_id": "E-advice",
+      "trade_date": "2026-11-20",
+      "horizon": 1,
+      "kind": "order",
+      "code": "603276",
+      "asset_type": "stock",
+      "side": "sell",
+      "forward_return": 0.037855,
+      "judgement": "wrong",
+      "backfilled": true
+    },
+    {
+      "account_id": "E-advice",
+      "trade_date": "2026-11-20",
+      "horizon": 1,
+      "kind": "account",
+      "forward_return": -0.002175,
+      "judgement": "wrong",
+      "backfilled": true
+    },
+    {
+      "account_id": "E-advice",
+      "trade_date": "2026-11-20",
+      "horizon": 5,
+      "kind": "order",
+      "code": "603276",
+      "asset_type": "stock",
+      "side": "sell",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": true
+    },
+    {
+      "account_id": "E-advice",
+      "trade_date": "2026-11-20",
+      "horizon": 5,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": true
+    },
+    {
+      "account_id": "E-advice",
+      "trade_date": "2026-11-20",
+      "horizon": 20,
+      "kind": "order",
+      "code": "603276",
+      "asset_type": "stock",
+      "side": "sell",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": true
+    },
+    {
+      "account_id": "E-advice",
+      "trade_date": "2026-11-20",
+      "horizon": 20,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": true
+    },
+    {
+      "account_id": "E-advice",
+      "trade_date": "2026-11-23",
+      "horizon": 1,
+      "kind": "order",
+      "code": "601728",
+      "asset_type": "stock",
+      "side": "buy",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": false
+    },
+    {
+      "account_id": "E-advice",
+      "trade_date": "2026-11-23",
+      "horizon": 1,
+      "kind": "order",
+      "code": "601816",
+      "asset_type": "stock",
+      "side": "buy",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": false
+    },
+    {
+      "account_id": "E-advice",
+      "trade_date": "2026-11-23",
+      "horizon": 1,
+      "kind": "order",
+      "code": "601985",
+      "asset_type": "stock",
+      "side": "buy",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": false
+    },
+    {
+      "account_id": "E-advice",
+      "trade_date": "2026-11-23",
+      "horizon": 1,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": false
+    },
+    {
+      "account_id": "E-advice",
+      "trade_date": "2026-11-23",
+      "horizon": 5,
+      "kind": "order",
+      "code": "601728",
+      "asset_type": "stock",
+      "side": "buy",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": false
+    },
+    {
+      "account_id": "E-advice",
+      "trade_date": "2026-11-23",
+      "horizon": 5,
+      "kind": "order",
+      "code": "601816",
+      "asset_type": "stock",
+      "side": "buy",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": false
+    },
+    {
+      "account_id": "E-advice",
+      "trade_date": "2026-11-23",
+      "horizon": 5,
+      "kind": "order",
+      "code": "601985",
+      "asset_type": "stock",
+      "side": "buy",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": false
+    },
+    {
+      "account_id": "E-advice",
+      "trade_date": "2026-11-23",
+      "horizon": 5,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": false
+    },
+    {
+      "account_id": "E-advice",
+      "trade_date": "2026-11-23",
+      "horizon": 20,
+      "kind": "order",
+      "code": "601728",
+      "asset_type": "stock",
+      "side": "buy",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": false
+    },
+    {
+      "account_id": "E-advice",
+      "trade_date": "2026-11-23",
+      "horizon": 20,
+      "kind": "order",
+      "code": "601816",
+      "asset_type": "stock",
+      "side": "buy",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": false
+    },
+    {
+      "account_id": "E-advice",
+      "trade_date": "2026-11-23",
+      "horizon": 20,
+      "kind": "order",
+      "code": "601985",
+      "asset_type": "stock",
+      "side": "buy",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": false
+    },
+    {
+      "account_id": "E-advice",
+      "trade_date": "2026-11-23",
+      "horizon": 20,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": false
+    },
+    {
+      "account_id": "F-pool-fund",
+      "trade_date": "2026-11-18",
+      "horizon": 1,
+      "kind": "account",
+      "forward_return": -0.000432,
+      "judgement": "wrong",
+      "backfilled": true
+    },
+    {
+      "account_id": "F-pool-fund",
+      "trade_date": "2026-11-18",
+      "horizon": 5,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": true
+    },
+    {
+      "account_id": "F-pool-fund",
+      "trade_date": "2026-11-18",
+      "horizon": 20,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": true
+    },
+    {
+      "account_id": "F-pool-fund",
+      "trade_date": "2026-11-19",
+      "horizon": 1,
+      "kind": "account",
+      "forward_return": -0.008987,
+      "judgement": "wrong",
+      "backfilled": true
+    },
+    {
+      "account_id": "F-pool-fund",
+      "trade_date": "2026-11-19",
+      "horizon": 5,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": true
+    },
+    {
+      "account_id": "F-pool-fund",
+      "trade_date": "2026-11-19",
+      "horizon": 20,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": true
+    },
+    {
+      "account_id": "F-pool-fund",
+      "trade_date": "2026-11-20",
+      "horizon": 1,
+      "kind": "account",
+      "forward_return": -0.013317,
+      "judgement": "wrong",
+      "backfilled": true
+    },
+    {
+      "account_id": "F-pool-fund",
+      "trade_date": "2026-11-20",
+      "horizon": 5,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": true
+    },
+    {
+      "account_id": "F-pool-fund",
+      "trade_date": "2026-11-20",
+      "horizon": 20,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": true
+    },
+    {
+      "account_id": "F-pool-fund",
+      "trade_date": "2026-11-23",
+      "horizon": 1,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": false
+    },
+    {
+      "account_id": "F-pool-fund",
+      "trade_date": "2026-11-23",
+      "horizon": 5,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": false
+    },
+    {
+      "account_id": "F-pool-fund",
+      "trade_date": "2026-11-23",
+      "horizon": 20,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": false
+    },
+    {
+      "account_id": "S-pool-stock",
+      "trade_date": "2026-11-18",
+      "horizon": 1,
+      "kind": "account",
+      "forward_return": 0.0,
+      "judgement": "wrong",
+      "backfilled": true
+    },
+    {
+      "account_id": "S-pool-stock",
+      "trade_date": "2026-11-18",
+      "horizon": 5,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": true
+    },
+    {
+      "account_id": "S-pool-stock",
+      "trade_date": "2026-11-18",
+      "horizon": 20,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": true
+    },
+    {
+      "account_id": "S-pool-stock",
+      "trade_date": "2026-11-19",
+      "horizon": 1,
+      "kind": "account",
+      "forward_return": 0.0,
+      "judgement": "wrong",
+      "backfilled": true
+    },
+    {
+      "account_id": "S-pool-stock",
+      "trade_date": "2026-11-19",
+      "horizon": 5,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": true
+    },
+    {
+      "account_id": "S-pool-stock",
+      "trade_date": "2026-11-19",
+      "horizon": 20,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": true
+    },
+    {
+      "account_id": "S-pool-stock",
+      "trade_date": "2026-11-20",
+      "horizon": 1,
+      "kind": "account",
+      "forward_return": 0.0,
+      "judgement": "wrong",
+      "backfilled": true
+    },
+    {
+      "account_id": "S-pool-stock",
+      "trade_date": "2026-11-20",
+      "horizon": 5,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": true
+    },
+    {
+      "account_id": "S-pool-stock",
+      "trade_date": "2026-11-20",
+      "horizon": 20,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": true
+    },
+    {
+      "account_id": "S-pool-stock",
+      "trade_date": "2026-11-23",
+      "horizon": 1,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": false
+    },
+    {
+      "account_id": "S-pool-stock",
+      "trade_date": "2026-11-23",
+      "horizon": 5,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": false
+    },
+    {
+      "account_id": "S-pool-stock",
+      "trade_date": "2026-11-23",
+      "horizon": 20,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": false
+    }
+  ],
+  "note": "hit_rate 只在已到期样本上计算；pending 不计入分母。观察期按真实交易日推进，不受补记时间影响。backfilled=True 的记录是事后按历史行情补记，不是当日实时冻结。"
+}

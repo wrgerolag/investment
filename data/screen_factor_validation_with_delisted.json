@@ -1,0 +1,163 @@
+{
+  "generated_at": "2026-11-19T11:53:11+00:00",
+  "source": "daily_bars(adjust=qfq) 2023-01-01 起",
+  "forward_days": 20,
+  "min_cross_section": 200,
+  "survivorship": {
+    "enabled": true,
+    "delisted_known": 368,
+    "delisted_since_2023": 158,
+    "delisted_with_bars": 244,
+    "delisted_missing_bars": 124,
+    "codes_cut": 158,
+    "cells_masked": 828702,
+    "method": "按 instruments.list_date / instrument_delistings.delist_date 逐日裁剪；不使用今天的 status 回溯历史",
+    "codes_in_panel": 7045
+  },
+  "holdout_access": {
+    "start": "2023-01-01",
+    "end": "2026-11-19",
+    "holdout_overlap": true,
+    "holdout_window": [
+      "2025-01-01",
+      "2026-10-15"
+    ],
+    "purpose": "筛选因子 IC 诊断（含 holdout 区间，只读、不选参）",
+    "caller": "validate_screen_factors.py",
+    "allowed": true,
+    "at": "2026-11-19T19:52:52+08:00",
+    "params_hash": null,
+    "stamp": "fd0d57c211ae85ed",
+    "log": "D:\\code\\investment\\data\\holdout_access.log"
+  },
+  "caveat": "用日线重算的等价因子，不是 universe.ret_* 的历史回放；结论只说明这些动量窗口在本样本的横截面预测力，不能替代策略回测。",
+  "sections": [
+    {
+      "date": "2024-03-27",
+      "n": 5971,
+      "ret_1m": -0.2002,
+      "ret_3m": 0.2957,
+      "ret_6m": 0.1953,
+      "ret_1y": 0.1727
+    },
+    {
+      "date": "2024-06-21",
+      "n": 5987,
+      "ret_1m": 0.0381,
+      "ret_3m": 0.0865,
+      "ret_6m": 0.1232,
+      "ret_1y": 0.1097
+    },
+    {
+      "date": "2024-09-09",
+      "n": 6027,
+      "ret_1m": -0.0484,
+      "ret_3m": -0.1219,
+      "ret_6m": -0.1875,
+      "ret_1y": -0.2305
+    },
+    {
+      "date": "2024-12-05",
+      "n": 6103,
+      "ret_1m": -0.138,
+      "ret_3m": -0.4505,
+      "ret_6m": -0.3699,
+      "ret_1y": 0.1611
+    },
+    {
+      "date": "2025-03-04",
+      "n": 6175,
+      "ret_1m": -0.3162,
+      "ret_3m": -0.1132,
+      "ret_6m": -0.3484,
+      "ret_1y": -0.2031
+    },
+    {
+      "date": "2025-05-27",
+      "n": 6271,
+      "ret_1m": -0.0035,
+      "ret_3m": -0.1636,
+      "ret_6m": -0.1494,
+      "ret_1y": -0.0002
+    },
+    {
+      "date": "2025-08-14",
+      "n": 6374,
+      "ret_1m": -0.0016,
+      "ret_3m": -0.0582,
+      "ret_6m": -0.1185,
+      "ret_1y": -0.0226
+    },
+    {
+      "date": "2025-11-10",
+      "n": 6478,
+      "ret_1m": -0.0415,
+      "ret_3m": -0.061,
+      "ret_6m": -0.0583,
+      "ret_1y": -0.0218
+    },
+    {
+      "date": "2026-01-29",
+      "n": 6567,
+      "ret_1m": -0.0556,
+      "ret_3m": -0.0425,
+      "ret_6m": -0.0557,
+      "ret_1y": -0.032
+    },
+    {
+      "date": "2026-04-28",
+      "n": 6656,
+      "ret_1m": 0.2898,
+      "ret_3m": 0.2441,
+      "ret_6m": 0.1574,
+      "ret_1y": 0.1771
+    },
+    {
+      "date": "2026-07-21",
+      "n": 6783,
+      "ret_1m": -0.6568,
+      "ret_3m": -0.3816,
+      "ret_6m": -0.2085,
+      "ret_1y": 0.0699
+    },
+    {
+      "date": "2026-10-15",
+      "n": 6884,
+      "ret_1m": 0.0934,
+      "ret_3m": -0.0403,
+      "ret_6m": -0.1099,
+      "ret_1y": -0.2433
+    }
+  ],
+  "summary": {
+    "ret_1m": {
+      "n_sections": 12,
+      "mean_ic": -0.0867,
+      "std_ic": 0.2339,
+      "t_stat": -1.284,
+      "positive_ratio": 0.25
+    },
+    "ret_3m": {
+      "n_sections": 12,
+      "mean_ic": -0.0672,
+      "std_ic": 0.2161,
+      "t_stat": -1.077,
+      "positive_ratio": 0.25
+    },
+    "ret_6m": {
+      "n_sections": 12,
+      "mean_ic": -0.0942,
+      "std_ic": 0.1818,
+      "t_stat": -1.795,
+      "positive_ratio": 0.25
+    },
+    "ret_1y": {
+      "n_sections": 12,
+      "mean_ic": -0.0053,
+      "std_ic": 0.1535,
+      "t_stat": -0.118,
+      "positive_ratio": 0.417
+    }
+  },
+  "conclusion": "任一因子 |t| < 2 即无显著证据支持其有横截面预测力；此时 score_candidate 的分数应被当作排序启发式，而不是预期收益估计。"
+}

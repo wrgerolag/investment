@@ -1,0 +1,116 @@
+{
+  "generated_at": "2026-11-20T10:04:16",
+  "database": "ashare_fund",
+  "baseline": {
+    "rows": 18977642,
+    "codes": 7168,
+    "min_trade_date": "1990-12-19",
+    "max_trade_date": "2026-11-19",
+    "sum_volume": "481454126566909.14",
+    "sum_amount": "4598926587604911.73"
+  },
+  "per_adjust": [
+    {
+      "adjust": "none",
+      "rows": 9623,
+      "codes": 5,
+      "min_d": "2005-01-04",
+      "max_d": "2026-11-19"
+    },
+    {
+      "adjust": "qfq",
+      "rows": 18968019,
+      "codes": 7166,
+      "min_d": "1990-12-19",
+      "max_d": "2026-11-19"
+    }
+  ],
+  "projection": [
+    {
+      "asset_type": "stock",
+      "rows": 17469906,
+      "codes": 5472
+    },
+    {
+      "asset_type": "etf",
+      "rows": 1498115,
+      "codes": 1694
+    },
+    {
+      "asset_type": "index",
+      "rows": 9621,
+      "codes": 3
+    }
+  ],
+  "code_000905": [
+    {
+      "adjust": "none",
+      "rows": 5313,
+      "min_d": "2005-01-04",
+      "max_d": "2026-11-19",
+      "min_close": "696.848000",
+      "max_close": "11545.890000",
+      "avg_volume": "8861075790",
+      "sources": "baostock"
+    },
+    {
+      "adjust": "qfq",
+      "rows": 515,
+      "min_d": "2024-10-08",
+      "max_d": "2026-11-18",
+      "min_close": "5.972206",
+      "max_close": "15.681071",
+      "avg_volume": "27969105",
+      "sources": "baostock"
+    }
+  ],
+  "bug_sentiment": {
+    "sql_before_pick": "DISTINCT ON (code) ORDER BY code, adjust  -> picks 'none'",
+    "day_2026_11_19": [
+      {
+        "code": "000905",
+        "name": "厦门港务",
+        "pct_chg": "-0.481649",
+        "adjust": "none",
+        "trade_date": "2026-11-19"
+      }
+    ],
+    "day_2026_11_18": [
+      {
+        "code": "000905",
+        "name": "厦门港务",
+        "pct_chg": "-0.012661",
+        "adjust": "none",
+        "trade_date": "2026-11-18"
+      }
+    ]
+  },
+  "bug_sync_depth": {
+    "first_day": "2005-01-04",
+    "last_day": "2026-11-19",
+    "bars": 5828
+  },
+  "universe_stock_series_000905": {
+    "actual_query_has_adjust_qfq": {
+      "bars": 515,
+      "first_day": "2024-10-08",
+      "last_day": "2026-11-18",
+      "last_close": "7.730000"
+    },
+    "fallback_without_adjust_would_mix": {
+      "bars": 5828,
+      "first_day": "2005-01-04",
+      "last_day": "2026-11-19",
+      "last_close": "6251.957800"
+    }
+  },
+  "portfolio_latest_000905": {
+    "code": "000905",
+    "trade_date": "2026-11-19",
+    "close": "6251.957800"
+  },
+  "execution_evidence": {
+    "python_processes": "none",
+    "web_listener_8848": "none"
+  }
+}

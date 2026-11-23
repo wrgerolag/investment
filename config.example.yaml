@@ -1,0 +1,479 @@
+# ============================================================================
+# ashare-fund-copilot 配置模板
+#
+# 用法：
+#   Windows:      copy config.example.yaml config.yaml
+#   macOS/Linux:  cp config.example.yaml config.yaml
+# 然后至少修改 database.password。
+#
+# 安全建议：不要把真实口令写进本文件（config.yaml 已加入 .gitignore）。
+#   更推荐用环境变量覆盖：
+#       PowerShell 临时：  $env:AFC_DATABASE__PASSWORD="你的口令"
+#       持久化：           在项目根目录建 .env，写 AFC_DATABASE__PASSWORD=你的口令
+#   任意字段都能这样覆盖，规则是 AFC_ + 字段路径（嵌套用 __ 分隔），例如：
+#       $env:AFC_DATA_SOURCES__PRIORITY='["baostock","akshare"]'
+#       $env:AFC_WEB__PORT="9000"
+# ============================================================================
+
+# 数据起点：首次运行（init-db 后的第一次 backfill）从这里开始全量拉取
+start_date: "2018-01-01"
+# 全部时间按此解释（定时任务、日报日期、时间戳）
+timezone: "Asia/Shanghai"
+
+# ---------------------------------------------------------------------------
+# 数据库：本机 PostgreSQL（不使用其他数据库）
+# ---------------------------------------------------------------------------
+database:
+  host: localhost
+  port: 5432
+  user: postgres
+  password: ""            # 留空则必须用 AFC_DATABASE__PASSWORD 提供
+  database: ashare_fund   # 业务库名，init-db 会自动创建
+  pool_size: 5            # 连接池常驻连接数
+  max_overflow: 10        # 高峰允许临时溢出的连接数
+  pool_timeout: 30
+  pool_recycle: 1800
+  echo: false             # true 时打印所有 SQL（调试用）
+
+# ---------------------------------------------------------------------------
+# 自选池：A 股为主，基金为辅
+#   stocks  -> 个股（6 位代码，可写 000001 / sz000001 / 000001.SZ，自动归一化）
+#   etfs    -> 场内 ETF / LOF
+#   funds   -> 场外基金（按净值口径统计）
+#   indices -> 指数（市场温度评分需要，默认留空则用沪深300 + 中证500）
+# ---------------------------------------------------------------------------
+watchlist:
+  stocks: ["000001", "600519"]
+  etfs: ["510300", "510500"]
+  funds: ["110022", "161725"]
+  indices: ["000300", "000905"]
+
+# ---------------------------------------------------------------------------
+# 定时任务（Asia/Shanghai）
+# ---------------------------------------------------------------------------
+schedule:
+  enabled: true
+  # 下面 5 个时间有**先后依赖**，顺序不能乱：
+  #   行情同步 -> 市场评分 -> 模拟仓推进 -> 日报
+  # 模拟仓推进必须晚于市场评分，否则它用的是昨天的市场状态。
+  # 这一点**不会报错**、只会让结果悄悄变错，所以程序会在配置校验时直接拦住
+  # 顺序写错的组合（见 ScheduleSettings._check_order）。
+  update_time: "15:30"    # 收盘后增量更新：日线 / 指数 / ETF / 基金净值
+  score_time: "16:00"     # 计算市场温度 + 生成信号
+  news_time: "16:05"      # 抓取当日消息面（需早于 report_time，否则日报没有当日消息面）
+  news_extra_times:       # 补充采集时点。快讯源只给"最新 N 条"、无日期回溯，
+    - "10:05"             # 当天没开机就永久丢一天，所以一天多试几次。
+    - "12:05"
+    - "14:05"
+    - "20:05"
+  sim_time: "16:15"       # 推进多策略模拟仓到最新交易日（需晚于 score_time）
+  plan_time: "16:20"      # 生成可执行交易计划：持仓调仓 + 每日股票 + 每周基金
+                          # （需晚于 sim_time——它要用当天行情算 ATR、
+                          #  用当天市场温度定仓位预算，早于评分就会整天用昨天的价格）
+  report_time: "18:10"    # 生成每日报告（18 点后，排在谷时事件抽取之后；会内嵌当天的交易计划）
+  llm_time: "18:05"       # 谷时抽取事件 + 物化因子（18:00 后单价减半；llm 关闭时跳过）
+  run_on_start: true      # 启动时立即执行一次补全检查（并顺带把模拟仓追平）
+
+# ---------------------------------------------------------------------------
+# 风险预算：把「我能承受多少回撤」翻译成「每笔能亏多少」
+# ---------------------------------------------------------------------------
+# 为什么需要单独一节：
+#   「可接受 15-17 个点回撤」是一句**约束**，不是能直接下单的数字。
+#   它必须被翻译两遍：先定"同时被打掉时最多亏多少"，再摊到单笔。
+#
+#   单笔风险 = 可接受回撤 ÷ 计划持仓数 = 16% ÷ 8 = 2%
+#   （这个 2% 恰好等于海龟法则的 2% 规则，但它是**推导出来的**，不是抄的）
+#
+#   这两项直接决定每条推荐买多少股。改了容忍度，推荐数量会跟着变。
+risk_budget:
+  max_drawdown_tolerance: 0.16   # 可接受的最大回撤（0.16 = 16%）
+  planned_positions: 8           # 计划同时持有几个标的（用于把回撤摊到单笔）
+  # risk_per_trade_override: 0.02  # 想跳过推导、直接指定单笔风险时取消注释
+  max_weight_per_position: 0.20  # 单一标的最大权重（避免集中度风险）
+  max_positions: 12              # 组合层持仓硬上限
+
+# 出场 / 入场闸门 / 组合约束（F01-F08 的单一真源；所有项都有代码内置默认值）
+execution:
+  min_risk_reward: 1.5           # 盈亏比硬门槛，低于此值直接 blocked
+  stop_atr_multiple:
+    stock: 1.5
+    etf: 1.5
+    fund: 1.5
+    long_term_fund: 6.0
+  take_profit_ladder:            # [ATR 倍数, 卖出占初始仓位比例]
+    - [3.0, 0.33]
+    - [6.0, 0.33]
+  trailing_atr_multiple: 3.0
+  min_stop_pct:
+    equity: 0.02
+    fund: 0.01
+  entry_limit_slippage: 0.002
+  stop_confirm: "intraday"       # intraday / close
+  stop_confirm_buffer: 0.003
+  max_holding_days: null         # 时间止损；null = 关闭
+  breakeven_after_tier1: true    # 首档成交后止损上移到成本价（固定价，可提前挂）
+  trend_gate_enabled: true       # 下跌趋势/数据不足一律不开新仓
+  trend_ma_days: 60
+  volume_confirm_ratio: 1.0
+  overheat_ret_1y: 0.30
+  overheat_percentile: 0.85
+  overheat_action: "reject"      # reject / penalize
+  max_theme_weight: 0.25
+  correlation_window: 60
+  correlation_threshold: 0.80
+  missing_stop_risk_proxy: 0.15
+  equity_buffer: 1.0
+  temperature_gate_enabled: false
+
+# ---------------------------------------------------------------------------
+# 数据源：多源自动降级 + 限流
+#
+# 优先级说明（按本机 2026-10 实测结果排序）：
+#   baostock 独立数据源（证券宝），个股/ETF/指数日线稳定，作为日线首选
+#   akshare  覆盖面最广：交易日历与场外基金净值只有它有；日线走新浪链路同样可用
+#   efinance 与 akshare 同源（东方财富）；东财接口在部分网络下会被直接重置，
+#            因此排在最后，仅在其它源都失败时兜底
+# 实测结论：东方财富 push2his 接口在本机被重置（akshare 东财链路与 efinance 均失败），
+#           但 baostock 与 akshare 的新浪链路完全正常 —— 这正是坚持多源降级的意义。
+# ---------------------------------------------------------------------------
+data_sources:
+  priority: ["baostock", "akshare", "efinance"]
+  request_interval_seconds: 0.5   # 任意两次外部请求的最小间隔（防封 IP）
+  max_retries: 3                  # 单个请求最多重试次数（指数退避 + 抖动）
+  timeout_seconds: 15             # 单次请求超时
+  batch_size: 500                 # 长任务每 500 行提交一次事务
+
+  # 同花顺金融数据（可选增强源）。留空 api_key 就完全不生效。
+  # 只用于补免费源拿不到的数据：目前是基金「全市场同类排名」（4433 法则需要）。
+  # 申请：https://fuyao.aicubes.cn/admin
+  # 也支持环境变量：AFC_DATA_SOURCES__HITHINK__API_KEY=sk-fuyao-xxxx
+  hithink:
+    api_key: ""
+    base_url: "https://fuyao.aicubes.cn"
+    fund_rank_max_age_days: 5
+    min_peer_total: 30
+
+# ---------------------------------------------------------------------------
+# 策略参数
+# ---------------------------------------------------------------------------
+strategy:
+  adjust: "qfq"                   # 个股复权口径：qfq 前复权 / hfq 后复权 / none
+  ma_fast: 20                     # 双均线快线
+  ma_slow: 60                     # 双均线慢线
+  signal_confirm_days: 2          # 信号确认天数：交叉后需连续站上/跌破，减少闪烁
+  rebalance_every_trading_days: 20  # 每 20 个交易日检查一次再平衡
+  rebalance_drift_threshold: 0.15   # 单类资产权重偏离目标超过 15% 触发再平衡
+  max_single_weight: 0.20           # 单标的最大权重（风控提示）
+  backtest_initial_cash: 100000
+  backtest_fee_rate: 0.0003
+
+# ---------------------------------------------------------------------------
+# 市场温度评分权重（合计应为 1.0）与仓位映射
+# ---------------------------------------------------------------------------
+scoring:
+  trend_weight: 0.30       # 趋势：沪深300 / 中证500 与 20/60 日均线关系
+  volume_weight: 0.20      # 量能：全市场成交额 vs 20 日均值
+  valuation_weight: 0.20   # 估值：主要指数 PE/PB 历史分位
+  capital_weight: 0.15     # 资金：北向资金 / 两融余额变化
+  sentiment_weight: 0.15   # 情绪：涨跌家数比、涨停跌停数
+  attack_threshold: 70     # > 70 进攻：股票仓位上限 80%
+  defend_threshold: 40     # < 40 防守：股票不超过 30%，债券基金不低于 40%
+  attack_stock_cap: 0.80
+  defend_stock_cap: 0.30
+  defend_bond_floor: 0.40
+  cash_by_regime:                # 三档目标现金比例，权益 + 固收 + 现金 = 1
+    attack: 0.10
+    balance: 0.20
+    defend: 0.25
+
+# ---------------------------------------------------------------------------
+# 本地 Web 仪表盘
+# ---------------------------------------------------------------------------
+web:
+  host: "127.0.0.1"        # 只监听本机
+  port: 8848
+  title: "A股基金投资驾驶舱"
+  reload: false
+
+# ---------------------------------------------------------------------------
+# 交易成本（**请按你自己券商的真实费率修改**）
+#
+# 下面的默认值来自实际费率：股票 0.000085540、ETF 0.0001。
+# 其余项目按现行 A 股规则填写，改这里会直接影响所有回测与模拟仓结果。
+# ---------------------------------------------------------------------------
+trading:
+  stock_commission_rate: 0.000085540   # 股票佣金费率
+  etf_commission_rate: 0.0001          # ETF 佣金费率
+  # 最低佣金**按资产类型分开**，因为券商规则本来就不同。
+  # 用一个 min_commission 表达不了差别会算错成本：2 万元本金单笔约 2000 元，
+  # ETF 佣金只有 0.2 元；若实际有 5 元最低，成本会被低估 25 倍。
+  stock_min_commission: 5.0            # 股票：多数券商**不免五**
+  etf_min_commission: 0.0              # ETF：按基金对待，**免五**
+  fund_min_commission: 0.0             # 场外基金：**免五**（按比例收申赎费）
+  min_commission: 5.0                  # 兜底值（上面三项未覆盖时使用）
+  stamp_tax_rate: 0.0005               # 印花税：仅卖出，2023-08-28 起 0.0005
+  transfer_fee_rate: 0.00001           # 过户费：双边，仅股票
+  slippage_rate: 0.0005                # 滑点：买入上浮、卖出下浮（5 个基点）
+  fund_purchase_rate: 0.0015           # 场外基金申购费率（A 类/未标注类别）
+  fund_purchase_rate_c: 0.0            # C 类申购费率（通常免申购费）
+  fund_purchase_rate_e: 0.0            # E 类申购费率（平台份额，通常免申购费）
+  fund_redemption_rate: 0.005          # 场外基金**短期**赎回费率（持有 7~30 天，或持有期未知时保守按此扣）
+  fund_redemption_free_days: 30        # 持有满这么多自然日后赎回**免费**
+                                       # （持有期不足会一直按短期费率扣，把长持算贵）
+  fund_redemption_punitive_days: 7     # 持有不足这么多自然日按**惩罚性**赎回费（监管对短期申赎的要求）
+  fund_redemption_punitive_rate: 0.015 # 惩罚性赎回费率 1.5%（<7 天）；漏掉它会低估短期换手成本、让频繁申赎的策略期望虚高
+
+# ---------------------------------------------------------------------------
+# 多策略模拟仓（每个策略一份独立资金配额，互相隔离）
+#
+# 三个策略的定位：
+#   1. trend-guard   慢趋势跟踪+回撤止损   —— 时序择时，靠空仓避险
+#   2. inv-vol       逆波动率配置+动量闸门 —— 静态分散，不预测方向
+#   3. dual-momentum 双动量+波动率目标     —— 横截面轮动，相对强弱
+# 三者风险来源不同，并行跑才有对比意义。
+#
+# 详细来源、已识别缺陷与改造说明见 docs/STRATEGY_RESEARCH.md
+# ---------------------------------------------------------------------------
+simulation:
+  enabled: true
+  cash_per_strategy: 20000       # 每个策略的资金配额
+  start_date: "2020-01-02"       # 回测与补跑的业务起点
+  benchmark: "000300"            # 市场状态识别的基准指数
+  rebalance_band: 0.02           # 调仓死区：权重偏离不足 2% 不交易（省手续费）
+  cash_annual_yield: 0.0         # 现金日度无风险年化收益；0 = 保持历史口径
+  max_catchup_days: 400          # 单次补跑上限，超过要显式 --force
+  default_universe:              # 账户未单独指定 universe 时使用
+    - "510300"                   # 沪深300ETF
+    - "510500"                   # 中证500ETF
+    - "008163"                   # 南方标普红利低波50ETF联接A
+    - "110020"                   # 易方达沪深300ETF联接A
+    - "009267"                   # 广发双债添利债券E（唯一固收，起 2020-04）
+  accounts:
+    - id: "A-trend-guard"
+      name: "A 慢趋势跟踪"
+      strategy: "trend-guard"
+      initial_cash: 20000
+      universe: ["510300", "510500"]
+      params:
+        fast_window: 60          # 快线周期
+        slow_window: 120         # 慢线周期
+        confirm_days: 3          # 连续站上慢线几天才建仓（过滤单日穿刺）
+        rebalance_days: 20       # 只在调仓日轮换标的（降换手的关键）
+        exit_buffer: 0.02        # 跌破慢线 2% 才算趋势破坏（退出缓冲带）
+        target_vol: 0.12         # 目标年化波动，用来缩放仓位
+        max_positions: 3
+        regime_adaptive: true    # 是否允许随市场状态调整行为
+    - id: "B-inv-vol"
+      name: "B 逆波动率配置"
+      strategy: "inv-vol"
+      initial_cash: 20000
+      universe: ["511010", "511260", "510050"]
+      params:
+        vol_window: 60           # 波动率回看窗口
+        momentum_window: 120     # 动量闸门回看窗口
+        rebalance_days: 20
+        smoothing: 0.35          # 权重平滑系数（越小越稳、换手越低）
+        max_single_weight: 0.45  # 单资产上限
+        target_vol: 0.11
+        regime_adaptive: true
+    - id: "C-dual-momentum"
+      name: "C 双动量"
+      strategy: "dual-momentum"
+      initial_cash: 20000
+      universe: ["159915", "588000"]
+      params:
+        lookback_days: 120       # 动量回看窗口
+        top_n: 2                 # 持有前 N 名（原版是 top-1，这里降集中度）
+        rebalance_days: 20
+        switch_buffer: 0.02      # 新资产动量须高出 2 个百分点才换仓
+        abs_momentum_floor: 0.0  # 绝对动量门槛：跑不过它就空仓
+        target_vol: 0.12
+        regime_adaptive: true
+
+    # S/F：不写死标的，池子就是**全市场股票池 / 基金池**（只剔不可交易的：
+    # 无行情、未上市、ST/退市、停牌），再由策略自己按动量排序选标的。
+    # 不做「流动性前 N」预筛——那等于把选股/选基外包给一个拍脑袋的阈值。
+    # 池子在首次运行时按 start_date 冻结并落进 sim_account.universe_json，
+    # 之后不再漂移（重开会重选会让历史不可复现）。
+    #
+    # 为什么从 2026-10-16 起：HOLDOUT 到 2026-10-15 为止。再往前回填会同时踩
+    # 「用 holdout 做历史评估」和「用今天知道会活下来的标的组池」（幸存者偏差）。
+    # 指标预热仍会读 2026-04 以来的价格——那是任何当天入场的交易者都能看到的
+    # 市场历史，不是对 holdout 的拟合；账户的**决策**只从 2026-10-16 开始。
+    - id: "S-pool-stock"
+      name: "S 股票池轮动"
+      strategy: "dual-momentum"
+      initial_cash: 100000
+      start_date: "2026-10-16"
+      pool:
+        source: "stock"          # 股票池：daily_bars.asset_type='stock'
+        size: 0                  # 0 = 全市场：只做可交易性过滤，不按流动性截断
+        min_amount: 0            # 不设成交额门槛（是否值得买由策略按动量判断）
+        min_bars: 125            # 至少半年日线（动量回看 120 日 + 缓冲）
+        min_listing_days: 180    # 上市满半年
+      params:
+        lookback_days: 120
+        top_n: 5
+        rebalance_days: 20
+        switch_buffer: 0.02
+        abs_momentum_floor: 0.0
+        target_vol: 0.15
+        max_single_weight: 0.25
+        regime_adaptive: true
+    - id: "F-pool-fund"
+      name: "F 基金池轮动"
+      strategy: "dual-momentum"
+      initial_cash: 100000
+      start_date: "2026-10-16"
+      pool:
+        source: "fund"           # 基金池：ETF 日线 + 场外基金净值
+        size: 0                  # 0 = 全市场
+        min_amount: 0
+        min_bars: 125
+        min_listing_days: 180
+        per_category_cap: 0      # 不按类别截断
+        otc_slots: 100           # 场外最多 100 个槽（有净值序列的仅 67 只，
+                                 # 3 只与股票 6 位代码重码会被剔除）
+      params:
+        lookback_days: 120
+        top_n: 4
+        rebalance_days: 20
+        switch_buffer: 0.02
+        abs_momentum_floor: 0.0
+        target_vol: 0.12
+        max_single_weight: 0.30
+        # 基金池横跨固收/商品/QDII/权益；用 000300 股票 regime 一刀切禁止开仓
+        # 是口径错误（股市跌时债券/黄金常走强），所以这里关掉 regime 闸门。
+        regime_adaptive: false
+
+  # -------------------------------------------------------------------------
+  # L4：事件因子账户（默认关闭）
+  #
+  # 打开它的前提**不是改这里**，而是 research_trial 里存在
+  # subject='news_event' 且 verdict='pass' 的记录（afc llm eval --record）。
+  # 没有过线时，即使 enabled: true 也不会被装配——配置只说"想开"，
+  # 数据库才说"有没有证据"（见 app/sim/runner.py 的闸门）。
+  #
+  # 它只做受限 tilt：总权益 = 市场状态基准仓位 ± 5 个百分点，
+  # 其余放防御资产；没有因子数据的交易日不调仓。
+  # -------------------------------------------------------------------------
+  news_event_account:
+    enabled: false
+    id: "D-news-event"
+    name: "D 事件因子"
+    strategy: "news-event"
+    initial_cash: 20000
+    universe: ["510300", "510500", "009267"]
+    params:
+      equity_codes: ["510300", "510500"]
+      defense_code: "009267"
+      factor_sensitivity: 0.20   # 因子 1.0 -> 20% 偏移，再被 max_tilt 截断
+      max_tilt: 0.05             # 总权益相对基准的最大偏移
+
+  # -------------------------------------------------------------------------
+  # E：条件单跟单账户（默认开启）
+  #
+  # 与 A/B/C/D 跑「策略目标权重」不同，E 跑的是**给用户看的那张条件单**：
+  # 推荐生成当日把触发价/限价/止损/止盈阶梯冻结下来，次一交易日起按
+  # T+1、整手、涨跌停、停牌、现金等真实约束自动撮合。
+  # 于是「我照你的建议做，到底行不行、卡在哪」有了可复现的答案。
+  #
+  # 关键口径（详见 docs/sim-advice-follow-design-2026-11-17.md）：
+  #   * 参数**冻结后不可变**：trade_plan 之后再修订也不影响已采纳的单，
+  #     所以跳过几天再开与每天连续跑结果一致；
+  #   * 采纳**不按 status 过滤**：status 会被兑现追踪改成 done/expired，
+  #     按它过滤会在离线几天后静默漏掉历史推荐；
+  #   * 过期未触发**不算亏损**，不进胜率分母（没成交就没有仓位）；
+  #   * 拒单是「执行不了」不是「没执行」，逐条进台账并分类计数；
+  #   * 成交价 = 触发价或跳空开盘价，不另叠滑点（与推荐兑现追踪同口径）。
+  #
+  # 不接券商、不自动下单。查看诊断：afc sim advice / 模拟仓页「条件单跟单」卡片。
+  # -------------------------------------------------------------------------
+  advice_follow:
+    enabled: true
+    account_id: "E-advice"
+    name: "E · 条件单跟单"
+    # 默认 10 万而非 cash_per_strategy 的 2 万：条件单头寸按 weight≈5% 推导，
+    # 2 万账户每笔不足千元，高价股会大量撞上「不足 1 手」，
+    # 拒单被资金规模主导就看不出策略本身的问题。
+    initial_cash: 100000
+    auto_adopt: true             # 每个交易日推进前自动采纳当日及之前的新推荐
+    max_positions: 8             # 同时持有的条件单标的数上限
+    per_position_cap: 0.20       # 单标的占模拟权益上限
+    max_invested: 0.95           # 总仓位上限（留现金应对费用与赎回）
+
+# ---------------------------------------------------------------------------
+# 消息面（每日新闻抓取）
+#
+# 注意：重要度是**关键词规则打分**，不是大模型语义理解。
+# 它能把"降准""证监会""印花税"这类硬消息顶上来，
+# 但无法区分反讽、传闻与确认消息。新闻只用于日报的风险提示与人工判断，
+# 本项目三个策略都**没有**把新闻用于仓位计算。
+# ---------------------------------------------------------------------------
+news:
+  enabled: true
+  max_items: 40
+  keywords:                      # 命中即加分的关注词
+    - "降准"
+    - "降息"
+    - "LPR"
+    - "MLF"
+    - "逆回购"
+    - "央行"
+    - "国常会"
+    - "政治局"
+    - "证监会"
+    - "印花税"
+    - "IPO"
+    - "退市"
+    - "北向"
+    - "外资"
+    - "汇率"
+    - "CPI"
+    - "PPI"
+    - "PMI"
+    - "社融"
+    - "美联储"
+    - "关税"
+    - "制裁"
+    - "房地产"
+    - "新能源"
+    - "半导体"
+    - "人工智能"
+
+# ---------------------------------------------------------------------------
+# 大模型证据层（可选，默认关闭；设计说明见 docs/LLM_PRD.md）
+#
+# 定位：只做「把文本变成结构化事实」与「把台账写成中文」，
+#       不参与选股/择时/仓位，也不在任何成交路径上。
+# 关闭时（默认）：不建连接、不读密钥、不发请求，行为与没有它完全一致。
+#
+# 密钥不要写在这个文件里（会跟着配置一起被备份/泄露），放 .env：
+#   AFC_LLM__API_KEY=sk-xxxx
+#
+# 打开后先用 `python -m app.cli llm doctor --ping` 验证端点与密钥。
+# ---------------------------------------------------------------------------
+llm:
+  enabled: false                  # 打开才生效；打开后才会产生网络请求与费用
+  provider: openai_compatible     # 任何 OpenAI 兼容端点：DeepSeek / Qwen / vLLM / Ollama
+  base_url: https://api.deepseek.com   # 官方 OpenAI 兼容地址（不加 /v1）
+  model: deepseek-flash           # 换模型等于换策略，会被写进审计表
+  temperature: 0.0                # 固定 0：确定性是可回放的前提
+  max_tokens: 1024
+  timeout_seconds: 30
+  max_retries: 2
+  cache_enabled: true             # 内容寻址缓存：回放只读它，绝不重新调用模型
+  replay: false                   # 回测/复盘时必须为 true（缓存缺失会直接报错）
+  off_peak_only: true             # 只在谷时调用：DeepSeek 谷时单价是高峰的一半
+  auto_extract: false             # 定时任务是否自动抽取事件（默认关：因子未通过否决线前不持续花钱）
+  peak_windows:                   # 高峰时段（本地时区）；周末与法定节假日按全天谷时
+    - '09:00-12:00'
+    - '14:00-18:00'
+  use_json_mode: true             # 端点不支持 response_format 时会自动降级一次
+  daily_cost_cap_cny: 5.0         # 日成本上限（元），超限即停
+  price_in_per_1k_cny: 0.002      # deepseek-flash 高峰输入 2 元/百万 token
+  price_out_per_1k_cny: 0.008     # 高峰输出 8 元/百万 token；空闲时段减半
+  extra_body:                     # 原样并入请求体（影响输出，所以会进缓存键）
+    thinking:
+      type: disabled              # 关掉思考模式：抽取任务用不上，输出 token 更贵
+  tasks: {}                       # 可选：按任务覆盖 model / temperature / max_tokens

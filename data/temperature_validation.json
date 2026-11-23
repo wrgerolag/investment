@@ -1,0 +1,125 @@
+{
+  "generated_at": "2026-11-11",
+  "subject": "temperature_effectiveness",
+  "benchmark": "000300",
+  "horizons": [
+    20,
+    60
+  ],
+  "regime_equity": {
+    "进攻": 0.9,
+    "均衡": 0.8,
+    "防守": 0.7,
+    "attack": 0.9,
+    "balance": 0.8,
+    "defend": 0.7
+  },
+  "regime_equity_source": "scoring.cash_by_regime（equity=1-cash 近似，未拆分固收）",
+  "market_score_rows": 251,
+  "benchmark_bars": 2148,
+  "verdict": "inconclusive",
+  "usable_samples": 458,
+  "sample_sufficient": true,
+  "min_samples": 30,
+  "per_horizon": {
+    "20": {
+      "by_regime": {
+        "均衡": {
+          "samples": 144,
+          "mean_return": -0.0098,
+          "win_rate": 0.375,
+          "mean_drawdown": -0.0376,
+          "drawdown_p50": -0.0345,
+          "drawdown_p90": -0.0218,
+          "sufficient": true,
+          "note": ""
+        },
+        "防守": {
+          "samples": 105,
+          "mean_return": -0.0082,
+          "win_rate": 0.419,
+          "mean_drawdown": -0.0325,
+          "drawdown_p50": -0.0279,
+          "drawdown_p90": -0.0105,
+          "sufficient": true,
+          "note": ""
+        }
+      },
+      "baseline": {
+        "samples": 249,
+        "mean_return": -0.0073,
+        "win_rate": 0.3936,
+        "mean_drawdown": -0.0374,
+        "note": "恒定按均衡档权益仓位持有，不随温度调整"
+      },
+      "comparison": {
+        "diff_mean": 0.0003,
+        "t_stat": 1.649,
+        "p_value_two_sided": 0.0991,
+        "significant": false
+      }
+    },
+    "60": {
+      "by_regime": {
+        "均衡": {
+          "samples": 141,
+          "mean_return": -0.0153,
+          "win_rate": 0.461,
+          "mean_drawdown": -0.0645,
+          "drawdown_p50": -0.0576,
+          "drawdown_p90": -0.0432,
+          "sufficient": true,
+          "note": ""
+        },
+        "防守": {
+          "samples": 68,
+          "mean_return": -0.0079,
+          "win_rate": 0.5735,
+          "mean_drawdown": -0.0585,
+          "drawdown_p50": -0.0426,
+          "drawdown_p90": -0.0275,
+          "sufficient": true,
+          "note": ""
+        }
+      },
+      "baseline": {
+        "samples": 209,
+        "mean_return": -0.0103,
+        "win_rate": 0.4976,
+        "mean_drawdown": -0.0653,
+        "note": "恒定按均衡档权益仓位持有，不随温度调整"
+      },
+      "comparison": {
+        "diff_mean": 0.0003,
+        "t_stat": 0.8,
+        "p_value_two_sided": 0.4236,
+        "significant": false
+      }
+    }
+  },
+  "walk_forward": {
+    "folds": [
+      {
+        "year": "2025",
+        "observations": 63
+      },
+      {
+        "year": "2026",
+        "observations": 188
+      }
+    ],
+    "fold_count": 2,
+    "span_years": [
+      2025,
+      2026
+    ],
+    "note": "按自然年切分；档位是已回填标签，不存在跨 fold 的参数拟合"
+  },
+  "notes": [
+    "44 条观测因未来行情不足未计入（诚实标注，不补空）",
+    "未来回撤按收盘价近似计算；仓位映射为假设值；未显著优于基线前应降级为展示信息"
+  ],
+  "trial_recorded": false,
+  "degraded": false,
+  "degraded_reason": null
+}

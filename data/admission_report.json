@@ -1,0 +1,555 @@
+{
+  "generated_at": "2026-11-19",
+  "family_size": {
+    "n_trials": 135,
+    "note": "累计试验数（含历史扫描与族估计），不是单轮 27"
+  },
+  "window": [
+    "2020-01-02",
+    "2022-12-31"
+  ],
+  "winning_trial": {
+    "account": "C-dual-momentum",
+    "param": "lookback_days",
+    "value": 180,
+    "total_return": 0.145,
+    "sharpe": 0.354,
+    "max_drawdown": -0.0844
+  },
+  "admission": {
+    "verdict": "insufficient",
+    "verdict_label": "证据不足：不晋级，可进入前向跟踪",
+    "reasons": [
+      "夏普 0.354 未超过噪声基准 0.745",
+      "样本只有 3.0 年，可检测夏普下限约 1.13；当前结果不足以区分能力与噪声"
+    ],
+    "thresholds": {
+      "accept_dsr": 0.95,
+      "reject_t_one_sided": -1.645,
+      "alpha": 0.05,
+      "multiple_testing": "deflated_sharpe"
+    },
+    "sr0": 0.7454,
+    "dsr": 0.2959,
+    "power": {
+      "n_years": 3.0,
+      "min_detectable_sharpe": 1.132,
+      "sharpe_standard_error": 0.5956,
+      "underpowered": true
+    }
+  },
+  "no_internal_optimum": [
+    {
+      "account": "A-trend-guard",
+      "param": "rebalance_days",
+      "grid": [
+        10,
+        20,
+        40
+      ],
+      "winner": 10,
+      "winner_total_return": 0.0026,
+      "spread_total_return": 0.0117,
+      "platform": false,
+      "winner_at_edge": true,
+      "internal_optimum": false,
+      "label": "无内部最优（边界解：最优点落在网格端点）"
+    },
+    {
+      "account": "A-trend-guard",
+      "param": "slow_window",
+      "grid": [
+        90,
+        120,
+        150
+      ],
+      "winner": 150,
+      "winner_total_return": 0.0261,
+      "spread_total_return": 0.058,
+      "platform": false,
+      "winner_at_edge": true,
+      "internal_optimum": false,
+      "label": "无内部最优（边界解：最优点落在网格端点）"
+    },
+    {
+      "account": "A-trend-guard",
+      "param": "target_vol",
+      "grid": [
+        0.09,
+        0.12,
+        0.16
+      ],
+      "winner": 0.09,
+      "winner_total_return": 0.0049,
+      "spread_total_return": 0.0483,
+      "platform": false,
+      "winner_at_edge": true,
+      "internal_optimum": false,
+      "label": "无内部最优（边界解：最优点落在网格端点）"
+    },
+    {
+      "account": "B-inv-vol",
+      "param": "momentum_window",
+      "grid": [
+        60,
+        120,
+        180
+      ],
+      "winner": 120,
+      "winner_total_return": 0.0198,
+      "spread_total_return": 0.0198,
+      "platform": false,
+      "winner_at_edge": false,
+      "internal_optimum": true,
+      "label": "存在内部极值"
+    },
+    {
+      "account": "B-inv-vol",
+      "param": "smoothing",
+      "grid": [
+        0.2,
+        0.35,
+        0.6
+      ],
+      "winner": 0.6,
+      "winner_total_return": 0.0265,
+      "spread_total_return": 0.0204,
+      "platform": false,
+      "winner_at_edge": true,
+      "internal_optimum": false,
+      "label": "无内部最优（边界解：最优点落在网格端点）"
+    },
+    {
+      "account": "B-inv-vol",
+      "param": "vol_window",
+      "grid": [
+        40,
+        60,
+        90
+      ],
+      "winner": 40,
+      "winner_total_return": 0.0201,
+      "spread_total_return": 0.0003,
+      "platform": false,
+      "winner_at_edge": true,
+      "internal_optimum": false,
+      "label": "无内部最优（边界解：最优点落在网格端点）"
+    },
+    {
+      "account": "C-dual-momentum",
+      "param": "lookback_days",
+      "grid": [
+        60,
+        120,
+        180
+      ],
+      "winner": 180,
+      "winner_total_return": 0.145,
+      "spread_total_return": 0.1617,
+      "platform": false,
+      "winner_at_edge": true,
+      "internal_optimum": false,
+      "label": "无内部最优（边界解：最优点落在网格端点）"
+    },
+    {
+      "account": "C-dual-momentum",
+      "param": "switch_buffer",
+      "grid": [
+        0.0,
+        0.02,
+        0.05
+      ],
+      "winner": 0.0,
+      "winner_total_return": 0.1078,
+      "spread_total_return": 0.0,
+      "platform": true,
+      "winner_at_edge": false,
+      "internal_optimum": false,
+      "label": "无内部最优（平台解：多档结果完全相同）"
+    },
+    {
+      "account": "C-dual-momentum",
+      "param": "top_n",
+      "grid": [
+        1,
+        2,
+        3
+      ],
+      "winner": 1,
+      "winner_total_return": 0.1078,
+      "spread_total_return": 0.0,
+      "platform": true,
+      "winner_at_edge": false,
+      "internal_optimum": false,
+      "label": "无内部最优（平台解：多档结果完全相同）"
+    }
+  ],
+  "selected_vs_config": {
+    "config_path": "D:\\code\\investment\\config.yaml",
+    "rows": [
+      {
+        "account": "A-trend-guard",
+        "param": "fast_window",
+        "selected": 60,
+        "config": 60,
+        "in_config": true,
+        "in_effect": true,
+        "note": ""
+      },
+      {
+        "account": "A-trend-guard",
+        "param": "slow_window",
+        "selected": 150,
+        "config": 120,
+        "in_config": true,
+        "in_effect": false,
+        "note": ""
+      },
+      {
+        "account": "A-trend-guard",
+        "param": "rebalance_days",
+        "selected": 10,
+        "config": 20,
+        "in_config": true,
+        "in_effect": false,
+        "note": ""
+      },
+      {
+        "account": "A-trend-guard",
+        "param": "confirm_days",
+        "selected": 3,
+        "config": 3,
+        "in_config": true,
+        "in_effect": true,
+        "note": ""
+      },
+      {
+        "account": "A-trend-guard",
+        "param": "exit_buffer",
+        "selected": 0.02,
+        "config": 0.02,
+        "in_config": true,
+        "in_effect": true,
+        "note": ""
+      },
+      {
+        "account": "A-trend-guard",
+        "param": "target_vol",
+        "selected": 0.09,
+        "config": 0.12,
+        "in_config": true,
+        "in_effect": false,
+        "note": ""
+      },
+      {
+        "account": "A-trend-guard",
+        "param": "vol_window",
+        "selected": 20,
+        "config": null,
+        "in_config": false,
+        "in_effect": null,
+        "note": "生产配置未显式设置该参数（可能取策略默认值）"
+      },
+      {
+        "account": "A-trend-guard",
+        "param": "regime_adaptive",
+        "selected": true,
+        "config": true,
+        "in_config": true,
+        "in_effect": true,
+        "note": ""
+      },
+      {
+        "account": "A-trend-guard",
+        "param": "max_positions",
+        "selected": 3,
+        "config": 3,
+        "in_config": true,
+        "in_effect": true,
+        "note": ""
+      },
+      {
+        "account": "A-trend-guard",
+        "param": "min_weight",
+        "selected": 0.05,
+        "config": null,
+        "in_config": false,
+        "in_effect": null,
+        "note": "生产配置未显式设置该参数（可能取策略默认值）"
+      },
+      {
+        "account": "B-inv-vol",
+        "param": "vol_window",
+        "selected": 60,
+        "config": 60,
+        "in_config": true,
+        "in_effect": true,
+        "note": ""
+      },
+      {
+        "account": "B-inv-vol",
+        "param": "momentum_window",
+        "selected": 120,
+        "config": 120,
+        "in_config": true,
+        "in_effect": true,
+        "note": ""
+      },
+      {
+        "account": "B-inv-vol",
+        "param": "rebalance_days",
+        "selected": 20,
+        "config": 20,
+        "in_config": true,
+        "in_effect": true,
+        "note": ""
+      },
+      {
+        "account": "B-inv-vol",
+        "param": "smoothing",
+        "selected": 0.6,
+        "config": 0.35,
+        "in_config": true,
+        "in_effect": false,
+        "note": ""
+      },
+      {
+        "account": "B-inv-vol",
+        "param": "max_single_weight",
+        "selected": 0.45,
+        "config": 0.45,
+        "in_config": true,
+        "in_effect": true,
+        "note": ""
+      },
+      {
+        "account": "B-inv-vol",
+        "param": "min_weight",
+        "selected": 0.05,
+        "config": null,
+        "in_config": false,
+        "in_effect": null,
+        "note": "生产配置未显式设置该参数（可能取策略默认值）"
+      },
+      {
+        "account": "B-inv-vol",
+        "param": "target_vol",
+        "selected": 0.11,
+        "config": 0.11,
+        "in_config": true,
+        "in_effect": true,
+        "note": ""
+      },
+      {
+        "account": "B-inv-vol",
+        "param": "regime_adaptive",
+        "selected": true,
+        "config": true,
+        "in_config": true,
+        "in_effect": true,
+        "note": ""
+      },
+      {
+        "account": "B-inv-vol",
+        "param": "defensive_symbols",
+        "selected": [],
+        "config": null,
+        "in_config": false,
+        "in_effect": null,
+        "note": "生产配置未显式设置该参数（可能取策略默认值）"
+      },
+      {
+        "account": "C-dual-momentum",
+        "param": "lookback_days",
+        "selected": 180,
+        "config": 120,
+        "in_config": true,
+        "in_effect": false,
+        "note": ""
+      },
+      {
+        "account": "C-dual-momentum",
+        "param": "top_n",
+        "selected": 2,
+        "config": 2,
+        "in_config": true,
+        "in_effect": true,
+        "note": ""
+      },
+      {
+        "account": "C-dual-momentum",
+        "param": "rebalance_days",
+        "selected": 20,
+        "config": 20,
+        "in_config": true,
+        "in_effect": true,
+        "note": ""
+      },
+      {
+        "account": "C-dual-momentum",
+        "param": "switch_buffer",
+        "selected": 0.02,
+        "config": 0.02,
+        "in_config": true,
+        "in_effect": true,
+        "note": ""
+      },
+      {
+        "account": "C-dual-momentum",
+        "param": "abs_momentum_floor",
+        "selected": 0.0,
+        "config": 0.0,
+        "in_config": true,
+        "in_effect": true,
+        "note": ""
+      },
+      {
+        "account": "C-dual-momentum",
+        "param": "target_vol",
+        "selected": 0.12,
+        "config": 0.12,
+        "in_config": true,
+        "in_effect": true,
+        "note": ""
+      },
+      {
+        "account": "C-dual-momentum",
+        "param": "vol_window",
+        "selected": 20,
+        "config": null,
+        "in_config": false,
+        "in_effect": null,
+        "note": "生产配置未显式设置该参数（可能取策略默认值）"
+      },
+      {
+        "account": "C-dual-momentum",
+        "param": "max_single_weight",
+        "selected": 0.55,
+        "config": null,
+        "in_config": false,
+        "in_effect": null,
+        "note": "生产配置未显式设置该参数（可能取策略默认值）"
+      },
+      {
+        "account": "C-dual-momentum",
+        "param": "min_weight",
+        "selected": 0.05,
+        "config": null,
+        "in_config": false,
+        "in_effect": null,
+        "note": "生产配置未显式设置该参数（可能取策略默认值）"
+      },
+      {
+        "account": "C-dual-momentum",
+        "param": "regime_adaptive",
+        "selected": true,
+        "config": true,
+        "in_config": true,
+        "in_effect": true,
+        "note": ""
+      },
+      {
+        "account": "E-advice",
+        "param": "*",
+        "selected": null,
+        "config": null,
+        "in_config": false,
+        "in_effect": false,
+        "note": "账户不在 config.yaml 的 simulation.accounts 中"
+      }
+    ],
+    "mismatches": [
+      {
+        "account": "A-trend-guard",
+        "param": "slow_window",
+        "selected": 150,
+        "config": 120,
+        "in_config": true,
+        "in_effect": false,
+        "note": ""
+      },
+      {
+        "account": "A-trend-guard",
+        "param": "rebalance_days",
+        "selected": 10,
+        "config": 20,
+        "in_config": true,
+        "in_effect": false,
+        "note": ""
+      },
+      {
+        "account": "A-trend-guard",
+        "param": "target_vol",
+        "selected": 0.09,
+        "config": 0.12,
+        "in_config": true,
+        "in_effect": false,
+        "note": ""
+      },
+      {
+        "account": "B-inv-vol",
+        "param": "smoothing",
+        "selected": 0.6,
+        "config": 0.35,
+        "in_config": true,
+        "in_effect": false,
+        "note": ""
+      },
+      {
+        "account": "C-dual-momentum",
+        "param": "lookback_days",
+        "selected": 180,
+        "config": 120,
+        "in_config": true,
+        "in_effect": false,
+        "note": ""
+      }
+    ],
+    "warning": "被验证参数未在生产生效（5 处）：A-trend-guard.slow_window: selected=150 config=120；A-trend-guard.rebalance_days: selected=10 config=20；A-trend-guard.target_vol: selected=0.09 config=0.12；B-inv-vol.smoothing: selected=0.6 config=0.35；C-dual-momentum.lookback_days: selected=180 config=120",
+    "all_in_effect": false
+  },
+  "extra": {
+    "trial_family": {
+      "n_enumerated": 27,
+      "n_estimated_only": 108,
+      "n_total": 135,
+      "n_families": 2,
+      "families": {
+        "legacy:sensitivity": {
+          "enumerated": 27,
+          "estimated": 0,
+          "counted": 27
+        },
+        "legacy:walk_forward_scan": {
+          "enumerated": 0,
+          "estimated": 108,
+          "counted": 108
+        }
+      }
+    },
+    "backfill": {
+      "n_before": 0,
+      "n_after": 135,
+      "enumerated_added": 27,
+      "estimate_added": 1,
+      "breakdown": {
+        "n_enumerated": 27,
+        "n_estimated_only": 108,
+        "n_total": 135,
+        "n_families": 2,
+        "families": {
+          "legacy:sensitivity": {
+            "enumerated": 27,
+            "estimated": 0,
+            "counted": 27
+          },
+          "legacy:walk_forward_scan": {
+            "enumerated": 0,
+            "estimated": 108,
+            "counted": 108
+          }
+        }
+      }
+    }
+  }
+}

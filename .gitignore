@@ -1,0 +1,45 @@
+# 本地配置（含数据库口令，绝不要提交）
+config.yaml
+config.local.yaml
+config.yaml.bak
+config.yaml.bak-*
+config_merged.yaml
+.env
+.env.*
+
+# 运行时产物
+logs/
+web/logs/
+*.log
+.cache/
+.ipynb_checkpoints/
+.pytest_cache/
+.coverage
+htmlcov/
+.ruff_cache/
+.mypy_cache/
+.screenshots/
+.dsh-vision-router/
+.workbuddy/
+
+# 台账备份与可重建的大文件（研究证据 data/*.json(l) 保留入库）
+data/backups/
+data/repairs/
+data/sim_backup_*.json
+data/*.deprecated
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+
+# 前端
+web/node_modules/
+web/dist/
+
+# 参考资料（约 240M 策略源码池，单独存放，不入库）
+参考/

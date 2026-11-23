@@ -1,0 +1,508 @@
+{
+  "generated_at": "2026-11-19",
+  "u1": {
+    "n_trials": 27,
+    "n_distinct_results": 16,
+    "sharpe_mean": -0.1571,
+    "sharpe_sd": 0.283,
+    "best_sharpe": 0.354,
+    "best_total_return_row": {
+      "account": "C-dual-momentum",
+      "param": "lookback_days",
+      "value": 180,
+      "total_return": 0.145,
+      "sharpe": 0.354,
+      "max_drawdown": -0.0844
+    },
+    "bonferroni_alpha": 0.001852,
+    "dsr_table": [
+      {
+        "n_trials": 27,
+        "SR0": 0.5743,
+        "best_sharpe": 0.354,
+        "pass": false,
+        "n_above_SR0": 0
+      },
+      {
+        "n_trials": 16,
+        "SR0": 0.5094,
+        "best_sharpe": 0.354,
+        "pass": false,
+        "n_above_SR0": 0
+      },
+      {
+        "n_trials": 15,
+        "SR0": 0.501,
+        "best_sharpe": 0.354,
+        "pass": false,
+        "n_above_SR0": 0
+      },
+      {
+        "n_trials": 10,
+        "SR0": 0.4455,
+        "best_sharpe": 0.354,
+        "pass": false,
+        "n_above_SR0": 0
+      },
+      {
+        "n_trials": 6,
+        "SR0": 0.3679,
+        "best_sharpe": 0.354,
+        "pass": false,
+        "n_above_SR0": 0
+      },
+      {
+        "n_trials": 5,
+        "SR0": 0.3374,
+        "best_sharpe": 0.354,
+        "pass": true,
+        "n_above_SR0": 1
+      }
+    ],
+    "permutation": {
+      "sims": 200000,
+      "expected_max_under_null": 0.408,
+      "p_value_best_or_better": 0.62125,
+      "luck_share_of_advantage": 1.106
+    },
+    "winner_boundary": [
+      {
+        "account": "A-trend-guard",
+        "param": "slow_window",
+        "grid": [
+          90,
+          120,
+          150
+        ],
+        "winner": 150,
+        "winner_total_return": 0.0261,
+        "winner_at_edge": true,
+        "spread_total_return": 0.058
+      },
+      {
+        "account": "A-trend-guard",
+        "param": "target_vol",
+        "grid": [
+          0.09,
+          0.12,
+          0.16
+        ],
+        "winner": 0.09,
+        "winner_total_return": 0.0049,
+        "winner_at_edge": true,
+        "spread_total_return": 0.0483
+      },
+      {
+        "account": "A-trend-guard",
+        "param": "rebalance_days",
+        "grid": [
+          10,
+          20,
+          40
+        ],
+        "winner": 10,
+        "winner_total_return": 0.0026,
+        "winner_at_edge": true,
+        "spread_total_return": 0.0117
+      },
+      {
+        "account": "B-inv-vol",
+        "param": "vol_window",
+        "grid": [
+          40,
+          60,
+          90
+        ],
+        "winner": 40,
+        "winner_total_return": 0.0201,
+        "winner_at_edge": true,
+        "spread_total_return": 0.0003
+      },
+      {
+        "account": "B-inv-vol",
+        "param": "momentum_window",
+        "grid": [
+          60,
+          120,
+          180
+        ],
+        "winner": 120,
+        "winner_total_return": 0.0198,
+        "winner_at_edge": false,
+        "spread_total_return": 0.0198
+      },
+      {
+        "account": "B-inv-vol",
+        "param": "smoothing",
+        "grid": [
+          0.2,
+          0.35,
+          0.6
+        ],
+        "winner": 0.6,
+        "winner_total_return": 0.0265,
+        "winner_at_edge": true,
+        "spread_total_return": 0.0204
+      },
+      {
+        "account": "C-dual-momentum",
+        "param": "lookback_days",
+        "grid": [
+          60,
+          120,
+          180
+        ],
+        "winner": 180,
+        "winner_total_return": 0.145,
+        "winner_at_edge": true,
+        "spread_total_return": 0.1617
+      },
+      {
+        "account": "C-dual-momentum",
+        "param": "top_n",
+        "grid": [
+          1,
+          2,
+          3
+        ],
+        "winner": 1,
+        "winner_total_return": 0.1078,
+        "winner_at_edge": true,
+        "spread_total_return": 0.0
+      },
+      {
+        "account": "C-dual-momentum",
+        "param": "switch_buffer",
+        "grid": [
+          0.0,
+          0.02,
+          0.05
+        ],
+        "winner": 0.0,
+        "winner_total_return": 0.1078,
+        "winner_at_edge": true,
+        "spread_total_return": 0.0
+      }
+    ],
+    "selected_vs_config": {
+      "A-trend-guard": {
+        "selected_slow_window": 150,
+        "config_slow_window": 120
+      },
+      "B-inv-vol": {
+        "selected_smoothing": 0.6,
+        "config_smoothing": 0.35
+      },
+      "C-dual-momentum": {
+        "selected_lookback_days": 180,
+        "config_lookback_days": 120
+      }
+    }
+  },
+  "u2": {
+    "segment_error": 0.000263,
+    "reported_verdict": {
+      "t": -0.664,
+      "p": 0.7465,
+      "significant": false,
+      "oos_mean_return": -0.0105
+    },
+    "folds": [
+      {
+        "account": "A-trend-guard",
+        "test_year": 2023,
+        "reported_total_return": -0.0521,
+        "reconstructed_total_return": -0.0521,
+        "len": 239,
+        "mean_daily": -0.0002213021980657757
+      },
+      {
+        "account": "B-inv-vol",
+        "test_year": 2023,
+        "reported_total_return": -0.0086,
+        "reconstructed_total_return": -0.0086,
+        "len": 242,
+        "mean_daily": -3.530923798815846e-05
+      },
+      {
+        "account": "C-dual-momentum",
+        "test_year": 2023,
+        "reported_total_return": -0.0618,
+        "reconstructed_total_return": -0.0618,
+        "len": 239,
+        "mean_daily": -0.00026080018442622196
+      },
+      {
+        "account": "A-trend-guard",
+        "test_year": 2024,
+        "reported_total_return": -0.0199,
+        "reconstructed_total_return": -0.0199,
+        "len": 244,
+        "mean_daily": -8.153682560107476e-05
+      },
+      {
+        "account": "B-inv-vol",
+        "test_year": 2024,
+        "reported_total_return": 0.0023,
+        "reconstructed_total_return": 0.0023,
+        "len": 241,
+        "mean_daily": 9.527661736855676e-06
+      },
+      {
+        "account": "C-dual-momentum",
+        "test_year": 2024,
+        "reported_total_return": -0.0241,
+        "reconstructed_total_return": -0.0241,
+        "len": 241,
+        "mean_daily": -9.794260654116539e-05
+      },
+      {
+        "account": "A-trend-guard",
+        "test_year": 2025,
+        "reported_total_return": 0.0183,
+        "reconstructed_total_return": 0.0183,
+        "len": 242,
+        "mean_daily": 8.275969538288003e-05
+      },
+      {
+        "account": "B-inv-vol",
+        "test_year": 2025,
+        "reported_total_return": 0.0113,
+        "reconstructed_total_return": 0.0113,
+        "len": 242,
+        "mean_daily": 4.664079944080281e-05
+      },
+      {
+        "account": "C-dual-momentum",
+        "test_year": 2025,
+        "reported_total_return": 0.1091,
+        "reconstructed_total_return": 0.1091,
+        "len": 242,
+        "mean_daily": 0.0004499795077668825
+      },
+      {
+        "account": "A-trend-guard",
+        "test_year": 2026,
+        "reported_total_return": -0.0773,
+        "reconstructed_total_return": -0.0773,
+        "len": 187,
+        "mean_daily": -0.0004170921285407892
+      },
+      {
+        "account": "B-inv-vol",
+        "test_year": 2026,
+        "reported_total_return": -0.0017,
+        "reconstructed_total_return": -0.0017,
+        "len": 185,
+        "mean_daily": -9.267910262257952e-06
+      },
+      {
+        "account": "C-dual-momentum",
+        "test_year": 2026,
+        "reported_total_return": -0.022,
+        "reconstructed_total_return": -0.022,
+        "len": 186,
+        "mean_daily": -9.752376555445515e-05
+      }
+    ],
+    "scenarios": [
+      {
+        "n": 2730,
+        "mean_daily": -4.491e-05,
+        "sd_daily": 0.00353638,
+        "t": -0.664,
+        "annual_mean": -0.0113,
+        "annual_vol": 0.0561,
+        "win_rate": 0.2956,
+        "label": "all_12_folds",
+        "total_return": -0.1304,
+        "max_drawdown": -0.1926
+      },
+      {
+        "n": 2490,
+        "mean_daily": -5.954e-05,
+        "sd_daily": 0.00366625,
+        "t": -0.81,
+        "annual_mean": -0.015,
+        "annual_vol": 0.0582,
+        "win_rate": 0.2996,
+        "label": "all_drop_first20",
+        "total_return": -0.1521,
+        "max_drawdown": -0.2016
+      },
+      {
+        "n": 2610,
+        "mean_daily": -5.251e-05,
+        "sd_daily": 0.0036024,
+        "t": -0.745,
+        "annual_mean": -0.0132,
+        "annual_vol": 0.0572,
+        "win_rate": 0.3,
+        "label": "all_drop_first10",
+        "total_return": -0.1427,
+        "max_drawdown": -0.1926
+      },
+      {
+        "n": 2670,
+        "mean_daily": -5.204e-05,
+        "sd_daily": 0.00357192,
+        "t": -0.753,
+        "annual_mean": -0.0131,
+        "annual_vol": 0.0567,
+        "win_rate": 0.2978,
+        "label": "all_drop_first5",
+        "total_return": -0.1444,
+        "max_drawdown": -0.1925
+      },
+      {
+        "n": 2250,
+        "mean_daily": -6.17e-05,
+        "sd_daily": 0.00368626,
+        "t": -0.794,
+        "annual_mean": -0.0155,
+        "annual_vol": 0.0585,
+        "win_rate": 0.2907,
+        "label": "all_drop_first20_last20",
+        "total_return": -0.1429,
+        "max_drawdown": -0.2015
+      },
+      {
+        "n": 1446,
+        "mean_daily": -0.00011409,
+        "sd_daily": 0.00210287,
+        "t": -2.063,
+        "annual_mean": -0.0288,
+        "annual_vol": 0.0334,
+        "win_rate": 0.1798,
+        "label": "only_2023_2024",
+        "total_return": -0.1548,
+        "max_drawdown": -0.1685
+      },
+      {
+        "n": 1284,
+        "mean_daily": 3.299e-05,
+        "sd_daily": 0.00464853,
+        "t": 0.254,
+        "annual_mean": 0.0083,
+        "annual_vol": 0.0738,
+        "win_rate": 0.426,
+        "label": "only_2025_2026_holdout",
+        "total_return": 0.0289,
+        "max_drawdown": -0.1229
+      }
+    ],
+    "per_account": {
+      "B-inv-vol": {
+        "n": 910,
+        "mean_daily": 3.65e-06,
+        "sd_daily": 0.00057004,
+        "t": 0.193,
+        "annual_mean": 0.0009,
+        "annual_vol": 0.009,
+        "win_rate": 0.4121,
+        "label": "account_B-inv-vol",
+        "total_return": 0.0032,
+        "max_drawdown": -0.0131
+      },
+      "A-trend-guard": {
+        "n": 912,
+        "mean_daily": -0.00014337,
+        "sd_daily": 0.00335773,
+        "t": -1.289,
+        "annual_mean": -0.0361,
+        "annual_vol": 0.0533,
+        "win_rate": 0.1579,
+        "label": "account_A-trend-guard",
+        "total_return": -0.1271,
+        "max_drawdown": -0.1375
+      },
+      "C-dual-momentum": {
+        "n": 908,
+        "mean_daily": 5.31e-06,
+        "sd_daily": 0.00509547,
+        "t": 0.031,
+        "annual_mean": 0.0013,
+        "annual_vol": 0.0809,
+        "win_rate": 0.3172,
+        "label": "account_C-dual-momentum",
+        "total_return": -0.007,
+        "max_drawdown": -0.1348
+      }
+    },
+    "per_year": {
+      "2023": {
+        "n": 720,
+        "mean_daily": -0.0001719,
+        "sd_daily": 0.00244826,
+        "t": -1.884,
+        "annual_mean": -0.0433,
+        "annual_vol": 0.0389,
+        "win_rate": 0.1986,
+        "label": "year_2023",
+        "total_return": -0.1183,
+        "max_drawdown": -0.1306
+      },
+      "2024": {
+        "n": 726,
+        "mean_daily": -5.675e-05,
+        "sd_daily": 0.00169195,
+        "t": -0.904,
+        "annual_mean": -0.0143,
+        "annual_vol": 0.0269,
+        "win_rate": 0.1612,
+        "label": "year_2024",
+        "total_return": -0.0414,
+        "max_drawdown": -0.0492
+      },
+      "2025": {
+        "n": 726,
+        "mean_daily": 0.00019313,
+        "sd_daily": 0.00447612,
+        "t": 1.163,
+        "annual_mean": 0.0487,
+        "annual_vol": 0.0711,
+        "win_rate": 0.4421,
+        "label": "year_2025",
+        "total_return": 0.1421,
+        "max_drawdown": -0.0898
+      },
+      "2026": {
+        "n": 558,
+        "mean_daily": -0.00017536,
+        "sd_daily": 0.00485988,
+        "t": -0.852,
+        "annual_mean": -0.0442,
+        "annual_vol": 0.0771,
+        "win_rate": 0.405,
+        "label": "year_2026",
+        "total_return": -0.0992,
+        "max_drawdown": -0.1229
+      }
+    },
+    "best_fold": {
+      "account": "C-dual-momentum",
+      "year": 2025,
+      "return": 0.1091
+    },
+    "worst_fold": {
+      "account": "A-trend-guard",
+      "year": 2026,
+      "return": -0.0773
+    },
+    "fold_returns": [
+      -0.0521,
+      -0.0086,
+      -0.0618,
+      -0.0199,
+      0.0023,
+      -0.0241,
+      0.0183,
+      0.0113,
+      0.1091,
+      -0.0773,
+      -0.0017,
+      -0.022
+    ],
+    "holdout_fold_share": 0.5
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "artifact": "walk_forward.json",
+  "path": "data\\walk_forward.json",
+  "status": "contains_consumed_holdout",
+  "status_label": "含已消费 holdout",
+  "holdout_window": [
+    "2025-01-01",
+    "2026-10-15"
+  ],
+  "evidence": {
+    "max_date_in_file": "2026-10-15",
+    "holdout_overlap": true
+  },
+  "sha256": "590bed3b01f58cf21553e285f1558c1cc47f28de1c7c3563e7586c049bb70418",
+  "size_bytes": 73376,
+  "marked_at": "2026-11-19T20:38:33",
+  "note": "文件内容覆盖 2025-01-01 起的 holdout 区间，不能作为独立样本外证据；结论只能用于回溯性描述，晋级一律走前向纸面跟踪。",
+  "original_modified": false
+}

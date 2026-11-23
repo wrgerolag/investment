@@ -1,0 +1,28 @@
+{
+  "generated_at": "2026-11-11",
+  "source": "actual 真实成交轨（trades 关联 trade_plan）",
+  "lookback_days": 5,
+  "min_samples": 10,
+  "baseline_atr_multiple": 1.5,
+  "candidate_atr_multiple": 2.0,
+  "groups": [],
+  "suggestions": [
+    "样本不足，未计入结论：未读取到任何可用于对照的真实止损成交（可能迁移 018 未应用、actual 轨为空或未来行情不足）。"
+  ],
+  "total_samples": 0,
+  "sample_sufficient": false,
+  "config_written": false,
+  "applied": false,
+  "notes": [
+    "样本不足，未计入结论",
+    "读取真实成交轨失败（RuntimeError）：迁移 018 的列尚未就绪：trades 缺 ['exec_source', 'plan_id', 'slippage_pct', 'suggested_price']，trade_plan 缺 ['actual_fill_price', 'outcome_source']",
+    "样本不足，未计入结论（总可用样本 < min_samples）",
+    "涨回判定：止损后观察窗内最高价 >= 入场价（近似口径，未计费用）",
+    "只产出人工确认建议，不自动写入 config，避免自动过拟合"
+  ],
+  "raw_records": 0,
+  "degraded": true,
+  "degraded_reason": "读取真实成交轨失败（RuntimeError）：迁移 018 的列尚未就绪：trades 缺 ['exec_source', 'plan_id', 'slippage_pct', 'suggested_price']，trade_plan 缺 ['actual_fill_price', 'outcome_source']",
+  "config_files_touched": [],
+  "disclaimer": "本产物仅为人工确认建议，不自动改配置；历史回测不代表未来收益。"
+}

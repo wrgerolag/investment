@@ -1,0 +1,143 @@
+{
+  "generated_at": "2026-11-19T20:38:33",
+  "rule": "文件内最大日期 > 2024-12-31 即视为含已消费 holdout",
+  "holdout_window": [
+    "2025-01-01",
+    "2026-10-15"
+  ],
+  "artifacts": [
+    {
+      "artifact": "validation.json",
+      "path": "data\\validation.json",
+      "status": "contains_consumed_holdout",
+      "status_label": "含已消费 holdout",
+      "holdout_window": [
+        "2025-01-01",
+        "2026-10-15"
+      ],
+      "evidence": {
+        "max_date_in_file": "2026-10-15",
+        "holdout_overlap": true
+      },
+      "sha256": "019ace5856c384f6e08d2e6b754bdf2b8402ff7872a75fc84dafb15e83686e81",
+      "size_bytes": 15506,
+      "marked_at": "2026-11-19T20:38:33",
+      "note": "文件内容覆盖 2025-01-01 起的 holdout 区间，不能作为独立样本外证据；结论只能用于回溯性描述，晋级一律走前向纸面跟踪。",
+      "original_modified": false
+    },
+    {
+      "artifact": "validation_next_open.json",
+      "path": "data\\validation_next_open.json",
+      "status": "contains_consumed_holdout",
+      "status_label": "含已消费 holdout",
+      "holdout_window": [
+        "2025-01-01",
+        "2026-10-15"
+      ],
+      "evidence": {
+        "max_date_in_file": "2026-10-15",
+        "holdout_overlap": true
+      },
+      "sha256": "8b4b9e6891b825098226ad706e4e89a3736c4d7f2808ee1b46cb7a80c6bbe88b",
+      "size_bytes": 25790,
+      "marked_at": "2026-11-19T20:38:33",
+      "note": "文件内容覆盖 2025-01-01 起的 holdout 区间，不能作为独立样本外证据；结论只能用于回溯性描述，晋级一律走前向纸面跟踪。",
+      "original_modified": false
+    },
+    {
+      "artifact": "walk_forward.json",
+      "path": "data\\walk_forward.json",
+      "status": "contains_consumed_holdout",
+      "status_label": "含已消费 holdout",
+      "holdout_window": [
+        "2025-01-01",
+        "2026-10-15"
+      ],
+      "evidence": {
+        "max_date_in_file": "2026-10-15",
+        "holdout_overlap": true
+      },
+      "sha256": "590bed3b01f58cf21553e285f1558c1cc47f28de1c7c3563e7586c049bb70418",
+      "size_bytes": 73376,
+      "marked_at": "2026-11-19T20:38:33",
+      "note": "文件内容覆盖 2025-01-01 起的 holdout 区间，不能作为独立样本外证据；结论只能用于回溯性描述，晋级一律走前向纸面跟踪。",
+      "original_modified": false
+    },
+    {
+      "artifact": "tier_b_validation.json",
+      "path": "data\\tier_b_validation.json",
+      "status": "contains_consumed_holdout",
+      "status_label": "含已消费 holdout",
+      "holdout_window": [
+        "2025-01-01",
+        "2026-10-15"
+      ],
+      "evidence": {
+        "max_date_in_file": "2026-11-13",
+        "holdout_overlap": true
+      },
+      "sha256": "94d1aa9e8d11e49fa888efd91da5b1dcf8607bc65eb4813877d983e3e16937bf",
+      "size_bytes": 208432,
+      "marked_at": "2026-11-19T20:38:33",
+      "note": "文件内容覆盖 2025-01-01 起的 holdout 区间，不能作为独立样本外证据；结论只能用于回溯性描述，晋级一律走前向纸面跟踪。",
+      "original_modified": false
+    },
+    {
+      "artifact": "tier_b_validation_t1nav.json",
+      "path": "data\\tier_b_validation_t1nav.json",
+      "status": "contains_consumed_holdout",
+      "status_label": "含已消费 holdout",
+      "holdout_window": [
+        "2025-01-01",
+        "2026-10-15"
+      ],
+      "evidence": {
+        "max_date_in_file": "2026-11-13",
+        "holdout_overlap": true
+      },
+      "sha256": "1e05a1d8400de27644e144a909f7ffc93e30ffb5d102a182e392d5120f2ce2bf",
+      "size_bytes": 103267,
+      "marked_at": "2026-11-19T20:38:33",
+      "note": "文件内容覆盖 2025-01-01 起的 holdout 区间，不能作为独立样本外证据；结论只能用于回溯性描述，晋级一律走前向纸面跟踪。",
+      "original_modified": false
+    },
+    {
+      "artifact": "screen_factor_validation.json",
+      "path": "data\\screen_factor_validation.json",
+      "status": "contains_consumed_holdout",
+      "status_label": "含已消费 holdout",
+      "holdout_window": [
+        "2025-01-01",
+        "2026-10-15"
+      ],
+      "evidence": {
+        "max_date_in_file": "2026-10-15",
+        "holdout_overlap": true
+      },
+      "sha256": "90c48b72cf76fe03a80cd882d07b101b0bbc244b880d4d32a2a556336e3e2110",
+      "size_bytes": 3159,
+      "marked_at": "2026-11-19T20:38:33",
+      "note": "文件内容覆盖 2025-01-01 起的 holdout 区间，不能作为独立样本外证据；结论只能用于回溯性描述，晋级一律走前向纸面跟踪。",
+      "original_modified": false
+    },
+    {
+      "artifact": "screen_factor_validation_with_delisted.json",
+      "path": "data\\screen_factor_validation_with_delisted.json",
+      "status": "contains_consumed_holdout",
+      "status_label": "含已消费 holdout",
+      "holdout_window": [
+        "2025-01-01",
+        "2026-10-15"
+      ],
+      "evidence": {
+        "max_date_in_file": "2026-11-19",
+        "holdout_overlap": true
+      },
+      "sha256": "66acd6a19bcd6d7a652558cb2b438bcfe875dd858067cbc1803de7ff42ff320d",
+      "size_bytes": 4056,
+      "marked_at": "2026-11-19T20:38:33",
+      "note": "文件内容覆盖 2025-01-01 起的 holdout 区间，不能作为独立样本外证据；结论只能用于回溯性描述，晋级一律走前向纸面跟踪。",
+      "original_modified": false
+    }
+  ]
+}
