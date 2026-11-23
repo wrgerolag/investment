@@ -197,5 +197,6 @@
 - CHARTER.md：约束（数据口径、fail-closed、不做的六条）、现状与缺陷、收敛路线 R1-R9
 - 本文：目标形态、竞品位置、季度路线
 - PLAN.md：三条收敛路线的执行清单（P0-P5、R8 五步、R9 边界）
+- REFACTOR-DESIGN.md：让身份、账本口径、决策各自只有一个出处的结构设计（只设计，未实施）
 - TRADING_STANDARDS.md：纪律的数值定义（ATR、2% 风险、温度仓位）
 - LLM_PRD.md：AI 的解释层边界（六条不变量）
