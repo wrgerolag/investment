@@ -868,7 +868,7 @@ class InstrumentScreener:
         会**同步这些基金的净值到库**（供策略与回测复用），
         但只同步入围的少数标的，避免全市场拉取。
         """
-        from app.analysis.fund import fund_metrics
+        from app.analysis.series import price_metrics as fund_metrics
 
         keep = per_category or self.screen.final_per_category
         out: dict[str, list[Candidate]] = {}

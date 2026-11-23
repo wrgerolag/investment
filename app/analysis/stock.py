@@ -21,8 +21,9 @@ from typing import Any
 import pandas as pd
 from sqlalchemy import text
 
-from app.analysis.fund import fund_metrics, window_return
 from app.analysis.prices import get_instrument_name, load_price_frame
+from app.analysis.series import price_metrics as fund_metrics
+from app.analysis.series import window_return
 from app.config import AppSettings, normalize_code
 from app.db import get_engine, read_df
 
