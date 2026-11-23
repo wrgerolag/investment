@@ -904,6 +904,24 @@ def _parse_date(value: str | None) -> date | None:
         raise typer.BadParameter(f"日期格式应为 YYYY-MM-DD，收到 {value!r}") from exc
 
 
+def _as_date(value: object) -> date | None:
+    """把回测结果里的起止日转成 date（可能是 date、datetime 或 ISO 字符串）。
+
+    回测结果来自不同策略实现，类型不统一；这里只做归一化，转不出来就返回
+    None——宁可不做 holdout 判定，也不因为类型问题把整条命令打挂。
+    """
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    if isinstance(value, str):
+        try:
+            return datetime.strptime(value.strip()[:10], "%Y-%m-%d").date()
+        except ValueError:
+            return None
+    return None
+
+
 def _print_sync_report(report) -> None:
     """打印同步简报（对应需求「每次补全后生成简报」）。"""
     if report is None:
@@ -1820,8 +1838,28 @@ def backtest_cmd(
         str,
         typer.Option("--fill", help="成交口径：close 次日收盘 / next_open 次日开盘（保守对照）"),
     ] = "close",
+    allow_holdout: Annotated[
+        bool,
+        typer.Option(
+            "--allow-holdout",
+            help="显式放行与 holdout（2025-01-01~2026-10-15）重叠的区间；会写 data/holdout_access.log 并盖章",
+        ),
+    ] = False,
+    purpose: Annotated[
+        str, typer.Option("--purpose", help="进入 holdout 的用途，写进访问日志（放行时才用）")
+    ] = "回测展示",
 ) -> None:
-    """回测单个标的（支持双均线、定投、网格）。"""
+    """回测单个标的（支持双均线、定投、网格）。
+
+    **样本外边界（R9）**：
+
+    * 不传 --start/--end = 看历史曲线，照常跑，但区间含 holdout 时头部会
+      明确写「不构成样本外证据」；
+    * 显式给了区间 = 当作调参/评估用途，与 holdout 有交集就**直接拒绝**，
+      除非 --allow-holdout（放行即写 data/holdout_access.log 并盖章）；
+    * 每次运行都登记 data/trials.jsonl：显式区间计 param_trial（计入族规模），
+      默认区间计 evaluation（不计数）。
+    """
     if fill not in ("close", "next_open"):
         typer.secho("--fill 只能是 close 或 next_open", fg=typer.colors.RED, err=True)
         raise typer.Exit(code=2)
@@ -1843,10 +1881,47 @@ def backtest_cmd(
     if result is None:
         typer.secho("回测失败：本地没有足够的历史数据，请先 sync / backfill。", fg=typer.colors.YELLOW)
         raise typer.Exit(code=1)
+
+    from app.analysis import holdout, trials
+
+    window_start = _as_date(result.start)
+    window_end = _as_date(result.end)
+    # 显式给区间 = 调参/评估用途；不给 = 看曲线。两种用途对 holdout 的态度不同，
+    # 所以这里不是「一律拒绝」也不是「一律放行」，而是按用途分流。
+    explicit_window = start is not None or end is not None
+    overlap = bool(
+        window_start and window_end and holdout.overlaps_holdout(window_start, window_end)
+    )
+    if overlap and explicit_window and not allow_holdout:
+        typer.secho(
+            "拒绝：本次显式区间与 holdout（2025-01-01~2026-10-15）重叠。\n"
+            "  样本外区间只能评估一次，用来调参数就等于把它变成训练集。\n"
+            "  要评估请加 --allow-holdout --purpose <用途>（会写访问日志并盖章）；\n"
+            "  要调参数请把区间收在 2020-01-02~2024-12-31。",
+            fg=typer.colors.RED,
+            err=True,
+        )
+        raise typer.Exit(code=2)
+    if overlap and allow_holdout and window_start and window_end:
+        holdout.guard_range(
+            window_start,
+            window_end,
+            allow_holdout=True,
+            purpose=purpose,
+            caller="afc backtest",
+            params={"strategy": strategy, "code": result.code, "fast": fast, "slow": slow, "fill": fill},
+        )
+
     typer.secho(
         f"\n=== 回测结果 {result.code} {result.name} ({result.strategy}) ===", fg=typer.colors.CYAN, bold=True
     )
     typer.echo(f"  区间：{result.start} ~ {result.end}（{result.trade_count} 笔交易）")
+    if overlap:
+        typer.secho(
+            "  ! 区间含 holdout（2025-01-01~2026-10-15）：本次结果不构成样本外证据",
+            fg=typer.colors.YELLOW,
+            bold=True,
+        )
     typer.echo(f"  初始资金：{result.initial_cash:,.2f}   期末：{result.final_value:,.2f}")
     def _pct(value: float | None) -> str:
         return f"{value * 100:.2f}%" if value is not None else "—（样本不足）"
@@ -1857,6 +1932,27 @@ def backtest_cmd(
     typer.echo(f"  基准（买入持有）：{result.benchmark_return * 100:.2f}%")
     for note in result.notes:
         typer.secho(f"  注：{note}", fg=typer.colors.YELLOW)
+
+    # 每次回测都进登记簿：不登记就没人知道这套参数被试过多少次（多重检验）。
+    # 显式区间 = param_trial（计入族规模）；默认区间 = evaluation（不计入）。
+    trials.record_trial(
+        script="afc backtest",
+        kind=trials.KIND_PARAM_TRIAL if explicit_window else trials.KIND_EVALUATION,
+        family=strategy,
+        account=result.code,
+        strategy=strategy,
+        params={"fast": fast, "slow": slow, "fill": fill, "start": start, "end": end},
+        window=[str(result.start), str(result.end)],
+        metrics={
+            "total_return": result.total_return,
+            "annual_return": result.annual_return,
+            "max_drawdown": result.max_drawdown,
+            "sharpe": result.sharpe,
+            "trade_count": result.trade_count,
+            "benchmark_return": result.benchmark_return,
+        },
+        note=f"purpose={purpose}; holdout_overlap={overlap}",
+    )
 
 
 @app.command("fund-screen")

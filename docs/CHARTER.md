@@ -343,13 +343,13 @@ config.py ─► db.py ─► models.py        （配置 → 连接/事务/迁�
 | **R6** | **一次可复现的体检**：`afc doctor --full` 跑 schema 一致性 + 端口 + 覆盖 + 台账完整性，输出可归档报告 | D-B：无 CI 的替代品 | 新机器 10 分钟得出"可用/不可用" | 1-2 天 |
 | **R7** | **执行 ETF-only 迁移**：P0 冻结 → P1 拔入口 → P2 停摄取 → P3 拆实现 → P4 处置数据 → P5 删表 | D11：场外两个脏口径与日频账本不共存 | 前端无基金池入口；`pytest` 全绿；`fund_nav` 归档后 F 账户权益可复算 | 5-8 天 |
 | **R8** | **模拟仓实验臂**：`sim_experiment` 表 + `trial_id` 登记 + 统一评估（基准/同期对齐/IR/DSR） | D12：现在只能同池同区间手工比 | `sim compare --json` 输出 dsr；同参数重复建臂 `trial_id` 不增；`sim_account` 行数不变 | 4-6 天 |
-| **R9** | **回测边界落地**：`afc backtest` 输出区间与「是否落在 holdout 内」警告；§10 写进 CLI 帮助 | D13 | 越界区间直接拒绝；每次回测有 trials 记录 | 1 天 |
+| **R9** ✅ | **回测边界落地**：`afc backtest` 输出区间与「是否落在 holdout 内」警告；§10 写进 CLI 帮助 | D13 | 越界区间直接拒绝；每次回测有 trials 记录 | 1 天 |
 
 **执行进度（2026-11-23 23:35）**：
 
 - **R7 ETF-only**：P0（冻结 F 账户 / 清空自选基金 / 换掉账户里的场外代码）、P1（删 `/api/funds*` 与基金池页，选基页改为「选 ETF」，CLI 三命令保留命令名报停用）、P2（自动刷新与定时链路去掉 universe_fund / peer_rank）已完成，提交 `c020484`。P3 部分完成：`price_metrics` / `window_return` 已搬到 `app/analysis/series.py`（`81aaee5`）。P4/P5 等 037 全量导入之后。
 - **R8 模拟仓实验臂**：038 迁移已应用（`sim_experiment` / `sim_experiment_arm` / `sim_arm_metrics`），CLI `afc sim-lab {new,arm,run,evaluate,show}` 可用；`compare_accounts` 已过滤 `kind='production'`。Sim.tsx 的实验 Tab 与「每臂跑完自动追加 trial」未做。
-- **R9 回测边界**：未开工。
+- **R9 回测边界**：已完成（`afc backtest`）。显式给 `--start/--end` 且区间与 holdout（2025-01-01~2026-10-15）重叠时**直接拒绝**（退出码 2），要放行必须加 `--allow-holdout --purpose <用途>`，放行即写 `data/holdout_access.log` 并盖章；不传区间 = 看曲线，照常跑但头部明确写「不构成样本外证据」；每次运行登记 `data/trials.jsonl`（显式区间计 `param_trial` 进族规模，默认区间计 `evaluation`）。守卫测试：`tests/test_backtest_holdout.py` 三条。
 - **W1 基线**（`afc baseline capture/update`）、**036 身份**、**037 导入框架**已完成；037 的全量股票日 K 正在灌入（数据包约 1,750 万行，进度见 `data/audit/import_stock.log`）。
 
 **明确不建议做的事**（写出来，防止下一轮又想起来）：
