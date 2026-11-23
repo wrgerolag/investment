@@ -1,0 +1,165 @@
+{
+  "api": {
+    "/api/calendar/today": {
+      "bytes": 97,
+      "sha": "28c29e41722dbf4c",
+      "status": 200
+    },
+    "/api/health": {
+      "bytes": 246,
+      "sha": "22962ad127cf6b7a",
+      "status": 200
+    },
+    "/api/positions": {
+      "bytes": 901,
+      "sha": "a52ef67f9dfac0d1",
+      "status": 200
+    },
+    "/api/quality": {
+      "bytes": 1004,
+      "sha": "2676e36b02457bc4",
+      "status": 200
+    },
+    "/api/reports?limit=20": {
+      "bytes": 95706,
+      "sha": "5a1b60f2078ea6fc",
+      "status": 200
+    },
+    "/api/settings": {
+      "bytes": 13421,
+      "sha": "05bc06a9c2809415",
+      "status": 200
+    },
+    "/api/sim/accounts": {
+      "bytes": 10980,
+      "sha": "c9e6d21d6fb76f01",
+      "status": 200
+    },
+    "/api/sim/journal?days=30": {
+      "bytes": 13952,
+      "sha": "bccfbfa0387fb87a",
+      "status": 200
+    }
+  },
+  "backtests": {
+    "000001-dual-ma-2020-2026-next_open": {
+      "annual_return": 0.004755,
+      "benchmark_return": 0.144847,
+      "end": "2026-10-15",
+      "final_value": 103243.78,
+      "initial_cash": 100000.0,
+      "max_drawdown": -0.508807,
+      "sharpe": 0.0076,
+      "start": "2020-01-02",
+      "total_return": 0.032438,
+      "trade_count": 29.0,
+      "volatility": 0.183032,
+      "win_rate": 0.2143
+    },
+    "510300-dual-ma-2018-2026-close": {
+      "annual_return": 0.013219,
+      "benchmark_return": 0.266495,
+      "end": "2026-10-15",
+      "final_value": 112140.45,
+      "initial_cash": 100000.0,
+      "max_drawdown": -0.326972,
+      "sharpe": 0.0133,
+      "start": "2018-01-02",
+      "total_return": 0.121404,
+      "trade_count": 46.0,
+      "volatility": 0.131083,
+      "win_rate": 0.3478
+    },
+    "510300-dual-ma-2020-2024-next_open": {
+      "annual_return": -0.006421,
+      "benchmark_return": 0.153244,
+      "end": "2024-12-31",
+      "final_value": 96850.72,
+      "initial_cash": 100000.0,
+      "max_drawdown": -0.341274,
+      "sharpe": -0.1566,
+      "start": "2020-01-02",
+      "total_return": -0.031493,
+      "trade_count": 26.0,
+      "volatility": 0.121681,
+      "win_rate": 0.3077
+    }
+  },
+  "generated_at": "2026-11-23",
+  "git_head": "073513a",
+  "sim": {
+    "A-trend-guard": {
+      "cash": 19424.176182,
+      "digest": "f9cd3fd15e190090",
+      "equity": 19424.176182,
+      "equity_points": 1669,
+      "first_date": "2020-01-02",
+      "last_date": "2026-11-23",
+      "last_settle_date": "2026-11-23",
+      "name": "A 慢趋势跟踪",
+      "status": "active",
+      "strategy": "trend-guard"
+    },
+    "B-inv-vol": {
+      "cash": 19908.841579,
+      "digest": "fc8fb8a945004f5c",
+      "equity": 20196.341579,
+      "equity_points": 1669,
+      "first_date": "2020-01-02",
+      "last_date": "2026-11-23",
+      "last_settle_date": "2026-11-23",
+      "name": "B 逆波动率配置",
+      "status": "active",
+      "strategy": "inv-vol"
+    },
+    "C-dual-momentum": {
+      "cash": 19198.975733,
+      "digest": "ef82887b1656a1b7",
+      "equity": 21145.975733,
+      "equity_points": 1669,
+      "first_date": "2020-01-02",
+      "last_date": "2026-11-23",
+      "last_settle_date": "2026-11-23",
+      "name": "C 双动量",
+      "status": "active",
+      "strategy": "dual-momentum"
+    },
+    "E-advice": {
+      "cash": 87230.531242,
+      "digest": "7583d588fc5b124a",
+      "equity": 99161.531242,
+      "equity_points": 1669,
+      "first_date": "2020-01-02",
+      "last_date": "2026-11-23",
+      "last_settle_date": "2026-11-23",
+      "name": "E · 条件单跟单",
+      "status": "active",
+      "strategy": "advice-follow"
+    },
+    "F-pool-fund": {
+      "cash": 53941.655593,
+      "digest": "ff24d055670e9047",
+      "equity": 93686.766504,
+      "equity_points": 26,
+      "first_date": "2026-10-16",
+      "last_date": "2026-11-20",
+      "last_settle_date": "2026-11-20",
+      "name": "F 基金池轮动",
+      "status": "active",
+      "strategy": "dual-momentum"
+    },
+    "S-pool-stock": {
+      "cash": 100000.0,
+      "digest": "0dd89a2884d118da",
+      "equity": 100000.0,
+      "equity_points": 27,
+      "first_date": "2026-10-16",
+      "last_date": "2026-11-23",
+      "last_settle_date": "2026-11-23",
+      "name": "S 股票池轮动",
+      "status": "active",
+      "strategy": "dual-momentum"
+    }
+  },
+  "tolerance": 1e-06
+}
