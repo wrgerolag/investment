@@ -789,6 +789,10 @@ def _write_stock_zip(
             result.detail["conflict_columns"] = ",".join(conflict_columns)
             cursor.execute(_stage_ddl(daily_stage, DAILY_COLUMNS))
             cursor.execute(_stage_ddl(valuation_stage, VALUATION_COLUMNS))
+            # 整年只写一次：逐成员 INSERT 会让每条语句都重新探测 1,900 万行索引，
+            # 实测 2000.zip（131k 行 / 873 成员）要 90s。改成「整包 COPY 进暂存表 + 一条
+            # INSERT ... SELECT ... ON CONFLICT」后同样的数据是秒级。
+            cursor.execute("SET LOCAL synchronous_commit = off")
             for table in iter_zip_tables(path):
                 member = _member_name(table)
                 try:
@@ -796,38 +800,36 @@ def _write_stock_zip(
                 except SchemaError as exc:
                     result.add_error(f"{path.name}:{member}: {exc}")
                     continue
-                cursor.execute(f"TRUNCATE {daily_stage}")
-                cursor.execute(f"TRUNCATE {valuation_stage}")
                 _copy_rows(cursor, daily_stage, DAILY_COLUMNS, daily)
                 _copy_rows(cursor, valuation_stage, VALUATION_COLUMNS, valuation)
-                result.skipped += _drop_cross_asset_rows(
-                    cursor,
-                    daily_stage,
-                    asset_type=schema_stock.ASSET_TYPE,
-                    conflict_columns=conflict_columns,
-                    result=result,
-                )
                 result.rows_read += len(daily)
-                result.rows_written += _insert_from_stage(
-                    cursor,
-                    daily_stage,
-                    "daily_bars",
-                    DAILY_COLUMNS,
-                    conflict_columns,
-                    DAILY_UPDATE_COLUMNS,
-                    touch_updated_at=True,
-                )
-                _insert_from_stage(
-                    cursor,
-                    valuation_stage,
-                    "daily_valuation",
-                    VALUATION_COLUMNS,
-                    ("code", "asset_type", "trade_date"),
-                    VALUATION_UPDATE_COLUMNS,
-                    where=VALUATION_WHERE,
-                )
                 if _consume_budget(budget, budget_lock, len(daily), limit):
                     break
+            result.skipped += _drop_cross_asset_rows(
+                cursor,
+                daily_stage,
+                asset_type=schema_stock.ASSET_TYPE,
+                conflict_columns=conflict_columns,
+                result=result,
+            )
+            result.rows_written += _insert_from_stage(
+                cursor,
+                daily_stage,
+                "daily_bars",
+                DAILY_COLUMNS,
+                conflict_columns,
+                DAILY_UPDATE_COLUMNS,
+                touch_updated_at=True,
+            )
+            _insert_from_stage(
+                cursor,
+                valuation_stage,
+                "daily_valuation",
+                VALUATION_COLUMNS,
+                ("code", "asset_type", "trade_date"),
+                VALUATION_UPDATE_COLUMNS,
+                where=VALUATION_WHERE,
+            )
 
 
 def load_stock_daily(
@@ -1123,6 +1125,7 @@ def _load_factor(
     with writer(settings=settings) as raw:
         with raw.cursor() as cursor:
             cursor.execute(_stage_ddl(stage, FACTOR_COLUMNS))
+            cursor.execute("SET LOCAL synchronous_commit = off")
             for table in iter_zip_tables(zip_path):
                 member = _member_name(table)
                 try:
@@ -1135,20 +1138,19 @@ def _load_factor(
                     result.add_error(f"{zip_path.name}:{member}: {exc}")
                     continue
                 members += 1
-                cursor.execute(f"TRUNCATE {stage}")
                 _copy_rows(cursor, stage, FACTOR_COLUMNS, rows)
                 result.rows_read += len(rows)
-                result.rows_written += _insert_from_stage(
-                    cursor,
-                    stage,
-                    "adj_factor",
-                    FACTOR_COLUMNS,
-                    ("code", "asset_type", "trade_date"),
-                    ("hfq_factor", "src"),
-                    touch_updated_at=True,
-                )
                 if limit is not None and result.rows_read >= limit:
                     break
+            result.rows_written += _insert_from_stage(
+                cursor,
+                stage,
+                "adj_factor",
+                FACTOR_COLUMNS,
+                ("code", "asset_type", "trade_date"),
+                ("hfq_factor", "src"),
+                touch_updated_at=True,
+            )
     result.detail["members"] = members
     result.status = STATUS_DONE
     result.finish()

@@ -338,5 +338,8 @@ app/data/import_pkg/
 6. **实施中发现并修掉的缺陷**：
    - `app/db.py:writer()` 缺 `@contextmanager`，一进 `with` 就抛 `TypeError`（全仓只有 loader 用它）；
    - `loader._unique_key_columns` 按有序元组匹配唯一索引，036 之后索引列序变成 `(asset_type, code, trade_date, adjust)`，会回退到旧键导致 `ON CONFLICT` 报「没有匹配的唯一约束」——改为 `frozenset` 比较；
-   - `reader.exchange_of` 不认 `sh600099` 前缀式（分钟线文件名），已补两字母前缀 + 6 位数字分支。
+   - `reader.exchange_of` 不认 `sh600099` 前缀式（分钟线文件名），已补两字母前缀 + 6 位数字分支；
+   - `db.writer()` 里 `conn.commit()` 对 DBAPI 连接是空操作 → 整批数据静默回滚，而 `import_run`（另一条连接）照样写 done；改为 `raw.commit()`。**这个坑最危险：日志显示 written=N，库里却是 0 行。**
+   - `ImportResult.status` 默认值就是 `dry_run`，写库路径没改状态 → 台账永远记成 dry_run、幂等跳过失效；改为 `dry_run` 显式字段 + `finish()` 推导 done/partial。
+   - 逐成员 INSERT 太慢：2000.zip（131k 行 / 873 成员）单事务要 90s，因为每条 INSERT 都重新探测 1,900 万行索引；改成「整年 COPY 进暂存表 + 一条 INSERT ... SELECT ... ON CONFLICT」，2020.zip 902,851 行降到 109s（约 8.3k 行/秒，4 并发约 15 分钟跑完全部年份）。
 
