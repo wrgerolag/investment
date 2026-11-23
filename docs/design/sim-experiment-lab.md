@@ -239,3 +239,36 @@
 1. **样本外**：实验窗口若落在 2025-01-01～2026-10-15，`sample_out=TRUE` 但已不干净；唯一干净窗口是 2026-10-16 之后，长度不足一年，DSR 的 `n_years` 会很小 → 结论只能进 `observe`，不能进 `accept`。这是**设计的诚实**，不是缺陷。
 2. **基准缺失**：000300 只从 2018 起；更早窗口只能无基准，超额不可算。
 3. **实验数量**：`--max-arms` 是硬闸，但人可以选择跑很多实验——每个实验都要在 `trials.jsonl` 留痕，否则「未登记试验=无效试验」（CHARTER M2）。
+---
+
+## 12 实施状态（2026-11-23）
+
+已落地（提交 `5e612ea`）：
+
+| 交付 | 位置 | 状态 |
+|---|---|---|
+| 038 迁移（三表 + `sim_account.kind`） | `migrations/038_sim_experiment.sql`、`migrations/rollback/038_down.sql` | 已应用（2026-11-23 23:06:55，9 条语句） |
+| 实验/臂/评估逻辑 | `app/sim/lab.py`（1,535 行） | 已实现；`create_experiment` / `add_arm` / `run_experiment` / `evaluate_experiment` / `show_experiment` |
+| 命令 | `app/cli.py` 的 `sim-lab` 组 | `new` / `arm` / `run` / `evaluate --register` / `show` |
+| 生产看板隔离 | `app/sim/metrics.py:compare_accounts` | 已加 `COALESCE(kind,'production')='production'` |
+| 登记册 | `app/analysis/trials.py` | 新增 `KIND_SIM_EXPERIMENT`；`family_breakdown` / `cumulative_family_size` 已把 `sim_experiment` 计入族规模 |
+| 单测 | `tests/test_sim_lab.py` | 20 个 test 函数 / 23 个参数化用例，全绿（FakeDB，不连库） |
+
+使用顺序（必须先登记再跑）：
+
+    python -m app.cli sim-lab new --id EXP-20261123-01 --name "均线参数" \
+        --strategy dual-ma --start 2026-10-16 --end 2026-11-20 \
+        --hypothesis "20/60 优于 10/30" --kpi excess_return
+    python -m app.cli sim-lab arm EXP-20261123-01 --param fast=10 --param slow=30
+    python -m app.cli sim-lab arm EXP-20261123-01 --param fast=20 --param slow=60
+    python -m app.cli sim-lab run EXP-20261123-01 --max-arms 2
+    python -m app.cli sim-lab evaluate EXP-20261123-01 --register
+    python -m app.cli sim-lab show EXP-20261123-01
+
+**尚未实现（与本文设计的差距）**：
+
+1. `sim_experiment` 没有 `strategy` / `params` / `universe` 列，实现把规格写进 `notes` 尾部的 `__spec__:{json}` 行；迁移加列后可移除该权宜。
+2. 引擎 `_persist_account` 不写 `kind`，`reset=True` 重建账户后 `kind` 会退回默认 `production`；lab 在建臂/跑完后用 `INSERT ... ON CONFLICT DO UPDATE SET kind` 修正（不动现金与净值）。根治要在 `app/sim/models.py` 加列并让引擎写入。
+3. `--register` 只能从 CLI 触发，`sim-lab` 的 5 个 Python API 不自动登记；`trials.record_trial` 仍需调用方传 `kind=KIND_SIM_EXPERIMENT`。
+4. UI（`web/src/pages/Sim.tsx` 的实验 Tab）未做——当前只读回放走 `sim-lab show`。
+

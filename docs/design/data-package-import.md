@@ -323,3 +323,20 @@ app/data/import_pkg/
 4. 不因为有了估值比率就做「PE/PB 选股」——**估值比率可以进特征，但不能进结论**，因为包内没有财务报表，无法验证比率的分母口径。
 5. 不删旧 qfq 行（至少 3 个月内）。
 6. 不改 `001–035` 任何迁移文件（只新增 037）。
+---
+
+## 12 实施记录（2026-11-23）
+
+1. **037 已应用**（2026-11-23 23:05:03，14 条语句）：`daily_bars.pre_close` / `daily_bars.src`、`adj_factor`、`daily_valuation`、`etf_daily_ext`、`import_run` 全部建好。
+2. **两套来源列的分工**（实施时确定，写进迁移注释）：
+   - `daily_bars.source`（既有，VARCHAR 16）：**历史采集通道**（baostock / xueqiu / akshare / tencent_qfq / efinance），保持不动；
+   - `daily_bars.src`（037 新增，VARCHAR 24）：**写入通道标记**，本次实测取值为 `pkg:stock-daily`、`pkg:etf-daily`、`pkg:stock-factor`、`pkg:etf-factor`。
+   - 不重命名 `source`：它上面有 1,600 万行既有数据，改名只会制造一次全表重写，且两列语义确实不同（谁采的 vs 哪个通道写的）。
+3. **CLI 已可用**：`python -m app.cli import-package --kind {stock-daily|etf-daily|stock-factor|etf-factor} --root <目录> [--years 2000-2026] [--dry-run] [--limit N] [--force] [--jobs N] [--verify]`；补日历用 `python -m app.cli calendar-backfill --since 2000-01-01 --until 2017-12-31`。
+4. **冒烟实测**：2020 年股票日 K dry-run 20,161 行，写入 3,157 行，`volume` 已从手换算为股（000001 2020-01-02 = 153,023,187）、`amount` 从千元换算为元（2,571,196,482）；因子 dry-run 8,522 行，000001 首行 1991-04-03 因子 = 1.0（后复权锚点正确）。
+5. **纯单测**：`tests/test_import_pkg.py` 12 个用例（单位换算、表头契约、复权模式拒绝前复权、成员名取码、日期格式），不连库、不读数据包。
+6. **实施中发现并修掉的缺陷**：
+   - `app/db.py:writer()` 缺 `@contextmanager`，一进 `with` 就抛 `TypeError`（全仓只有 loader 用它）；
+   - `loader._unique_key_columns` 按有序元组匹配唯一索引，036 之后索引列序变成 `(asset_type, code, trade_date, adjust)`，会回退到旧键导致 `ON CONFLICT` 报「没有匹配的唯一约束」——改为 `frozenset` 比较；
+   - `reader.exchange_of` 不认 `sh600099` 前缀式（分钟线文件名），已补两字母前缀 + 6 位数字分支。
+

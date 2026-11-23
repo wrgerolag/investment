@@ -221,7 +221,8 @@ def family_breakdown(path: Path | None = None) -> dict[str, dict[str, int]]:
     rows = load_trials(path)
     out: dict[str, dict[str, int]] = {}
     for row in rows:
-        if row.get("kind") != KIND_PARAM_TRIAL:
+        # sim_experiment 也必须计入：新增实验臂会抬高 FWER，不进分母就是自欺（设计 §5.2）
+        if row.get("kind") not in (KIND_PARAM_TRIAL, KIND_SIM_EXPERIMENT):
             continue
         bucket = out.setdefault(row["family"], {"enumerated": 0, "estimated": 0, "counted": 0})
         bucket["enumerated"] += 1
@@ -242,7 +243,7 @@ def cumulative_family_size(path: Path | None = None) -> dict[str, Any]:
     这是多重检验里的 N，**不是**单轮扫描的 27。
     """
     rows = load_trials(path)
-    enumerated = [r for r in rows if r.get("kind") == KIND_PARAM_TRIAL]
+    enumerated = [r for r in rows if r.get("kind") in (KIND_PARAM_TRIAL, KIND_SIM_EXPERIMENT)]
     estimates = [r for r in rows if r.get("kind") == KIND_FAMILY_ESTIMATE]
     families_with_detail = {r["family"] for r in enumerated}
     estimated_only = sum(
