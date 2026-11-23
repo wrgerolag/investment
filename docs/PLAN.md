@@ -257,7 +257,8 @@ upsert(table, rows, conflict_cols, update_cols=None, *, conn=None,
 ## 2026-11-23 增量：三条收敛路线
 
 > 决策见 `docs/CHARTER.md` D11–D13 与 §8 R7–R9、§10。本节只写**怎么执行**。
-> 仓库不是 git（`fatal: not a git repository`）：每阶段动手前先 `pg_dump` + 复制 `app/`、`web/src/`、`config.yaml` 到 `_backup/<阶段>/`，这是唯一回滚点。
+> 执行细节见 `docs/design/` 三篇：[data-package-import.md](design/data-package-import.md)（037）、[etf-only-migration.md](design/etf-only-migration.md)（P0-P5 + 039）、[sim-experiment-lab.md](design/sim-experiment-lab.md)（038）。本节只留路线与阶段顺序。
+> 仓库已于 2026-11-23 建 git（`git init -b main`，首个提交 `91bdff6`）：回滚 = `git revert` + `pg_dump` 表级备份。**先 036 身份 → 037 导入 → 再做 P4 重标**，因为 `universe` 里 2,785 行误标 ETF 要用数据包清单才能可靠重标。
 
 ### R7 ETF-only 迁移（P0→P5）
 
@@ -268,14 +269,14 @@ upsert(table, rows, conflict_cols, update_cols=None, *, conn=None,
 | P2 停摄取 | `sync.py` 的 fund_nav 分支、4 个源的 `fetch_fund_nav`、`universe` 场外写入、automation steps | `sync.py:34/53/61/637-639`；`sources/base.py:332-677`；`universe.py:519-576/1234-1324`；`automation/__init__.py:643` | 跑一轮 `afc sync` 后 `SELECT count(*) FROM fund_nav` 不增 |
 | P3 拆实现 | 先把 `fund_metrics`/`window_return` 迁出 `fund.py` 再删其余；`broker` 逐条件收窄成 `== "etf"`；`sim/pool` 与 `engine` 去场外分支 | `fund.py`(962 行)、`broker.py:123/168/317-320/407-426`（保留 `:96`）、`pool.py:32-61/424-439`、`engine.py:221/317/334-339/934-953` | `pytest tests/ -q` 全绿；同 code 同区间 ETF 回测 `total_return` 与改造前误差 <1e-6 |
 | P4 处置数据 | `pg_dump -t fund_nav` 归档 → F 的 3 只场外按最后净值折现金 → 重标 universe 里 2,785 行误标 ETF | `config.yaml:397`、DB | `SELECT count(*) FROM universe WHERE asset_type='fund' AND code IN (SELECT DISTINCT code FROM daily_bars)` = 0 |
-| P5 删表 | 新增 `036_drop_fund_tables.sql`：先建 `*_archive` 再 DROP 三表 | `migrations/`（**001-035 永不修改**） | `afc migrate` + `afc doctor` 通过 |
+| P5 删表 | 新增 `039_drop_otc_fund.sql`：先建 `*_archive` 再 DROP 三表 | `migrations/`（**001-035 永不修改**） | `afc migrate` + `afc doctor` 通过 |
 
 **铁律**：P1 之前不碰任何表（入口没拔就删表，定时任务会立刻报错并写脏水位）；P4 必须早于 P5；`sim_trade` 判场外不能按 `code IN fund_nav`（会误命中 000411 这类重码股票），只能按 `sim_position.asset_type`。
 
 ### R8 模拟仓 → 策略试验场
 
 1. **先修脏口径**（阻断污染）：去掉场外净值 T-1 豁免；缺价时不写 equity 或标 `price_source='stale'` 且当日不推进；净值补齐后可重算 `sim_equity`。
-2. **实验臂**：新表 `sim_experiment`（parent_account / params_hash / pool_hash / fill / window / budget_* / status / trial_id），`build_engine(experiment=...)` 走 `restore=False`，不写 `sim_account`。
+2. **实验臂**：新表 `sim_experiment` / `sim_experiment_arm` / `sim_arm_metrics`（038）；**臂 = 账户**——每个臂在 `sim_account` 建一行（`kind='experiment'`），复用现有 `broker`/`engine`，不建第二套撮合引擎（设计稿最初写 `restore=False` 的独立引擎，已改为复用账户，理由是不产生第二份撮合逻辑）。
 3. **统一评估**：`compare_accounts` 加基准列、同期对齐、超额与 IR，DSR 走 `app/analysis/admission.py`。
 4. **多臂同轴**：一次装载行情、外层按交易日、内层按臂；预算触发即 `failed` 且不再补跑。
 5. **登记与回放**：每臂跑完追加一条 `param_trial` 到 `data/trials.jsonl`；结论只在 `paper_tracking` 前向记录上晋级。

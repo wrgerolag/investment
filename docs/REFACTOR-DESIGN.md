@@ -85,9 +85,11 @@ adjust_for_asset 是唯一复权点，任何调用方不得自行乘因子（可
 
 ### 3.3 迁移与校验
 
-- 与数据包导入合并为同一次 036：导入方提供因子，本地回补方按分红送转记录生成
-- 校验：用新因子重算现有 qfq，与库内值逐行比对，差异超过 0.01 元的比例必须低于 0.1%，否则停并出报告
-- 校验通过后，qfq 行降级为派生缓存，可随时重建
+- 身份用 036，复权与数据包导入合并为 037（036 必须先落地）：导入方提供因子（累计后复权，锚点=上市首日 1.0），本地回补方按分红送转记录生成
+- **不能**以「与库内 qfq 一致」做验收：2026-11-23 实测三种口径对同一只票同一天互不相等（000001.SZ @2020-01-02：库内 0.7684、后复权归一 0.7956、厂商前复权因子 0.8174；600519.SH 两者差 12.5%），说明旧 qfq 的口径本身不明
+- 改为：抽 50 只近 3 年，输出差异分布报告（`data/reports/adj_basis_diff_YYYYMMDD.csv`），并在 `trials.jsonl` 追加 `basis_switch` 记录；差异是**发现**，不是错误
+- 校验通过后，qfq 行降级为派生缓存（`src='legacy-qfq'`），可随时重建
+- 详细契约（字段、单位、编码、导入器、十条校验）见 [docs/design/data-package-import.md](design/data-package-import.md) §4-§7
 
 ### 3.4 附带收益
 
@@ -242,7 +244,7 @@ adjust_for_asset 是唯一复权点，任何调用方不得自行乘因子（可
 
     周次  内容                                    git 提交              验证
     W1    基线 harness + 全库备份                 test: golden 基线      golden --check 通过
-    W2    036 身份 + 复权                         refactor(identity)     §2.4 + §3.3
+    W2    036 身份 → 037 复权/导入                 refactor(identity)     §2.4 + §3.3
     W3    portfolio_snapshot + TWR/IRR/基准       feat(ledger)           §4.6
     W4    decision 表 + 挂接 + 闸门单入口         feat(decision)         §5.4 + doctor
     之后  ETF-only P0-P5（数据处置另议）          chore(etf-only)        P 阶段验收命令

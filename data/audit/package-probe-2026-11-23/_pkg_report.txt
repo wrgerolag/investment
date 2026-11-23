@@ -1,0 +1,88 @@
+[CSV] 1分钟样本.csv  enc=utf-8-sig bytes=21682 lines=183
+  | datetime,code,name,open,close,high,low,volume,amount,pct_chg,amplitude
+  | 2026-04-09 09:30:00,sz000063,中兴通讯,33.7,33.7,33.7,33.7,6901,23256370,0.0,0.0
+  | 2026-04-09 09:31:00,sz000063,中兴通讯,33.68,33.72,33.72,33.62,33597,113108878,0.06,0.3
+
+
+[CSV] 5分钟样本.csv  enc=utf-8-sig bytes=4622 lines=49
+  | datetime,code,name,open,close,high,low,volume,amount,pct_chg,amplitude
+  | 2026-04-30 09:35:00,sh688041,海光信息,284.9,287.99,289.8,284.88,46695,1342176128,1.08,1.73
+  | 2026-04-30 09:40:00,sh688041,海光信息,287.99,288.72,289.29,285.99,23313,671747968,0.25,1.15
+
+
+[CSV] 前复权因子样本.csv  enc=utf-8-sig bytes=247047 lines=420
+  | 股票代码,交易日期,复权因子
+  | 000056.SZ,19960708,0.2809248554913295
+  | 000056.SZ,19960709,0.2812872467222884
+
+
+[CSV] 后复权因子样本.csv  enc=utf-8-sig bytes=262808 lines=550
+  | 股票代码,交易日期,复权因子
+  | 000056.SZ,19960708,1.0
+  | 000056.SZ,19960709,1.0
+
+
+[CSV] 日频样本.csv  enc=utf-8-sig bytes=22514 lines=78
+  | code,datetime,open,high,low,close,pre_close,change,pct_chg,volume,amount,turnover,turnover_free,volume_ratio,pe,pe_ttm,pb,ps,ps_ttm,dv_yield,dv_ttm,total_share,float_share,free_share,total_mv,circ_mv
+  | 300602.SZ,2026-01-05,33.37,33.85,32.61,33.27,33.16,0.11,0.3317,242285.42,804866.723,6.1275,8.3376,0.7,102.4859,52.1347,4.8768,3.848,3.1098,0.1139,0.1139,58186.3431,39540.3873,29059.3482,1935859.6349,1315508.6855
+  | 300602.SZ,2026-01-06,33.02,33.39,31.89,32.34,33.27,-0.93,-2.7953,306520.46,992962.783,7.7521,10.5481,1.02,99.6211,50.6774,4.7405,3.7405,3.0228,0.1171,0.1171,58186.3431,39540.3873,29059.3482,1881746.3359,1278736.1253
+
+
+[DIR] ETF日线  n=2  sample=['ETF_Daily_2005_2025', 'ETF_Daily_2026']
+[DIR] ETF日线/ETF_Daily_2005_2025  n=1477  sample=['159001.SZ.csv', '159003.SZ.csv', '159005.SZ.csv', '159100.SZ.csv', '159101.SZ.csv']
+[DIR] ETF日线/ETF_Daily_2026  n=1704  sample=['158000.SZ.csv', '158001.SZ.csv', '158003.SZ.csv', '158005.SZ.csv', '158006.SZ.csv']
+[DIR] 基金_复权因子  n=2  sample=['ETF_复权因子_前复权.zip', 'ETF_复权因子_后复权.zip']
+[DIR] ETF分钟线  n=5  sample=['ETF_15min_2005-now', 'ETF_1min_2005-now', 'ETF_30min_2005-now', 'ETF_5min_2005-now', 'ETF_60min_2005-now']
+[CSV] 159001.SZ.csv  enc=utf-8-sig bytes=502905 lines=90
+  | datetime,code,name,open,close,high,low,volume,amount,pct_chg,amplitude,pre_close,limit_up,limit_down,nav,acc_nav,discount_rate,total_assets,total_shares
+  | 2014-10-20,159001.SZ,货币ETF易方达,100.0000,100.0000,100.0010,99.9950,47642.9700,476429.3920,0.0000,0.0060,100.0000,110.0000,90.0000,1.9100,5.7970,5135.6021,6639457.9600,3476156
+
+[FAC] n=2 sample=['ETF_复权因子_前复权.zip', 'ETF_复权因子_后复权.zip']
+
+[STOCKDIR] 京市分钟数据 zips=0 sample=[]
+  [NESTED] StockJ_15min_2005-now n_zip=17 first=2020_15min.zip
+[ZIP] 2020_15min.zip entries=78 size=0MB
+   - 2020_15min/
+   - __MACOSX/._2020_15min
+   - 2020_15min/bj920839_2020.csv
+   - __MACOSX/2020_15min/._bj920839_2020.csv
+
+[STOCKDIR] 全A日K zips=27 sample=['2000.zip', '2001.zip', '2002.zip']
+[ZIP] 2000.zip entries=1748 size=7MB
+   - 2000/
+   - __MACOSX/._2000
+   - 2000/600866.SH.csv
+   - __MACOSX/2000/._600866.SH.csv
+   - 2000/600773.SH.csv
+   - __MACOSX/2000/._600773.SH.csv
+[ZIP] 2026.zip entries=5606 size=78MB
+   - 2026/
+   - 2026/920298.BJ.csv
+   - 2026/688699.SH.csv
+   - 2026/600966.SH.csv
+   - 2026/300602.SZ.csv
+   - 2026/301335.SZ.csv
+
+[STOCKDIR] 复权因子 zips=2 sample=['复权因子_前复权.zip', '复权因子_后复权.zip']
+[ZIP] 复权因子_前复权.zip entries=5961 size=154MB
+   - 000001.SZ.csv
+   - 000002.SZ.csv
+   - 000003.SZ.csv
+   - 000004.SZ.csv
+   - 000005.SZ.csv
+   - 000006.SZ.csv
+[ZIP] 复权因子_后复权.zip entries=5961 size=160MB
+   - 000001.SZ.csv
+   - 000002.SZ.csv
+   - 000003.SZ.csv
+   - 000004.SZ.csv
+   - 000005.SZ.csv
+   - 000006.SZ.csv
+
+[STOCKDIR] 沪深分钟数据 zips=0 sample=[]
+  [NESTED] Stock_15min_2000-now n_zip=37 first=2000_15min.zip
+[ZIP] 2000_15min.zip entries=1758 size=33MB
+   - 2000_15min/
+   - __MACOSX/._2000_15min
+   - 2000_15min/sh600099_2000.csv
+   - __MACOSX/2000_15min/._sh600099_2000.csv

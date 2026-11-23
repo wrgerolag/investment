@@ -1,0 +1,9 @@
+vanished last-year distribution: Counter({'2025': 249})
+exchange suffix: Counter({'SZ': 2920, 'SH': 2334, 'BJ': 600})
+B-share-like codes: 0 sample=[]
+000001 2020 rows=243
+pct_chg inconsistent rows=0 zero-volume rows=0
+unit check: close=16.87 pre=16.45 vol(手)=1530231.87 amt(千元)=2571196.482 amt/vol=1.680 close/10=1.687
+159001 2005_2025 full-decode utf-8-sig ok=True rows=2727
+2026 header: code,datetime,open,high,low,close,pre_close,change,pct_chg,volume,amount,turnover,turnover_free,volume_ratio,pe,pe_ttm,pb,ps,ps_ttm,dv_yield,dv_ttm,total_share,float_share,free_share,total_mv,circ_mv
+index dirs under download root: []

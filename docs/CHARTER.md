@@ -422,7 +422,10 @@ config.py ─► db.py ─► models.py        （配置 → 连接/事务/迁�
 | --- | --- | --- |
 | `docs/CHARTER.md`（本文） | **[现行·总纲]** | 目的、边界、设计、现状、缺点 |
 | `docs/VISION.md` | **[现行·方向]** | 竞品地图、五条长期可用标准、12 个月路线、明确不做 |
-| `docs/REFACTOR-DESIGN.md` | **[现行·设计]** | 三个概念（身份/账本/决策）的单一出处、迁移 036、基线与提交纪律 |
+| `docs/REFACTOR-DESIGN.md` | **[现行·设计]** | 三个概念（身份/账本/决策）的单一出处、迁移 036-037、基线与提交纪律 |
+| `docs/design/data-package-import.md` | **[设计·未实施]** | 数据包字段契约、单位、复权口径、迁移 037、导入器与十条校验 |
+| `docs/design/etf-only-migration.md` | **[设计·未实施]** | 场外基金撤除 P0-P5 的分文件动作、数据处置与验收 |
+| `docs/design/sim-experiment-lab.md` | **[设计·未实施]** | 模拟仓实验臂：表 038、多臂编排、统一评估、预算与登记 |
 | `README.md` | [现行·手册] | 安装、配置、命令、页面、排查 |
 | `docs/PLAN.md` | [现行·部分过期] | 实施计划与硬约束；§2/§3 为 MVP 快照 |
 | `docs/TRADING_STANDARDS.md` | [现行·规范] | 止损/仓位/止盈/频率/兑现追踪口径 |

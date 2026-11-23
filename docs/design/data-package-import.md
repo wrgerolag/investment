@@ -1,0 +1,325 @@
+# 数据包导入契约（设计，未实施）
+
+> 状态：设计稿 · 2026-11-23
+> 依据：`D:/BaiduNetdiskDownload/股票历史数据`、`ETF历史数据`、`样本数据+` 的实测（1,000+ 文件抽样、27 个年份 zip 全量代码扫描、算术闭合验证）
+> 关联：CHARTER §10（回测能力边界）、REFACTOR-DESIGN §2（D1 身份）§3（D2 复权）、ADR D13
+> 结论一句话：**这个包把「行情」从可用变成可信，但退市、指数、行业、停牌、财务四类硬缺口一个都没补。**
+
+---
+
+## 0 能力边界（先看这张表，再决定值不值得做）
+
+| 缺口 | 包能否解决 | 实测依据 |
+|---|---|---|
+| 全 A 不复权日 K（2000–2026） | ✅ | 27 个年份 zip，代码并集 **5,854**（SZ 2,920 / SH 2,334 / BJ 600），2026 数据到 **2026-11-20** |
+| 累计后复权因子 | ✅ | 前复权.zip 154 MB / 后复权.zip 160 MB，各 5,961 成员；后复权锚点=上市首日 1.0，单调增长 |
+| 估值比率（PE/PB/PS/股息率） | ✅（仅比率） | 26 列中含 pe / pe_ttm / pb / ps / ps_ttm / dv_yield / dv_ttm |
+| 股本与市值 | ✅ | total_share / float_share / free_share（万股）、total_mv / circ_mv（万元） |
+| ETF 日线（2012–2026） | ✅ | 3,181 个每代码 csv + 2026 增量；含 nav / acc_nav / limit_up / limit_down / total_assets |
+| ETF 复权因子 | ✅ | ETF_复权因子_前复权.zip / 后复权.zip，1,605–1,606 成员 |
+| **退市股** | ⚠️ 只补 2025 年 | 8 只历史退市样本（600001 2009、000003 2002、600005 2016、000418 2019、600087 2014、600002 2006、000508、600849）命中 **0**；249 只「2026 消失代码」的最后出现年份全部是 2025 |
+| **指数行情** | ❌ | 下载根目录无指数目录；000300 基准仍须现有源 |
+| **指数成分 / 行业 PIT** | ❌ | 包内只有个股码，无成分表、无行业归属 |
+| **停牌 / ST 标志** | ❌ | 停牌日**不出现行**（2020 年 000001 恰 243 行、0 条零量行）；日线无 name 列，ST 无法判定 |
+| **财务三表** | ❌ | 只有估值比率，没有利润表/资产负债表/现金流量表 |
+| 2018 前交易日历 | ⚠️ 需先扩 | 包内数据自 2000 年起，但 `trade_calendar` 只覆盖 2018-01-01～2027-12-31；不扩日历，质量检查会把 2000–2017 全判为「缺失交易日」 |
+| 分钟线 | 🚫 有但不导入 | 沪深/京市分钟各按年 zip，共数十 GB；D13 已定不做分钟内策略 |
+
+**一句话取舍**：值得买/用，但只能解决「行情字段太薄」和「复权不可复现」两个问题；**它不会让 2023–2026 的样本外重新变干净，也不会让 2019 年前的退市股回来**。
+
+---
+
+## 1 包清点
+
+| 目录 | 体积 / 文件数 | 粒度 | 编码 | 键格式 | 时间范围 |
+|---|---|---|---|---|---|
+| 股票历史数据/全A日K | 27 个 zip（按年 2000..2026） | 每 zip 内每代码一个 csv | utf-8-sig | `600866.SH` | 2000-04-03 起 |
+| 股票历史数据/复权因子 | 154 MB + 160 MB，各 5,961 成员 | 每代码一个 csv | utf-8-sig | `600866.SH` | 1991-04-03 起 |
+| 股票历史数据/沪深分钟数据 | 按年 zip | 15/30/60 min | utf-8-sig | `sh600099`（前缀式） | 2000 起 |
+| 股票历史数据/京市分钟数据 | 按年 zip | 同上 | utf-8-sig | `StockJ_*` | — |
+| ETF历史数据/ETF日线 | 1,477 + 1,704 个 csv | 每代码一个 csv（分 2005_2025 / 2026 两段） | utf-8-sig | `510300.SH` | 2012-05-28 起 |
+| ETF历史数据/基金_复权因子 | 2 个 zip | 每代码一个 csv | utf-8-sig | `510300.SH` | — |
+| ETF历史数据/ETF分钟线 | 1/5/15/30/60 min | — | utf-8-sig | — | — |
+| 样本数据+ | 5 个 csv | 字段说明 | — | — | — |
+
+注意：
+- 所有 zip 内含 `__MACOSX/` 冗余，必须过滤；zip 内路径带一级目录前缀（`2020/000001.SZ.csv`）。
+- ETF 日线分两段（`ETF_Daily_2005_2025` 到 2025-12-31、`ETF_Daily_2026` 只含 2026 年），两段格式一致、可直接拼接；2026 段有 1,704 个代码，含 2026 新上市，多于前段的 1,477。
+- **无 B 股**：900/200 前缀代码 0 个。
+
+---
+
+## 2 字段契约
+
+### 2.1 股票日 K（26 列）→ 目标
+
+| 源字段 | 单位/口径（实测） | 目标 | 变换 |
+|---|---|---|---|
+| code | `600866.SH` | `daily_bars.code` | 去后缀存 6 位；exchange 另存 |
+| datetime | `YYYY-MM-DD` | `trade_date` | — |
+| open/high/low/close | 元（不复权） | 同名列 | 原值，`adjust='none'` |
+| pre_close | 元 | **新增** `daily_bars.pre_close` | 原值 |
+| change | 元 | 不落库 | 由 close−pre_close 可算 |
+| pct_chg | 百分数（16.87/16.45−1 = 2.55） | `pct_chg` | 原值 |
+| volume | **手** | `volume` | 原值（当前库 qfq 行同单位） |
+| amount | **千元** | `amount` | 原值 |
+| turnover / turnover_free | 百分数 | `daily_valuation` | 原值 |
+| volume_ratio | 倍 | `daily_valuation` | 原值 |
+| pe / pe_ttm / pb / ps / ps_ttm | 倍 | `daily_valuation` | 原值 |
+| dv_yield / dv_ttm | 百分数 | `daily_valuation` | 原值 |
+| total_share / float_share / free_share | **万股** | `daily_valuation` | ×10000 → 股（或按源码约定保留万股，见 §6 注释） |
+| total_mv / circ_mv | **万元** | `daily_valuation` | ×10000 → 元 |
+
+单位证明（算术闭合，必须写进导入器断言）：
+- 000001.SZ 2020-01-02：close 16.87、volume 1,530,231.87 手、amount 2,571,196.482 千元 → amount/volume = **1.680 千元/手** = 1680 元/手 = **16.8 元/股** ≈ close。
+- 510300.SH 同期：amount/volume = 0.257 千元/手 = **2.57 元/股** = close。
+- 300602 股本市值交叉：circ_share 39,540.39 万股 × 33.27 = 131.5 亿 = circ_mv 1,315,508.6855 万元。
+
+> 导入器只做单位**记录**不做单位**换算**的字段（turnover、pe 等）直接原值入库，并在列注释写明。换算类（share/mv）统一到「股 / 元」，避免下游再猜。
+
+### 2.2 ETF 日线（18 列）
+
+| 源字段 | 目标 |
+|---|---|
+| datetime / code / name | `trade_date` / `code` / 校验用（与 instruments.name 比对，不一致只告警） |
+| open/close/high/low/volume/amount/pct_chg/pre_close | `daily_bars`（`adjust='none'`，asset_type='etf'） |
+| amplitude | 不落库（high−low 可算） |
+| limit_up / limit_down | `etf_daily_ext`（这是**现成的涨跌停价**，比 close==high 近似可靠） |
+| nav / acc_nav | `etf_daily_ext` |
+| discount_rate | `etf_daily_ext` |
+| total_assets / total_shares | `etf_daily_ext`（元 / 份） |
+
+### 2.3 复权因子（3 列）
+
+`股票代码,交易日期,复权因子`；ETF 版列名为 `基金代码,交易日期,复权因子`。日期格式不一致：股票带横线 `1991-04-03`，ETF 不带横线 `20260918` —— **两套解析器**，不要写成一套正则硬吃。
+
+### 2.4 分钟线（11 列，本次不导入）
+
+`datetime,code,name,open,close,high,low,volume,amount,pct_chg,amplitude`。代码是 `sh600099` 前缀式，与日线后缀式不同。保留在包内，等真正做分钟策略时再写第二个 reader（接口形状见 §7.2）。
+
+---
+
+## 3 读取与解码约定
+
+1. **编码**：实测全部 `utf-8-sig`。判断方式必须是「整文件或流式增量解码」，**不能对 16 KB 截断块 decode**——早期正是因为截断块解码失败，把一个正常 utf-8-sig 文件误判成 GBK（159001 的 2005_2025 文件整文件解码 2,727 行成功）。
+2. **流式**：逐 csv 逐行 `csv.reader`，不要 `read().splitlines()`（单个年份 zip 解压后可达数 GB）。
+3. **代码归一化**：`600866.SH` → `("stock", "600866")`；`920298.BJ` → `("stock","920298")`；分钟 `sh600099` → `("stock","600099")`。归一化函数与 `app/config.py normalize_code` 复用同一个，禁止第二套。
+4. **过滤**：跳过 `__MACOSX/`、`._*`、空行、表头重复行。
+5. **失败即停**：解析异常按「文件:行号:原文前 120 字符」记录到 `import_run.detail`，该 zip 标记 `partial`，不静默跳过（与 CHARTER「不撒谎」一致）。
+
+---
+
+## 4 复权口径（本设计最重要的一节）
+
+实测三种口径对同一只票同一天给出三个数：
+
+| 口径 | 000001.SZ @2020-01-02 相对系数 | 600519.SH @2020-01-02 |
+|---|---|---|
+| 包内前复权因子（末日锚 1.0） | 0.817427 | 0.770566 |
+| 后复权因子归一 `hfq(t)/hfq(last)` | 0.795553 | 0.866902 |
+| 现有库 qfq 收盘 / 包内不复权收盘 | 0.768422（12.963229 / 16.87） | — |
+
+三者互不相等（000001 差 2.7%、600519 差 12.5%），说明**厂商的前复权与后复权不是同一套算法**（前者常用递推、后者常为累计因子），不能互相推导。
+
+### 决策（写死，不得修改）
+
+1. **canonical 只存不复权价 + 后复权累计因子**（`adj_factor.hfq_factor`，锚点=上市首日 1.0）。
+   - 理由：后复权因子锚点固定，历史行永不因新分红而改写；前复权因子末日锚 1.0，**每来一次分红整段历史都变**，一旦入库存的就是不可复现的价格。
+2. **前复权现算**：`qfq(t) = raw(t) × hfq(t) / hfq(last_trade_date)`，只在读取层出现，不落库。
+3. **禁止**把厂商 `前复权因子` 导入任何表；仅归档 zip 原文备查。
+4. `adjust_for_asset()` 改为返回 `'none'`（配合 REFACTOR-DESIGN §3 D2），`app/data/sync.py:1196-1198` 因为委托这一个函数，改一处即全链路切到不复权。
+
+> 口径切换会让所有历史回测数字发生变化——这是**发现**不是 bug。切换时必须在 `trials.jsonl` 追加一条 `basis_switch` 记录（日期、旧口径、新口径、影响样本数），否则与 CHARTER M2「假设登记册」冲突。
+
+---
+
+## 5 目标 schema（迁移 037）
+
+```sql
+-- 037_package_import.sql
+-- 只加列/加表，不动既有数据；身份改造（asset_type 进唯一键）由 036（D1）先落地，本迁移依赖它的唯一键。
+
+ALTER TABLE daily_bars ADD COLUMN IF NOT EXISTS pre_close NUMERIC(20,6);
+ALTER TABLE daily_bars ADD COLUMN IF NOT EXISTS src VARCHAR(24);
+COMMENT ON COLUMN daily_bars.src IS 'pkg / sync / baostock …… 来源标记，用于对账与回滚';
+
+CREATE TABLE IF NOT EXISTS adj_factor (
+    code       VARCHAR(32)   NOT NULL,
+    asset_type VARCHAR(16)   NOT NULL,
+    trade_date DATE          NOT NULL,
+    hfq_factor NUMERIC(24,12) NOT NULL,
+    src        VARCHAR(24)   DEFAULT 'pkg',
+    updated_at TIMESTAMP     DEFAULT now(),
+    PRIMARY KEY (code, asset_type, trade_date),
+    CONSTRAINT ck_adj_factor_pos CHECK (hfq_factor > 0)
+);
+
+CREATE TABLE IF NOT EXISTS daily_valuation (
+    code          VARCHAR(32) NOT NULL,
+    asset_type    VARCHAR(16) NOT NULL,
+    trade_date    DATE        NOT NULL,
+    turnover      NUMERIC(12,6),
+    turnover_free NUMERIC(12,6),
+    volume_ratio  NUMERIC(12,6),
+    pe            NUMERIC(20,6),
+    pe_ttm        NUMERIC(20,6),
+    pb            NUMERIC(20,6),
+    ps            NUMERIC(20,6),
+    ps_ttm        NUMERIC(20,6),
+    dv_yield      NUMERIC(12,6),
+    dv_ttm        NUMERIC(12,6),
+    total_share   NUMERIC(24,4),   -- 股
+    float_share   NUMERIC(24,4),   -- 股
+    free_share    NUMERIC(24,4),   -- 股
+    total_mv      NUMERIC(24,4),   -- 元
+    circ_mv       NUMERIC(24,4),   -- 元
+    src           VARCHAR(24) DEFAULT 'pkg',
+    PRIMARY KEY (code, asset_type, trade_date)
+);
+
+CREATE TABLE IF NOT EXISTS etf_daily_ext (
+    code         VARCHAR(32) NOT NULL,
+    trade_date   DATE        NOT NULL,
+    limit_up     NUMERIC(20,6),
+    limit_down   NUMERIC(20,6),
+    nav          NUMERIC(20,6),
+    acc_nav      NUMERIC(20,6),
+    discount_rate NUMERIC(12,6),
+    total_assets NUMERIC(24,4),   -- 元
+    total_shares NUMERIC(24,4),   -- 份
+    PRIMARY KEY (code, trade_date)
+);
+
+CREATE TABLE IF NOT EXISTS import_run (
+    id          BIGSERIAL PRIMARY KEY,
+    kind        VARCHAR(24)  NOT NULL,   -- stock-daily / etf-daily / stock-factor / etf-factor
+    source_path TEXT         NOT NULL,
+    started_at  TIMESTAMP    DEFAULT now(),
+    finished_at TIMESTAMP,
+    rows_read   BIGINT DEFAULT 0,
+    rows_written BIGINT DEFAULT 0,
+    status      VARCHAR(16)  DEFAULT 'running',  -- running/done/partial/failed
+    detail      JSONB,
+    UNIQUE (kind, source_path)
+);
+```
+
+设计说明：
+- **不扩 `daily_bars` 到 26 列**：估值字段是「另一种事实」，读它的人（选股、温度）和读 OHLCV 的人（回测、计划）不同，拆表避免把 1,900 万行宽化。
+- `asset_type` 在 `daily_bars` 已存在（031–034），新表沿用同一枚举，导入时必须显式给值（034 已删默认值）。
+- `adj_factor` 与 `etf_daily_ext` 的主键都含 `asset_type`（ETF 表除外），**index 与 stock 重码（000016 上证50 / 深物业A、000905 中证500 / 厦门港务）在 036 落地前仍会撞**：导入时若库内该 code 已有其它 asset_type 的行，冲突行写入 `import_run.detail.conflicts`，不静默覆盖，等 036 把唯一键升级为 `(code, asset_type, trade_date)` 后重跑。
+
+---
+
+## 6 导入器
+
+### 6.1 CLI
+
+```bash
+python -m app.cli import-package --kind stock-daily --root "D:/BaiduNetdiskDownload/股票历史数据" --years 2000-2026
+python -m app.cli import-package --kind etf-daily   --root "D:/BaiduNetdiskDownload/ETF历史数据"
+python -m app.cli import-package --kind stock-factor --root ... --which hfq
+python -m app.cli import-package --kind etf-factor   --root ...
+# 通用开关
+--dry-run        解析+校验，写 stg 不写正式表
+--limit 50000    只导 N 行（冒烟）
+--force          忽略 import_run 的 done 记录重跑
+--jobs 4         按 zip 并行（每个 worker 独立连接）
+```
+
+### 6.2 模块布局
+
+```
+app/data/import_pkg/
+    __init__.py       入口 run(kind, root, ...) -> ImportReport
+    reader.py         zip 内遍历、流式 csv、编码、__MACOSX 过滤、code 归一化
+    schema_stock.py   26 列 -> (bar tuple, valuation tuple)
+    schema_etf.py     18 列 -> (bar tuple, ext tuple)
+    schema_factor.py  两种日期格式
+    loader.py         COPY -> TEMP -> INSERT ... ON CONFLICT DO UPDATE，批 50,000 行
+    verify.py         §7 的十条断言，返回 list[CheckResult]
+```
+
+关键约束：
+- 只通过 `app/db.py` 执行 SQL（CHARTER D2）；COPY 需要原始连接，在 `app/db.py` 加一个 `copy_into()` 单一出口，不要在 import_pkg 里另开引擎。
+- 每个 zip 一个事务，失败整 zip 回滚，`import_run.status='failed'`。
+- 进度：每完成一个 zip 打一行 `[12/27] 2020.zip rows=1,234,567 written=1,234,567 84s`；禁 emoji（GBK 管道会崩，MEMORY.md 已记）。
+
+### 6.3 容量与耗时估算
+
+| 项 | 估算 |
+|---|---|
+| 股票日 K 总行数 | ≈ 2,000 万（5,854 只 × 平均 3,400 行） |
+| 因子行数 | ≈ 600 万（5,961 只 × 平均 1,000 行） |
+| ETF 日线 | ≈ 250 万 |
+| 单次 COPY 吞吐 | 3–6 万行/秒（无索引冲突的临时表） |
+| 总耗时 | 25–40 分钟（`--jobs 4` 8–15 分钟） |
+| 峰值内存 | < 300 MB/worker（流式，不累积） |
+| 磁盘增量 | daily_bars 扩 ~1.2 GB；valuation ~1.5 GB；factor ~0.3 GB |
+
+---
+
+## 7 校验清单（十条，全绿才允许切换）
+
+| # | 断言 | 判据 |
+|---|---|---|
+| 1 | 行数对账 | `stg` 行数 == csv 非空数据行；差额 0 |
+| 2 | 唯一键 | `GROUP BY code, trade_date HAVING count(*)>1` = 0 |
+| 3 | OHLC 合法 | `high>=max(open,close)`、`low<=min(open,close)`、全列 > 0 |
+| 4 | pct_chg 自洽 | `abs(pct_chg-(close/pre_close-1)*100)>0.05` 的行占比 < 0.1%（样本实测 0/243） |
+| 5 | 单位自洽 | `amount/volume/(close/10)` 落在 [0.9, 1.1] 的行占比 > 99.5% |
+| 6 | 日期合法 | `trade_date` 全在 `trade_calendar.is_open` 内；不在的行数 = 0（需先扩日历，见 §8） |
+| 7 | 因子单调 | 每只票 `hfq_factor` 非降；首行 = 1.0（容差 1e-9）；抽 200 只比对 `hfq_factor` 累积收益与 `close/pre_close` 连乘，偏差 < 1e-6 |
+| 8 | ETF 上限下界 | `limit_up/limit_down` 非空率 > 95%；`nav` 与 `close` 偏离 > 20% 的日占比 < 2%（除权日会超，看整体） |
+| 9 | 覆盖不塌陷 | 年度代码数环比不低于 95%（2025→2026 实测 5,718→5,605 = −2%） |
+| 10 | 与现有库的差异**记录**（不是判负） | 抽 50 只、近 3 年，比较 `raw×hfq(t)/hfq(last)` 与库内 `qfq`，输出差异分布到 `data/reports/adj_basis_diff_YYYYMMDD.csv` |
+
+> 第 10 条的意义：**不要用「与旧库一致」当验收标准**，旧库 qfq 本身口径不明（三种口径并存）。这项校验产出的是切换影响面，不是错误数。
+
+---
+
+## 8 前置动作与切换四步
+
+### 前置：扩交易日历
+`trade_calendar` 目前 2018-01-01～2027-12-31（实测）。必须先扩到 1990-12-19（A 股首日）～2026-12-31，否则校验 #6 会把 2000–2017 全部判缺失。日历数据可从上交所/深交所公开日历或数据包的日 K 日期并集反推（后者更简单，且与包内数据自洽）。
+
+### 切换四步（每步可停）
+
+1. **影子导入**：`src='pkg'` 写入 `daily_bars(adjust='none')`，读取路径不动（仍在读 qfq）。
+2. **双读比对**：对 50 只票跑 3 种指标（20 日动量、60 日波动、MACD），分别用「旧 qfq」和「pkg 重算 qfq」，输出差异表。差异应只来自复权口径。
+3. **切读**：`adjust_for_asset()` 返回 `'none'`；读取层（`app/db.py` 的 bars 查询 + `adjust_for_asset` 消费方）在 SQL 里 `LEFT JOIN adj_factor` 现算，或在 Python 侧乘。**业务代码不出现裸 `1.0` 因子兜底**：缺因子时返回缺口标记，由 `gates` 决定是否 fail-closed。
+4. **保留旧行**：`adjust='qfq'` 的行不删，标 `src='legacy-qfq'`，3 个月后由归档脚本移入 `daily_bars_legacy`（新表）或直接 `DELETE`（有 `pg_dump` 备份）。
+
+回滚：`import_run` 可按 `src='pkg'` 精确 `DELETE`；代码 `git revert`；`adjust_for_asset` 改回 `'qfq'` 即恢复旧读。
+
+---
+
+## 9 增量策略
+
+- 包是**一次性快照**（2026-11-20 止），不是订阅。
+- 2026-11-21 之后仍由现有采集器写入；切换后它们因 `adjust_for_asset()` 返回 `'none'` 自动改写不复权行，**不会与包冲突**（同 adjust='none'，ON CONFLICT 更新 `src='sync'`）。
+- 季度性重导：厂商出新年份 zip 时，按 `import_run(kind, source_path)` 幂等跳过已完成文件；新年份 zip 增量追加。
+- 若厂商给出「每日增量包」，则改 `--incremental` 模式，只处理 `trade_date > max(import_run)` 的行，接口不变。
+
+---
+
+## 10 工时与风险
+
+| 阶段 | 工时 | 风险 |
+|---|---|---|
+| 迁移 037 + 扩日历 | 0.5 天 | 扩日历后质量检查会突然暴露 2000–2017 的历史缺口（预料之中，需先关掉「缺失交易日」报警或调阈值） |
+| reader + schema + loader | 2 天 | zip 内路径/编码差异（已实测统一 utf-8-sig，风险低） |
+| verify 十条 | 1 天 | #10 差异大是口径差异，容易被误读为「导入错误」 |
+| 切换 + 双读比对 | 1.5 天 | 所有历史指标数字变化；必须当天在 `trials.jsonl` 记 `basis_switch` |
+| **合计** | **5 天** | 最大风险是**心理**：切换后回测结果会变，且变得更「真」——它会让一些现在的优势消失 |
+
+---
+
+## 11 明确不做
+
+1. 不导入分钟线（D13）。
+2. 不导入 B 股（包内没有）。
+3. 不用厂商前复权因子（§4 决策）。
+4. 不因为有了估值比率就做「PE/PB 选股」——**估值比率可以进特征，但不能进结论**，因为包内没有财务报表，无法验证比率的分母口径。
+5. 不删旧 qfq 行（至少 3 个月内）。
+6. 不改 `001–035` 任何迁移文件（只新增 037）。

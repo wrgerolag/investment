@@ -1,0 +1,50 @@
+[ZIP] 全A日K\2000.zip csv_entries=873
+  member=2000/600866.SH.csv enc=utf-8-sig
+  | code,datetime,open,high,low,close,pre_close,change,pct_chg,volume,amount,turnover,turnover_free,volume_ratio,pe,pe_ttm,pb,ps,ps_ttm,dv_yield,dv_ttm,total_share,float_share,free_share,total_mv,circ_mv
+  | 600866.SH,2000-04-03,11.9,12.2,11.7,11.78,11.9,-0.12,-1.01,18082.0,21692.65,1.5721,2.0437,0.82,32.3904,41.6799,4.7171,7.515,7.461,1.8397,1.8397,19271.5432,11501.802,8847.54,227018.7789,135491.2276
+  | 600866.SH,2000-04-04,11.75,11.78,11.4,11.43,11.78,-0.35,-2.97,13750.0,15844.269,1.1955,1.5541,0.65,31.4281,40.4415,4.577,7.2917,7.2393,1.896,1.896,19271.5432,11501.802,8847.54,220273.7388,131465.5969
+
+  delisted-probe(000003/600001 in 2000.zip)=[]
+
+[ZIP] 全A日K\2026.zip csv_entries=5605
+  member=2026/920298.BJ.csv enc=utf-8-sig
+  | code,datetime,open,high,low,close,pre_close,change,pct_chg,volume,amount,turnover,turnover_free,volume_ratio,pe,pe_ttm,pb,ps,ps_ttm,dv_yield,dv_ttm,total_share,float_share,free_share,total_mv,circ_mv
+  | 920298.BJ,2026-09-16,62.0,65.0,54.01,64.3,35.78,28.52,79.7093,145608.07,846098.64935,95.1687,99.0531,,26.8331,26.8331,5.2824,6.6231,6.6231,,,7800.0,1530.0,1470.0,501540.0,98379.0
+  | 920298.BJ,2026-09-17,62.0,78.7,61.0,69.6,64.3,5.3,8.2426,112282.3,762208.02668,73.3871,76.3825,,29.0449,29.0449,5.7178,7.169,7.169,,,7800.0,1530.0,1470.0,542880.0,106488.0
+
+  distinct codes=5605 sample=['000001.SZ', '000002.SZ', '000004.SZ', '000006.SZ', '000007.SZ']
+
+[ZIP] 复权因子\复权因子_前复权.zip csv_entries=5961
+  member=000001.SZ.csv enc=utf-8-sig
+  | 股票代码,交易日期,复权因子
+  | 000001.SZ,1991-04-03,-0.06795918367346938
+  | 000001.SZ,1991-04-04,-0.06829368334700575
+
+
+[DELIST] 全A日K\2002.zip codes=1011 hit=[]
+[DELIST] 全A日K\2009.zip codes=1518 hit=[]
+
+[CSV] 159001.SZ.csv enc=utf-8-sig size=39KB
+  | datetime,code,name,open,close,high,low,volume,amount,pct_chg,amplitude,pre_close,limit_up,limit_down,nav,acc_nav,discount_rate,total_assets,total_shares
+  | 2026-01-05,159001.SZ,货币ETF易方达,100.0000,100.0000,100.0010,99.9990,54987.6800,549874.3085,0.0010,0.0020,99.9990,109.9990,89.9990,0.3508,1.2490,28406.2714,5255699.9800,14982041.0000
+  first=2026-01-05,159001.SZ,货币ETF易方达,100.0000,100.0000,100.0010,99.
+  last=2026-11-20,159001.SZ,货币ETF易方达,100.0000,100.0000,100.0010,99.
+  total_lines≈214
+
+[CSV] 159001.SZ.csv enc=gbk size=491KB
+  | 锘縟atetime,code,name,open,close,high,low,volume,amount,pct_chg,amplitude,pre_close,limit_up,limit_down,nav,acc_nav,discount_rate,total_assets,total_shares
+  | 2014-10-20,159001.SZ,璐у竵ETF鏄撴柟杈�,100.0000,100.0000,100.0010,99.9950,47642.9700,476429.3920,0.0000,0.0060,100.0000,110.0000,90.0000,1.9100,5.7970,5135.6021,6639457.9600,3476156
+  first=2014-10-20,159001.SZ,璐у竵ETF鏄撴柟杈�,100.0000,100.0000,100.0010,
+  last=2025-12-31,159001.SZ,货币ETF易方达,100.0000,99.9990,100.0010,99.9
+  total_lines≈2728
+
+[ETF-FAC] entries=1605 sample=['158041.SZ.csv', '158043.SZ.csv', '158046.SZ.csv']
+  | 基金代码,交易日期,复权因子
+  | 158041.SZ,20260917,1.0
+  | 158041.SZ,20260918,1.0
+
+[MIN] 2000_15min entries=878 sample=['2000_15min/sh600099_2000.csv', '2000_15min/sh600098_2000.csv', '2000_15min/sz000822_2000.csv']
+  enc=utf-8-sig
+  | datetime,code,name,open,close,high,low,volume,amount,pct_chg,amplitude
+  | 2000-06-09 09:45:00,sh600099,林海股份,9.3,9.3,9.39,9.26,3727,3472966,0.0,0.0
+  | 2000-06-09 10:00:00,sh600099,林海股份,9.3,9.47,9.48,9.3,2436,2285440,1.83,1.94
