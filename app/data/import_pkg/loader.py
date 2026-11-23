@@ -191,7 +191,9 @@ class ImportResult:
     errors: list[str] = field(default_factory=list)
     started_at: datetime = field(default_factory=datetime.now)
     finished_at: datetime | None = None
-    status: str = STATUS_DRY_RUN
+    status: str = ""
+    #: True 表示只解析不写库；finish() 据此推导 dry_run / done / partial
+    dry_run: bool = False
     detail: dict[str, Any] = field(default_factory=dict)
 
     #: errors 上限：防止极端脏包把报告撑爆
@@ -207,7 +209,12 @@ class ImportResult:
     def finish(self) -> ImportResult:
         """收尾：填 finished_at 并按错误/跳过推导状态。"""
         self.finished_at = datetime.now()
-        if self.status not in (STATUS_DRY_RUN, STATUS_FAILED):
+        if self.status == STATUS_FAILED:
+            return self
+        if self.dry_run:
+            self.status = STATUS_DRY_RUN
+        else:
+            # 解析有错或跨资产跳过都算 partial：写进去的行可能不完整，必须让台账可见
             self.status = STATUS_PARTIAL if (self.errors or self.skipped) else STATUS_DONE
         return self
 
@@ -723,7 +730,7 @@ def _stock_worker_factory(settings, *, dry_run, budget, budget_lock, limit, prev
     """构造「处理一个年份 zip」的 worker（闭包持有共享预算/预览）。"""
 
     def worker(path: Path) -> ImportResult:
-        local = ImportResult(kind=KIND_STOCK_DAILY)
+        local = ImportResult(kind=KIND_STOCK_DAILY, dry_run=dry_run)
         if dry_run:
             _dry_run_stock_zip(path, local, budget=budget, budget_lock=budget_lock, limit=limit, preview=preview)
         else:
@@ -846,7 +853,7 @@ def load_stock_daily(
     Returns:
         `ImportResult`；dry_run 时 detail['samples'] 带前三行归一化结果。
     """
-    result = ImportResult(kind=KIND_STOCK_DAILY)
+    result = ImportResult(kind=KIND_STOCK_DAILY, dry_run=dry_run)
     zips = year_zip_paths(Path(root), years)
     done_sources: set[str] = set() if (dry_run or force) else _finished_sources(settings, KIND_STOCK_DAILY)
     budget: dict[str, int | None] = {"remaining": limit}
@@ -865,7 +872,6 @@ def load_stock_daily(
         should_stop=lambda: _budget_exhausted(budget, budget_lock, limit),
     )
     result.detail["samples"] = preview[:PREVIEW_ROWS]
-    result.status = STATUS_DRY_RUN if dry_run else STATUS_DONE
     result.finish()
     if dry_run:
         logger.info(f"dry_run 完成：{len(zips)} 个 zip，共解析 {result.rows_read} 行，未写库")
@@ -904,7 +910,7 @@ def load_etf_daily(
     jobs: int = 1,
 ) -> ImportResult:
     """导入 ETF 日线（`ETF日线/ETF_Daily_2005_2025/*.csv` + `ETF_Daily_2026/*.csv`）。"""
-    result = ImportResult(kind=KIND_ETF_DAILY)
+    result = ImportResult(kind=KIND_ETF_DAILY, dry_run=dry_run)
     directories = _etf_daily_dirs(Path(root))
     files = [path for directory in directories for path in sorted(directory.glob("*.csv"))]
     if not files:
@@ -915,7 +921,7 @@ def load_etf_daily(
     preview: list[dict[str, Any]] = []
 
     def worker(path: Path) -> ImportResult:
-        local = ImportResult(kind=KIND_ETF_DAILY)
+        local = ImportResult(kind=KIND_ETF_DAILY, dry_run=dry_run)
         if dry_run:
             _dry_run_etf_file(path, local, budget=budget, budget_lock=budget_lock, limit=limit, preview=preview)
         else:
@@ -936,7 +942,6 @@ def load_etf_daily(
     )
     result.detail["dirs"] = [str(item) for item in directories]
     result.detail["samples"] = preview[:PREVIEW_ROWS]
-    result.status = STATUS_DRY_RUN if dry_run else STATUS_DONE
     result.finish()
     if dry_run:
         logger.info(f"dry_run 完成：{len(files)} 个 ETF csv，共解析 {result.rows_read} 行，未写库")
@@ -1082,13 +1087,12 @@ def _load_factor(
     force: bool,
 ) -> ImportResult:
     """复权因子导入（股票/ETF 共用）。"""
-    result = ImportResult(kind=kind)
+    result = ImportResult(kind=kind, dry_run=dry_run)
     zip_path = _factor_zip(Path(root), kind)
     asset_type, _src = _factor_asset(kind)
     done_sources: set[str] = set() if (dry_run or force) else _finished_sources(settings, kind)
     if zip_path.name in done_sources:
         result.detail["skipped_sources"] = [zip_path.name]
-        result.status = STATUS_DRY_RUN if dry_run else STATUS_DONE
         return result.finish()
 
     preview: list[dict[str, Any]] = []
@@ -1111,7 +1115,6 @@ def _load_factor(
                 break
         result.detail["samples"] = preview[:PREVIEW_ROWS]
         result.detail["members"] = members
-        result.status = STATUS_DRY_RUN
         result.finish()
         logger.info(f"dry_run 完成：{zip_path.name} {members} 个成员，共解析 {result.rows_read} 行，未写库")
         return result

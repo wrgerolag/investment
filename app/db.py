@@ -367,11 +367,14 @@ def writer(engine: Engine | None = None, *, settings: AppSettings | None = None)
     eng = engine or get_engine(settings, for_long_task=True)
     with eng.connect() as conn:
         raw = conn.connection  # SQLAlchemy 2.0: 返回 DBAPI 连接（Fairy 代理）
+        # 注意：调用方直接用 raw.cursor() 执行时，SQLAlchemy 的 Connection 并不跟踪事务，
+        # conn.commit() 是空操作，退出 eng.connect() 会回滚整批数据（2026-11-23 实测踩坑）。
+        # 因此必须提交 DBAPI 连接本身。
         try:
             yield raw
-            conn.commit()
+            raw.commit()
         except Exception:
-            conn.rollback()
+            raw.rollback()
             raise
 
 

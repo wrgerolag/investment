@@ -258,6 +258,41 @@ def test_reader_member_and_exchange_helpers():
     assert not reader.is_ignored_member("2020/000001.SZ.csv")
 
 
+# ---------------------------------------------------------------------------
+# 结果状态推导：dry_run / done / partial（2026-11-23 实测踩坑后加的回归）
+# ---------------------------------------------------------------------------
+
+
+def test_import_result_status_dry_run():
+    from app.data.import_pkg.loader import STATUS_DRY_RUN, ImportResult
+
+    result = ImportResult(kind="stock-daily", dry_run=True)
+    result.finish()
+    assert result.status == STATUS_DRY_RUN
+
+
+def test_import_result_status_done_for_write():
+    from app.data.import_pkg.loader import STATUS_DONE, ImportResult
+
+    result = ImportResult(kind="stock-daily", dry_run=False)
+    result.rows_written = 2186
+    result.finish()
+    assert result.status == STATUS_DONE
+
+
+def test_import_result_status_partial_on_errors_or_skips():
+    from app.data.import_pkg.loader import STATUS_PARTIAL, ImportResult
+
+    errored = ImportResult(kind="stock-daily", dry_run=False)
+    errored.add_error("2020.zip:000001.SZ.csv: 坏行")
+    errored.finish()
+    assert errored.status == STATUS_PARTIAL
+
+    skipped = ImportResult(kind="stock-daily", dry_run=False)
+    skipped.skipped = 3
+    skipped.finish()
+    assert skipped.status == STATUS_PARTIAL
+
 def test_reader_date_formats():
     assert reader.parse_date_iso("2020-01-02") == date(2020, 1, 2)
     assert reader.parse_date_compact("20260918") == date(2026, 9, 18)
