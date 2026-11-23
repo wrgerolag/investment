@@ -290,3 +290,61 @@
 3. 不动 ETF 的费率/整手/涨跌停逻辑。
 4. 不在 P4 之前改 `universe.asset_type`。
 5. 不用 `code LIKE '5%'` 之类的启发式判定 ETF——用数据包的 ETF 清单与 `daily_bars` 存在性双条件。
+
+---
+
+## 14 实施记录（2026-11-23，P0/P1/P2 完成）
+
+本次只做**已确认安全**的三步（P0 冻结、P1 拔入口、P2 停摄取）。P3 拆实现、
+P4 数据处置、P5 删表按原计划留到 037 数据包导入完成之后——universe 里 2,785 行
+误标 ETF 需要用数据包的 ETF 清单才能可靠重标。
+
+### 14.1 P0 冻结
+
+| 动作 | 位置 | 说明 |
+|---|---|---|
+| 冻结 F 账户 | `config.yaml` F-pool-fund 块 | 加 `enabled: false`，保留整个块以便 P4 处置后对照；持仓里 3 只场外基金的结算口径问题未解，不推进 |
+| 清空自选基金 | `config.yaml` `watchlist.funds` | 改为 `[]`，ETF 加在 `watchlist.etfs` |
+| 换掉账户里的场外代码 | `config.yaml` `simulation.default_universe` / `news_event_account` | 008163 / 110020 / 009267 → 511010（国债 ETF）/ 518880（黄金 ETF）/ 513100（纳指 ETF）；defense_code 009267 → 511010 |
+
+### 14.2 P1 拔入口（对外不再有场外基金入口）
+
+| 层 | 动作 |
+|---|---|
+| HTTP | 删除 `GET /api/funds`（api_pages.py）、`GET /api/funds/profiles`（api_evidence.py）、`POST /api/fund-rank/refresh`（api.py）；`_LEGACY_PAGE_PATHS` 去掉 `/funds` |
+| CLI | `fund-screen` / `fund-test` / `add-fund` 保留命令名但直接 `typer.Exit(code=2)` 并红字提示「场外基金已停用（2026-11-23 ETF-only）」——彻底删函数要动 fund.py 引用，留到 P3 |
+| 交易计划 | `app/analysis/trade_plan.py::_screen_fund_candidates` 开头直接返回 `([], ["场外基金已停用（ETF-only）：本次计划不含场外基金"])` |
+| 4433 标注 | `api_pages.py` 的 `/api/pick` 标注门控改为只在 `"fund" in types` 时触发（ETF 没有同类排名，不能拿股票排名冒充） |
+| Web | 删除 `/funds` 路由与「基金池」导航、删除 `web/src/pages/Funds.tsx`；`web/src/lib/api.ts` 去掉 funds / fundProfiles / startFundRankRefresh 三个方法；`useSyncJob` 去掉 `payload === "peer"` 分支 |
+| Web（关键判断） | **选基页改成「选 ETF」而不是删除**：`/api/pick` 的契约是选股页 `stock`、选基页 `fund,etf`，ETF 筛选只存在于选基页。改为 `assetTypes: ["etf"]` + ETF 文案（`web/src/pages/Pick.tsx` 的 `COPY.fund`），路径 `/pick/funds` 保留以免书签失效 |
+| 计划页 | `web/src/pages/Plan.tsx` 的基金资料查询（`/api/funds/profiles`）换成空壳常量：非 fund 方案走 `{kind:"na"}` 行为不变；历史计划残留的 fund 行显示「从未核查」，不冒充「开放申购」也不冒充「读取失败」 |
+
+### 14.3 P2 停摄取
+
+| 动作 | 位置 |
+|---|---|
+| 自动刷新默认步骤去掉基金两步 | `app/web/refresh_all_job.py`：`DEFAULT_STEPS = ("market", "universe_stock", "etf_history")`，`_run` 的 all_runners 同步收窄；`_step_universe_fund` / `_step_peer_rank` 定义保留但不再被调度 |
+| 定时链路同步 | `app/automation/__init__.py` deep_refresh 的 `steps` 默认值同上 |
+
+### 14.4 与原计划的偏差（以及为什么）
+
+1. **选基页保留并改为「选 ETF」**——原计划把它当纯场外入口删掉，实际删掉会连 ETF 筛选一起消失。
+2. **CLI 三命令保留命令名报停用**，不是直接删：`fund.py` 的指标函数还在被 ETF 链路引用，命令体删除会牵动 P3 的搬家。
+3. **`watchlist.funds` 与 `fund_*` 配置键保留为空值/原值**，不在此次删键：`AppSettings` 校验和 broker 费率常量要同一次提交删（doc §9 已写明），留给 P3。
+4. **P0 的自动化预期步骤数**：本次没有改 `automation.yaml` 断言（仓库里没有该文件），改为在 refresh_all / deep_refresh 两处默认值上收窄。
+
+### 14.5 验收现状
+
+| # | 项 | 结果 |
+|---|---|---|
+| 1 | `afc --help` 无 fund-screen / fund-test | 未通过（命令仍在，执行即失败退出 2）——P3 删 |
+| 2 | web 无 Funds 路由 | 通过 |
+| 3 | `pytest -q` 全绿 | 见本次提交的测试结果 |
+| 4 | `afc doctor` 无新增 red | 待 P4 后复核 |
+| 5 | universe / instruments 无 fund 行 | 未做（P4） |
+
+### 14.6 仍待办
+
+- P3：`price_metrics` / `window_return` 已搬到 `app/analysis/series.py`（提交 81aaee5），剩下 fund.py 其余部分、`load_nav_series` 换源、4433 排名、`FundScreeningRow` 等。
+- P4：universe 2,785 行误标重标、F 账户 3 笔场外折现金（方案 A，已决）、`fund_nav` 归档。
+- P5：`DROP` 三张场外表（迁移 039）。

@@ -41,9 +41,10 @@ top_n，`trend_guard` 按趋势确认取前几名），缺的不是选股逻辑�
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
-from typing import Any, Iterable
+from typing import Any
 
 from loguru import logger
 from sqlalchemy import bindparam, text
@@ -133,7 +134,7 @@ class PoolSpec:
         self.as_of = _as_date(self.as_of)
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any] | None) -> "PoolSpec":
+    def from_dict(cls, data: dict[str, Any] | None) -> PoolSpec:
         """从 config.yaml 的 ``pool:`` 字典构造；未知字段直接报错（防拼写错误）。"""
         raw = dict(data or {})
         allowed = {
@@ -216,7 +217,7 @@ class PoolMember:
         }
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "PoolMember":
+    def from_dict(cls, data: dict[str, Any]) -> PoolMember:
         return cls(
             code=str(data["code"]),
             name=str(data.get("name") or ""),
@@ -269,7 +270,7 @@ class PoolResult:
         return json.dumps(self.to_dict(), ensure_ascii=False)
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "PoolResult":
+    def from_dict(cls, data: dict[str, Any]) -> PoolResult:
         payload = dict(data)
         spec = PoolSpec.from_dict(payload.get("spec") or {})
         as_of = _as_date(payload.get("as_of")) or date.today()
@@ -284,7 +285,7 @@ class PoolResult:
         )
 
     @classmethod
-    def from_json(cls, raw: str | dict[str, Any] | None) -> "PoolResult | None":
+    def from_json(cls, raw: str | dict[str, Any] | None) -> PoolResult | None:
         if not raw:
             return None
         if isinstance(raw, str):

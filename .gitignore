@@ -40,6 +40,7 @@ venv/
 # 前端
 web/node_modules/
 web/dist/
+web/tsconfig.tsbuildinfo
 
 # 参考资料（约 240M 策略源码池，单独存放，不入库）
 参考/

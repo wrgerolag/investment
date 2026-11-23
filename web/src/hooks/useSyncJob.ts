@@ -53,9 +53,9 @@ const ENDPOINTS: Record<
   universe: { start: api.startUniverseRefresh, status: api.universeRefreshStatus, stop: null },
   news: { start: api.startNewsRefresh, status: api.newsRefreshStatus, stop: null },
   refreshAll: {
-    // payload === "peer" 时只跑同类排名那一步，其余走全量
-    start: (payload?: unknown) =>
-      payload === "peer" ? api.startFundRankRefresh() : api.startRefreshAll(),
+    // 2026-11-23 ETF-only：同类排名（peer_rank）步骤已从后端默认步骤移除，
+    // 旧的 payload === "peer" 单独刷新入口没有对应端点，统一走全量刷新。
+    start: () => api.startRefreshAll(),
     status: api.refreshAllStatus,
     stop: null,
   },

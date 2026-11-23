@@ -35,10 +35,10 @@ U5 要做「行业中性化」，前提是**每根历史 K 线都知道当时的
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
-from typing import Iterable, Mapping
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_PATH = ROOT / "data" / "industry_map.json"
@@ -130,7 +130,7 @@ class IndustryMap:
         return target
 
     @classmethod
-    def from_dict(cls, payload: Mapping) -> "IndustryMap":
+    def from_dict(cls, payload: Mapping) -> IndustryMap:
         by_code = {
             str(code): str(name)
             for code, name in dict(payload.get("by_code") or {}).items()
@@ -144,7 +144,7 @@ class IndustryMap:
         )
 
     @classmethod
-    def load(cls, path: Path | None = None) -> "IndustryMap | None":
+    def load(cls, path: Path | None = None) -> IndustryMap | None:
         """读取快照；文件不存在返回 None（调用方自己决定降级方式）。"""
         target = path or DEFAULT_PATH
         if not target.is_file():
@@ -159,7 +159,7 @@ class IndustryMap:
         asof: date,
         source: str = "",
         note: str = "",
-    ) -> "IndustryMap":
+    ) -> IndustryMap:
         # 代码为空或行业名为空的行一律丢掉：留着只会让 `industries` 里多一个
         # 空字符串，看似"有分类"实则不可用。
         clean = {

@@ -1184,69 +1184,9 @@ def create_trial(request: Request, payload: dict[str, Any]) -> JSONResponse:
         return _internal_error("research.trials.create", error)
     return ok({"id": trial_id, **values, "config_json": payload.get("config_json") or {}, "result_json": payload.get("result_json") or {}}, status_code=201)
 
-
 # ---------------------------------------------------------------------------
-# 基金资料（可执行性）
+# 基金资料（可执行性）—— 2026-11-23 ETF-only 后移除（只服务场外基金申赎）
 # ---------------------------------------------------------------------------
-
-
-@router.get("/funds/profiles")
-def fund_profiles(request: Request, codes: str = "") -> JSONResponse:
-    """基金资料：申购状态 / 限购 / 持有期。只回答「能不能执行」，不参与排序打分。
-
-    `missing` = 从未核查。**必须与 purchase_status=open 区分**：
-    「没查过」不等于「查过没问题」——把缺失代码伪装成 open 会让闸门形同虚设。
-    """
-    if not codes.strip():
-        return fail(400, "codes_required", "codes 不能为空（逗号分隔，最多 50 个）")
-    wanted = [normalize_code(item) for item in codes.split(",") if item.strip()][:50]
-    if not wanted:
-        return fail(400, "codes_required", "codes 解析不出有效代码")
-    try:
-        from app.data.fund_profile import MAX_PROFILE_AGE_DAYS
-
-        items = _records(
-            read_df(
-                text("SELECT * FROM fund_profile WHERE code = ANY(:codes)"),
-                {"codes": wanted},
-            )
-        )
-        today = date.today()
-        for item in items:
-            if not isinstance(item, dict):
-                continue
-            # 资料过期判定权**只归后端**（阈值 7 天不得出现在前端）。
-            # 这里补出 stale_profile 规则，前端 Funds 页的「资料过期」徽章才会生效——
-            # 否则 profile.rules 恒为空，徽章是死代码。
-            rules: list[dict[str, str]] = []
-            fetched_at = item.get("fetched_at")
-            age = -1
-            if hasattr(fetched_at, "date"):
-                try:
-                    age = (today - fetched_at.date()).days
-                except Exception:  # noqa: BLE001
-                    age = -1
-            elif isinstance(fetched_at, str) and fetched_at:
-                try:
-                    age = (today - datetime.fromisoformat(fetched_at[:10]).date()).days
-                except ValueError:
-                    age = -1
-            if age >= MAX_PROFILE_AGE_DAYS:
-                rules.append(
-                    {
-                        "code": "stale_profile",
-                        "rule": "stale_profile",
-                        "level": "warn",
-                        "reason": f"资料已 {age} 天未更新（阈值 {MAX_PROFILE_AGE_DAYS} 天）",
-                    }
-                )
-            item["rules"] = rules
-        found = {str(item.get("code")) for item in items}
-        return ok({"items": items, "missing": [code for code in wanted if code not in found]})
-    except Exception as error:  # noqa: BLE001
-        return _internal_error("funds.profiles", error)
-
-
 # ---------------------------------------------------------------------------
 # 可执行方案
 # ---------------------------------------------------------------------------

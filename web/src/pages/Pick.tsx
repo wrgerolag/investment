@@ -18,7 +18,8 @@ import { fmtNum, fmtDate, rankScopeLabel } from "../lib/format";
  *
  * 两条业务线的口径本来就不同，硬塞在一页会互相稀释：
  *   - 选股：全市场 A 股（约 5000 只），看评分与反追涨，不关心净值精算；
- *   - 选基：场外基金 + ETF（约 2.8 万只），看 4433 / NAV 精算 / ETF 覆盖。
+ *   - 选 ETF：全市场 ETF，看价格序列精算与覆盖度（2026-11-23 ETF-only
+ *     之后场外基金已撤出，本页不再有 4433 / NAV 口径）。
  * 所以拆成两个入口，共用同一套实现，只按 `mode` 换资产类型与文案。
  *
  * 关键：`assetTypes` 会同时传给后端过滤 universe / screen / plans，
@@ -60,19 +61,20 @@ const COPY: Record<PickMode, PickCopy> = {
     screenEmpty: "还没有股票候选。运行 afc pick 生成后再看，或点「重新读取」。",
   },
   fund: {
-    title: "选基",
-    desc: "全市场基金 / ETF 筛选 · 4433 与 NAV 精算 · 可执行性只判能不能买，不参与排序",
-    assetTypes: ["fund", "etf"],
-    navTab: "智能选基金（净值精算）",
-    navHint: "联网补净值后精算年化 / 夏普 / 最大回撤——慢，但能剔除只靠一段行情撑起来的基金",
-    subCoarse: "粗筛（不联网）；年化 / 夏普 / 回撤需要切到「智能选基金（净值精算）」",
-    subNav: "含 NAV 精算：年化 / 夏普 / 最大回撤已算（联网、较慢）",
-    assetLabel: "基金 / ETF",
-    poolTitle: "基金池构成",
-    poolSub: "场外基金 + ETF，按类别统计",
-    planTitle: "当前可执行基金方案",
-    planEmpty: "近 7 天窗口内确实没有可执行的基金 / ETF 方案：样本不足或质量门槛未达标时，宁可空着也不凑数。可重新读取确认，或稍后再生成计划。",
-    screenEmpty: "还没有基金候选。运行 afc pick 生成后再看，或切到「智能选基金（净值精算）」。",
+    // 2026-11-23 ETF-only：场外基金撤出主链路，本页只剩 ETF（路径 /pick/funds 保留）。
+    title: "选 ETF",
+    desc: "全市场 ETF 筛选 · 价格序列精算 · 覆盖度与可执行性分开说",
+    assetTypes: ["etf"],
+    navTab: "风险指标精算（逐只读价格序列）",
+    navHint: "逐只读价格序列后精算年化 / 夏普 / 最大回撤——慢，但能剔除只靠一段行情撑起来的标的",
+    subCoarse: "粗筛（不联网）；年化 / 夏普 / 回撤需要切到「风险指标精算」",
+    subNav: "含价格序列精算：年化 / 夏普 / 最大回撤已算（逐只读库、较慢）",
+    assetLabel: "ETF",
+    poolTitle: "ETF 池构成",
+    poolSub: "全市场 ETF，按类别统计",
+    planTitle: "当前可执行 ETF 方案",
+    planEmpty: "近 7 天窗口内确实没有可执行的 ETF 方案：样本不足或质量门槛未达标时，宁可空着也不凑数。可重新读取确认，或稍后再生成计划。",
+    screenEmpty: "还没有 ETF 候选。运行 afc pick 生成后再看，或点「重新读取」。",
   },
 };
 

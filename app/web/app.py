@@ -38,7 +38,6 @@ _LEGACY_PAGE_PATHS = (
     "/market",
     "/signals",
     "/score",
-    "/funds",
     "/backtest",
     "/reports",
     "/settings",

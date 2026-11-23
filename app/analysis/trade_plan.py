@@ -539,6 +539,10 @@ def _screen_fund_candidates(
     见 `app.analysis.fund._apply_quality_gate`）。用户的原话是
     「质量不好的推荐基金要过滤掉」——这是**筛选器的缺陷，不是推荐的偶然**。
     """
+    # 2026-11-23 ETF-only：场外基金撤出主链路，交易计划不再推荐场外基金。
+    # ETF 的推荐由股票/ETF 筛选路径（同一套 qfq 价格序列）负责，不在这里复制一份。
+    return [], ["场外基金已停用（ETF-only）：本次计划不含场外基金"]
+
     from app.analysis.fund import screen_funds
 
     notes: list[str] = []

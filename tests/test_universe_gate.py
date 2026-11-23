@@ -264,11 +264,10 @@ def test_refresh_all_cancel_marks_cancelled(monkeypatch) -> None:
 
     monkeypatch.setattr(mgr, "_step_market", fake_market)
     monkeypatch.setattr(mgr, "_step_universe_stock", lambda settings: "写回 1 只")
-    monkeypatch.setattr(mgr, "_step_universe_fund", lambda settings: "基金 1 只")
 
-    started, _ = mgr.start(
-        load_settings(), steps=["market", "universe_stock", "universe_fund"], trigger="manual"
-    )
+    # 2026-11-23 ETF-only：universe_fund / peer_rank 步骤已从默认流程移除，
+    # 取消语义改在仍保留的两步上验证（market 可中途停，universe_stock 未开始）。
+    started, _ = mgr.start(load_settings(), steps=["market", "universe_stock"], trigger="manual")
     assert started is True
     time.sleep(0.05)
     stopped, message = mgr.cancel()
@@ -285,7 +284,6 @@ def test_refresh_all_cancel_marks_cancelled(monkeypatch) -> None:
     statuses = {step["key"]: step["status"] for step in status.steps}
     assert statuses["market"] == "cancelled"
     assert statuses["universe_stock"] == "cancelled"
-    assert statuses["universe_fund"] == "cancelled"
 
 
 # ---------------------------------------------------------------------------
@@ -388,32 +386,33 @@ def test_fund_status_classification_is_determinate(monkeypatch) -> None:
 
 
 # ---------------------------------------------------------------------------
-# 9. 基金候选来自全量池，而不是 watchlist 子集
+# 9. 场外基金候选已停用（2026-11-23 ETF-only）
 # ---------------------------------------------------------------------------
 
-def test_fund_candidates_use_full_pool(monkeypatch) -> None:
+def test_fund_candidates_disabled_after_etf_only(monkeypatch) -> None:
+    """场外基金撤出主链路后，计划不再产出场外基金候选。
+
+    这条测试守的是「停用」这个事实本身：**不允许**退回 settings.watchlist.funds，
+    也不允许悄悄继续用全量基金池——两条路都是错的，正确的行为是不产出 +
+    在 notes 里明说停用了。ETF 的推荐走股票/ETF 筛选路径，不在这里复制。
+    """
     import app.analysis.fund as fund_mod
     import app.analysis.trade_plan as tp
 
-    codes = [f"{i:06d}" for i in range(500)]
-    monkeypatch.setattr(
-        tp,
-        "_full_fund_pool_codes",
-        lambda settings, prefilter_limit: (
-            codes,
-            {"pool_total": 18234, "with_ret_1y": 12000, "missing_ret_1y": 6234, "prefiltered": len(codes)},
-        ),
-    )
-    received: list[list[str]] = []
+    called: list[bool] = []
 
     def fake_screen(settings, *, codes=None, persist=True):
-        received.append(list(codes or []))
+        called.append(True)
         return []
 
     monkeypatch.setattr(fund_mod, "screen_funds", fake_screen)
+    monkeypatch.setattr(
+        tp,
+        "_full_fund_pool_codes",
+        lambda settings, prefilter_limit: ([f"{i:06d}" for i in range(500)], {"pool_total": 18234}),
+    )
 
-    settings = load_settings()
-    candidates, notes = tp._screen_fund_candidates(settings, limit=3)
+    candidates, notes = tp._screen_fund_candidates(load_settings(), limit=3)
     assert candidates == []
-    assert received == [codes], "必须用全量基金池预筛结果，不能退回 settings.watchlist.funds"
-    assert any("全量基金池" in note for note in notes)
+    assert called == [], "场外基金已停用，不应再调用 screen_funds"
+    assert any("ETF-only" in note for note in notes), "停用必须写在说明里，不能静默返回空"

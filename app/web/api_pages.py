@@ -88,7 +88,7 @@ date/datetime -> 字符串），再兜底 numpy 标量、`Decimal`、`inf`。
     （最多 250 条，取库里**最近** 250 条后升序）
 ``data.thresholds`` : {``attack``: float, ``defend``: float}，0..100 的评分阈值
 
-5) ``GET /api/funds`` —— 自选基金一览 + 4433 筛选
+5) （已移除）``GET /api/funds`` —— 2026-11-23 ETF-only 后场外基金撤出主链路
 --------------------------------------------------
 ``data.summaries[]``
     ``code`` str / ``name`` str / ``nav`` float|null（单位净值，元/份）/
@@ -634,31 +634,11 @@ def api_score_detail(request: Request) -> JSONResponse:
     except Exception as exc:  # noqa: BLE001
         return _internal_error("score_detail", exc)
 
-
 # ---------------------------------------------------------------------------
 # 5. 基金
 # ---------------------------------------------------------------------------
-
-
-@router.get("/funds")
-def api_funds(request: Request) -> JSONResponse:
-    """自选基金一览 + 4433 筛选（`persist=False`）。"""
-    try:
-        from app.analysis import fund_summary, screen_funds
-
-        settings = _settings(request)
-        summaries = fund_summary(settings)
-        screening = [row.model_dump() for row in screen_funds(settings, persist=False)]
-        payload = {
-            "summaries": summaries,
-            "screening": screening,
-            "codes": list(settings.watchlist.funds),
-        }
-        return ok(_clean("", payload))
-    except Exception as exc:  # noqa: BLE001
-        return _internal_error("funds", exc)
-
-
+# 2026-11-23 ETF-only：场外基金（asset_type='fund'）撤出主链路，本接口已移除。
+# ETF 的自选/筛选走 /api/stocks 与选股页（ETF 与股票同一套价格序列口径）。
 @router.get("/stocks")
 def api_stocks(request: Request) -> JSONResponse:
     """自选股票一览 + 评分概览（与 `/funds` 对称；评分复用选股筛选器，仅股票、不联网）。
@@ -884,9 +864,10 @@ def api_pick(request: Request, with_nav: int = 0, asset_types: str = "") -> JSON
         # 019 / H-4：选基链路接上 4433 同类排名标注。原实现 /api/pick
         # 从不触达 screen_funds，页面却宣称「看 4433」。标注函数不存在或
         # 缓存过期时都要在「说明」里讲清，不能静默当作已判定。
-        if screen_dict is not None and (
-            not types or any(t in ("fund", "etf") for t in types)
-        ):
+        # 2026-11-23 ETF-only：4433 同类排名只服务场外基金（asset_type='fund'）。
+        # ETF 没有「同类排名」这种东西，标注不再挂在 ETF 链路上（宁可不显示，
+        # 也不能拿股票同类排名冒充 ETF 的）。
+        if screen_dict is not None and "fund" in types:
             note = ""
             try:
                 from app.analysis.fund import annotate_peer_4433

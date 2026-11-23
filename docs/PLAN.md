@@ -271,6 +271,17 @@ upsert(table, rows, conflict_cols, update_cols=None, *, conn=None,
 | P4 处置数据 | `pg_dump -t fund_nav` 归档 → F 的 3 只场外按最后净值折现金 → 重标 universe 里 2,785 行误标 ETF | `config.yaml:397`、DB | `SELECT count(*) FROM universe WHERE asset_type='fund' AND code IN (SELECT DISTINCT code FROM daily_bars)` = 0 |
 | P5 删表 | 新增 `039_drop_otc_fund.sql`：先建 `*_archive` 再 DROP 三表 | `migrations/`（**001-035 永不修改**） | `afc migrate` + `afc doctor` 通过 |
 
+
+**执行状态（2026-11-23 23:30）**：P0/P1/P2 已完成，P3 部分完成（`price_metrics` / `window_return` 已搬到 `app/analysis/series.py`，提交 `81aaee5`），P4/P5 待 037 数据包导入之后。
+与原计划的偏差见 [etf-only-migration.md](design/etf-only-migration.md) §14：
+
+- 选基页不是删掉，而是改成「选 ETF」（`assetTypes: ["etf"]`）——`/api/pick` 的契约是选股页 `stock`、选基页 `fund,etf`，删掉会连 ETF 筛选一起消失。
+- `fund-screen` / `fund-test` / `add-fund` 保留命令名，执行即红字提示并退出码 2（彻底删函数留给 P3）。
+- `fund_*` 配置键与 `watchlist.funds` 键留到 P3：删键必须与 `AppSettings` 字段删除同一次提交。
+- 账户 `default_universe` / `news_event_account` 里的场外代码换成同类 ETF（511010 国债 / 518880 黄金 / 513100 纳指）。
+
+`pytest tests/ -q` 全绿；`web` 已删 `/funds` 路由与「基金池」导航，`npm run build` 通过。
+
 **铁律**：P1 之前不碰任何表（入口没拔就删表，定时任务会立刻报错并写脏水位）；P4 必须早于 P5；`sim_trade` 判场外不能按 `code IN fund_nav`（会误命中 000411 这类重码股票），只能按 `sim_position.asset_type`。
 
 ### R8 模拟仓 → 策略试验场

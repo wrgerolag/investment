@@ -50,11 +50,11 @@ const NAV: Array<{ group: string; items: NavItem[] }> = [
   {
     group: "策略",
     items: [
-      // 选股 / 选基 = 全市场筛选；股票池 / 基金池 = 自己的自选，两者不能混称
+      // 选股 / 选 ETF = 全市场筛选；股票池 = 自己的自选，两者不能混称。
+      // 2026-11-23 ETF-only：场外基金撤出，选基页已改为「选 ETF」，基金池页删除。
       { to: "/pick/stocks", label: "选股" },
-      { to: "/pick/funds", label: "选基" },
+      { to: "/pick/funds", label: "选 ETF" },
       { to: "/stocks", label: "股票池" },
-      { to: "/funds", label: "基金池" },
       { to: "/backtest", label: "回测" },
       { to: "/sim", label: "模拟仓" },
     ],

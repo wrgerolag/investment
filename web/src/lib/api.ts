@@ -12,7 +12,6 @@ import type {
   AuditFinding,
   FactorEval,
   FactorSeries,
-  FundProfile,
   NewsEventPage,
   NewsItem,
   ResearchTrial,
@@ -20,8 +19,6 @@ import type {
 import type {
   AdviceFollowPayload,
   BacktestPayload,
-  FundScreeningRow,
-  FundSummaryRow,
   JournalPayload,
   MarketInstrument,
   MarketKlines,
@@ -566,9 +563,6 @@ export const api = {
       })
     ).data,
 
-  /** 只更新同类排名（4433 判定）。无密钥时该步骤会明确失败并给原因。 */
-  startFundRankRefresh: async (): Promise<{ running: boolean; message: string }> =>
-    (await request<{ running: boolean; message: string }>("/api/fund-rank/refresh", { method: "POST" })).data,
 
   stopSync: async (): Promise<{ stopping: boolean; message: string }> =>
     (await request<{ stopping: boolean; message: string }>("/api/sync/stop", { method: "POST" })).data,
@@ -699,13 +693,6 @@ export const api = {
   }): Promise<ResearchTrial> =>
     (await request<ResearchTrial>("/api/research/trials", { method: "POST", body: JSON.stringify(payload) })).data,
 
-  fundProfiles: async (codes: string[]): Promise<{ items: FundProfile[]; missing: string[] }> =>
-    (
-      await request<{ items: FundProfile[]; missing: string[] }>(
-        `/api/funds/profiles?codes=${encodeURIComponent(codes.join(","))}`,
-      )
-    ).data,
-
   audit: async (days = 30): Promise<{ findings: AuditFinding[]; checked: number; excluded: { rejected: number } }> =>
     (await request<{ findings: AuditFinding[]; checked: number; excluded: { rejected: number } }>(`/api/sim/audit?days=${days}`)).data,
 
@@ -746,9 +733,6 @@ export const api = {
     (await request<{ items: SignalRow[]; days: number; trade_date: string | null }>(`/api/signals?days=${days}`)).data,
 
   scoreDetail: async (): Promise<ScoreDetail> => (await request<ScoreDetail>("/api/score/detail")).data,
-
-  fundsList: async (): Promise<{ codes: string[]; summaries: FundSummaryRow[]; screening: FundScreeningRow[] }> =>
-    (await request<{ codes: string[]; summaries: FundSummaryRow[]; screening: FundScreeningRow[] }>("/api/funds")).data,
 
   stocksList: async (): Promise<{ codes: string[]; summaries: StockSummaryRow[]; screening: StockScreeningRow[] }> =>
     (await request<{ codes: string[]; summaries: StockSummaryRow[]; screening: StockScreeningRow[] }>("/api/stocks")).data,

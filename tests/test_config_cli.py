@@ -511,7 +511,6 @@ class TestWebApp:
             "/market",
             "/signals",
             "/score",
-            "/funds",
             "/backtest",
             "/reports",
             "/settings",

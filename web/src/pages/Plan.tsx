@@ -134,25 +134,19 @@ export function Plan() {
     queryFn: () => api.actionPlans({ status: actionFilter }),
     staleTime: 60_000,
   });
-  // 可执行性只按 asset_type=fund 补齐：把这些方案的基金代码批量查资料（后端一次最多 50 个）。
-  const fundCodes = useMemo(
-    () =>
-      Array.from(
-        new Set(
-          (actions.data?.items ?? [])
-            .filter((row) => row.asset_type === "fund")
-            .map((row) => row.code),
-        ),
-      ),
-    [actions.data],
-  );
-  const profilesQ = useQuery({
-    queryKey: ["fund-profiles", fundCodes.join(",")],
-    queryFn: () => api.fundProfiles(fundCodes),
-    enabled: fundCodes.length > 0,
-    staleTime: 120_000,
-  });
-
+  // 2026-11-23 ETF-only：场外基金撤出主链路，fund_profile（申购状态 / 限购 /
+  // 持有期）不再有数据来源，这里保留一个「空的查询结果」而不是删掉整条链路：
+  //   · 资产类型不是 fund 的方案走原分支（{kind:"na"}），行为不变；
+  //   · 历史计划里残留的 fund 行显示「从未核查」——不是「开放申购」，
+  //     也不是「本次读取失败」，这是三条不同的状态，不能互相冒充。
+  const profilesQ = {
+    data: { items: [] as FundProfile[], missing: [] as string[] },
+    isLoading: false,
+    isFetching: false,
+    isError: false,
+    error: null as Error | null,
+    refetch: () => undefined,
+  };
   // ---- 重新生成计划（与选股/选基页共用同一个后台任务） ----
   //
   // 不传 mode = 条件单 + 两条业务线方案都重算。与选股页共用 "plan-gen-status"

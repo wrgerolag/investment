@@ -1094,20 +1094,7 @@ def api_refresh_all_status() -> JSONResponse:
 
     return ok(refresh_all_jobs.status().to_dict())
 
-
-@router.post("/fund-rank/refresh", summary="更新同类排名（4433）", response_description="启动结果")
-def api_fund_rank_refresh(request: Request) -> JSONResponse:
-    """只刷新同类排名缓存；无密钥/限流时该步骤会明确标 failed 并给出原因。"""
-    from app.web.refresh_all_job import refresh_all_jobs
-
-    started, message = refresh_all_jobs.start(
-        _settings(request), steps=["peer_rank"]
-    )
-    if not started:
-        return fail(409, "refresh_busy", message)
-    return ok({"running": True, "message": message})
-
-
+# 2026-11-23 ETF-only：同类排名（4433）只服务场外基金，接口已移除。
 # ---------------------------------------------------------------------------
 # 一键更新消息面（`afc news fetch` 的按钮版）
 # ---------------------------------------------------------------------------

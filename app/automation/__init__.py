@@ -640,7 +640,7 @@ def _rebuild_panel() -> str:
 def deep_refresh(
     settings: AppSettings,
     *,
-    steps: tuple[str, ...] = ("market", "universe_stock", "universe_fund", "peer_rank"),
+    steps: tuple[str, ...] = ("market", "universe_stock", "etf_history"),
     timeout: float = 7200.0,
     poll: float = 5.0,
 ) -> str:

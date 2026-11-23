@@ -500,9 +500,13 @@ def add_fund(
     codes: Annotated[list[str], typer.Argument(help="场外基金代码，可写多个")],
     config: Annotated[Path | None, typer.Option("--config", "-c")] = None,
 ) -> None:
-    """添加自选基金到 config.yaml。"""
-    _settings(config)
-    _add_codes("funds", list(codes))
+    """场外基金已停用（2026-11-23 ETF-only）：请用 add-etf 添加 ETF。"""
+    typer.secho(
+        "场外基金已停用（ETF-only）：请用 afc add-etf 添加 ETF。",
+        fg=typer.colors.RED,
+        err=True,
+    )
+    raise typer.Exit(code=2)
 
 
 @app.command("add-index")
@@ -1861,11 +1865,16 @@ def fund_screen_cmd(
     codes: Annotated[str | None, typer.Option("--codes", help="候选基金，逗号分隔；默认用自选基金")] = None,
     top: Annotated[int, typer.Option("--top", help="显示前 N 名")] = 15,
 ) -> None:
-    """基金筛选：4433 法则 + 夏普 / 最大回撤 / 波动率。
+    """场外基金已停用（2026-11-23 ETF-only 迁移）。
 
-    4433 的排名口径优先用**全市场同类**（同花顺，需密钥）；
-    没配密钥时降级为池内排名，表格「口径」列会如实标注。
+    ETF 的筛选走 `afc pick` / 选股页（ETF 与股票同一套价格序列口径）。
     """
+    typer.secho(
+        "场外基金已停用（ETF-only）：请用 afc pick 或选股页筛 ETF。",
+        fg=typer.colors.RED,
+        err=True,
+    )
+    raise typer.Exit(code=2)
     _settings(config)
     from app.analysis import screen_funds
 
@@ -1928,7 +1937,16 @@ def fund_test_cmd(
     grid: Annotated[bool, typer.Option("--grid/--no-grid", help="同时跑网格回测")] = False,
     step: Annotated[float, typer.Option("--step", help="网格步长（比例），如 0.05")] = 0.05,
 ) -> None:
-    """基金定投回测（可选网格回测）。"""
+    """场外基金已停用（2026-11-23 ETF-only 迁移）。
+
+    ETF 的筛选走 `afc pick` / 选股页（ETF 与股票同一套价格序列口径）。
+    """
+    typer.secho(
+        "场外基金已停用（ETF-only）：请用 afc pick 或选股页筛 ETF。",
+        fg=typer.colors.RED,
+        err=True,
+    )
+    raise typer.Exit(code=2)
     _settings(config)
     from app.analysis import backtest_dca, backtest_grid
 

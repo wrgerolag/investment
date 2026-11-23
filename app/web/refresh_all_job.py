@@ -66,7 +66,9 @@ STEP_LABELS: dict[str, tuple[str, str]] = {
 
 
 #: 默认四步。`etf_history` 是联网重活，只有显式传入 steps 时才执行。
-DEFAULT_STEPS = ("market", "universe_stock", "universe_fund", "peer_rank")
+# 2026-11-23 ETF-only：universe_fund / peer_rank 只服务场外基金，已从默认步骤移除。
+# 定义仍留在文件里（历史日志/状态接口可能引用名称），但不再被默认执行。
+DEFAULT_STEPS = ("market", "universe_stock", "etf_history")
 
 
 @dataclass
@@ -366,9 +368,7 @@ class RefreshAllManager:
         all_runners = (
             ("market", self._step_market),
             ("universe_stock", self._step_universe_stock),
-            ("universe_fund", self._step_universe_fund),
             ("etf_history", self._step_etf_history),
-            ("peer_rank", self._step_peer_rank),
         )
         allowed = set(wanted or DEFAULT_STEPS)
         runners = [(key, fn) for key, fn in all_runners if key in allowed]

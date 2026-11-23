@@ -17,7 +17,6 @@ const Market = lazy(() => import("./pages/Market").then((m) => ({ default: m.Mar
 const Signals = lazy(() => import("./pages/Signals").then((m) => ({ default: m.Signals })));
 const Score = lazy(() => import("./pages/Score").then((m) => ({ default: m.Score })));
 const News = lazy(() => import("./pages/News").then((m) => ({ default: m.News })));
-const Funds = lazy(() => import("./pages/Funds").then((m) => ({ default: m.Funds })));
 const Stocks = lazy(() => import("./pages/Stocks").then((m) => ({ default: m.Stocks })));
 const Backtest = lazy(() => import("./pages/Backtest").then((m) => ({ default: m.Backtest })));
 const Sim = lazy(() => import("./pages/Sim").then((m) => ({ default: m.Sim })));
@@ -42,14 +41,14 @@ export function App() {
         <Route path="signals" element={<Signals />} />
         <Route path="score" element={<Score />} />
         <Route path="news" element={<News />} />
-        <Route path="funds" element={<Funds />} />
         <Route path="stocks" element={<Stocks />} />
         <Route path="backtest" element={<Backtest />} />
         <Route path="sim" element={<Sim />} />
         <Route path="sim/account/:accountId" element={<SimAccount />} />
         <Route path="sim/journal" element={<SimJournal />} />
         <Route path="sim/position/:code" element={<SimPosition />} />
-        {/* 选股 / 选基拆成两个入口；旧地址 302 到选股，避免书签失效 */}
+        {/* 选股 / 选 ETF 两个入口；旧地址 302 到选股，避免书签失效。
+            2026-11-23 ETF-only：场外基金撤出，选基页只剩 ETF（路径保留，书签不失效）。 */}
         <Route path="pick" element={<Navigate to={"/pick/stocks" + location.search} replace />} />
         <Route path="pick/stocks" element={<PickScreen mode="stock" />} />
         <Route path="pick/funds" element={<PickScreen mode="fund" />} />

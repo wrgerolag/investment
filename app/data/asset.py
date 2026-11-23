@@ -25,8 +25,8 @@ from __future__ import annotations
 
 import logging
 import threading
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from typing import Iterable, Sequence
 
 from sqlalchemy import text
 
@@ -60,7 +60,7 @@ class UnknownAsset(AssetError):
 class AmbiguousAsset(AssetError):
     """同一代码有多条身份，且调用方没有给出足够线索。"""
 
-    def __init__(self, code: str, candidates: Sequence["AssetKey"]) -> None:
+    def __init__(self, code: str, candidates: Sequence[AssetKey]) -> None:
         self.code = code
         self.candidates = tuple(candidates)
         names = "、".join(str(item) for item in self.candidates)
@@ -88,7 +88,7 @@ class AssetKey:
         return f"{self.asset_type}:{self.code}"
 
     @classmethod
-    def parse(cls, raw: str) -> "AssetKey":
+    def parse(cls, raw: str) -> AssetKey:
         """解析 "stock:000001" 或裸代码（默认按股票）。"""
         text_value = (raw or "").strip()
         if not text_value:

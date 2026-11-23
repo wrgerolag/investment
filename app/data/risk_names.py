@@ -21,7 +21,8 @@
 
 from __future__ import annotations
 
-from typing import Iterable, TYPE_CHECKING
+from collections.abc import Iterable
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:  # 只为类型注解；模块本身不依赖 pandas（撮合层会轻量导入它）
     import pandas as pd
