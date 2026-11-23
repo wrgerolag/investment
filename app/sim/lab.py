@@ -582,6 +582,11 @@ def run_experiment(
                 stopped_by = "fail_fast"
         else:
             _ensure_arm_account(settings, experiment=experiment, arm=arm, params=_load_params_json(arm.get("params_json")))
+            # 臂跑通就登记进 trials.jsonl：不登记的话，新实验只是抬高了 FWER
+            # 却没进 SR0 的分母（docs/design/sim-experiment-lab.md §5）。
+            _record_arm_trial(
+                experiment=experiment, arm=arm, account_id=account_id, report=report
+            )
             _write_arm_status(settings, experiment_id, account_id, "done", None)
             statuses[account_id] = "done"
             record.update(
@@ -1089,6 +1094,52 @@ def _run_one_arm(
         reset=True,
     )
     return report.to_dict() if hasattr(report, "to_dict") else {}
+
+
+def _record_arm_trial(
+    *,
+    experiment: dict[str, Any],
+    arm: dict[str, Any],
+    account_id: str,
+    report: dict[str, Any] | None,
+) -> None:
+    """把一个跑通的臂登记进 append-only 登记簿（kind=sim_experiment）。
+
+    为什么必须登记：每多试一组参数，多重检验的族规模就大一分。实验臂不进
+    ``trials.jsonl`` 的话，DSR 的 SR0 分母会系统性偏小，等于用「没记录」
+    换来一个虚高的显著性。
+
+    登记失败只记 warning，不拖垮整轮实验：实验数据本身已经落库，登记簿是
+    旁路账本，不该让它把一次跑了几分钟的臂判成失败。
+    """
+    from app.analysis import trials as trials_mod
+
+    metrics: dict[str, Any] = {}
+    if isinstance(report, dict):
+        for key in (
+            "total_return",
+            "annual_return",
+            "max_drawdown",
+            "sharpe",
+            "trade_count",
+            "final_value",
+        ):
+            if key in report:
+                metrics[key] = report[key]
+    try:
+        trials_mod.record_trial(
+            script="afc sim-lab run",
+            kind=trials_mod.KIND_SIM_EXPERIMENT,
+            family=str(arm.get("strategy") or ""),
+            account=account_id,
+            strategy=str(arm.get("strategy") or ""),
+            params=_load_params_json(arm.get("params_json")),
+            window=[str(experiment.get("window_start")), str(experiment.get("window_end"))],
+            metrics=metrics,
+            note=f"experiment={experiment.get('id')}",
+        )
+    except Exception as exc:  # noqa: BLE001 - 旁路账本不能拖垮实验
+        logger.warning(f"[实验臂] {account_id} 进登记簿失败：{type(exc).__name__}: {exc}")
 
 
 def _account_row(

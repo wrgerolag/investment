@@ -211,14 +211,21 @@ class RunnerRecorder:
 
 
 @pytest.fixture()
-def env(settings, monkeypatch):
-    """假库 + 假运行器；两个 fixture 注入和 git 版本号全部替身。"""
+def env(settings, monkeypatch, tmp_path):
+    """假库 + 假运行器；两个 fixture 注入和 git 版本号全部替身。
+
+    登记簿也要指到临时目录：实验臂现在会写 trials.jsonl，若不隔离，跑一次测试
+    就会往仓库的 data/trials.jsonl 里塞假记录，污染真实的族规模统计。
+    """
     db = FakeDB()
     recorder = RunnerRecorder()
     monkeypatch.setattr(lab, "_query", db.query)
     monkeypatch.setattr(lab, "_execute", db.execute)
     monkeypatch.setattr(lab, "_git_rev", lambda: "deadbee")
     monkeypatch.setattr(lab, "_build_runner", recorder.build)
+    trials_path = tmp_path / "trials.jsonl"
+    monkeypatch.setattr(trials, "DEFAULT_TRIALS_PATH", trials_path)
+    db.trials_path = trials_path
     return db, recorder
 
 
@@ -406,6 +413,36 @@ def test_run_replays_arms_with_clipped_settings(env, settings):
         assert call["advice_enabled"] is False
         assert call["news_event_id"] is None
     assert {call["account_id"] for call in recorder.calls} == {arm["account_id"] for arm in db.arms}
+
+
+def test_run_registers_each_done_arm_in_trials(env, settings):
+    """跑通的臂必须进登记簿：族规模统计不能因为「实验没记录」而漏项。"""
+    db, _ = env
+    lab.create_experiment(settings, _spec())
+    lab.add_arm(settings, EXPERIMENT_KEY, {})
+    lab.add_arm(settings, EXPERIMENT_KEY, {"lookback": 30})
+
+    lab.run_experiment(settings, EXPERIMENT_KEY)
+
+    rows = trials.load_trials(db.trials_path)
+    assert len(rows) == 2, "每个跑通的臂应登记一条"
+    assert {row["kind"] for row in rows} == {trials.KIND_SIM_EXPERIMENT}
+    assert {row["account"] for row in rows} == {arm["account_id"] for arm in db.arms}
+    assert all(row["script"] == "afc sim-lab run" for row in rows)
+
+
+def test_run_skips_arm_failures_in_trials(env, settings):
+    """失败的臂不登记：它没产生可比较的绩效，登记只会平白抬高族规模。"""
+    db, recorder = env
+    lab.create_experiment(settings, _spec())
+    lab.add_arm(settings, EXPERIMENT_KEY, {})
+    arm = db.arms[0]
+    recorder.fail_ids.add(arm["account_id"])
+
+    out = lab.run_experiment(settings, EXPERIMENT_KEY)
+
+    assert out["n_failed"] == 1
+    assert trials.load_trials(db.trials_path) == []
 
 
 def test_run_without_arms_does_nothing(env, settings):
