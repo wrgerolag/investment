@@ -66,6 +66,17 @@ ETF-only 迁移（R7）会删掉场外基金，看似重码问题自动消失，
 - grep 全库（app/ web/ scripts/）：除 asset 表与解析入口外，不再出现仅按 code 的 SQL 条件
 - 回测 / 模拟仓 / 计划三处对同一资产取到的收盘价完全相同
 
+### 2.5 实施状态（2026-11-23 已落地）
+
+- `migrations/036_asset_identity.sql` 已应用：asset 表 36,012 行（etf 1,717 / fund 28,471 / index 3 / stock 5,821），
+  daily_bars 唯一键升级为 `ux_daily_bars_asset_code_date_adjust (asset_type, code, trade_date, adjust)`，旧 `uq_daily_bars_code_date_adjust` 已删除。
+- 实测 2,808 个代码有多条身份：000905 = stock + index + fund 三条可同时存在；000016 = stock（已退市）+ fund。
+- 解析入口 `app/data/asset.py`（`AssetKey` / `resolve_asset` / `candidates_for` / `is_ambiguous`），12 个单测 `tests/test_asset_identity.py` 全绿。
+- **尚未接线**：`app/analysis/prices.py:resolve_asset_type` 仍走原四段证据链。原因：universe 里 28,471 行 fund 中约 2,785 行其实是 ETF，
+  若现在把注册表当兜底，误标的 ETF 会被判成场外基金、改读 fund_nav 而返回空序列。等 037 导入包的 ETF 清单完成 P4 重标后再接线。
+- 回滚脚本放在 `migrations/rollback/036_down.sql`；`app/db.py:discover_migrations` 已加护栏，根目录出现 `*_down.sql` 会被跳过并告警
+  （踩过：down 文件被当正向迁移执行，asset 表建完立刻被删）。
+
 ## 3. D2 复权：存原始价 + 因子
 
 ### 3.1 现状

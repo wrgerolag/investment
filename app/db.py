@@ -396,6 +396,11 @@ def discover_migrations(migrations_dir: str | Path | None = None) -> list[tuple[
 
     found: list[tuple[int, str, Path]] = []
     for path in directory.glob("*.sql"):
+        # 回滚脚本不是正向迁移：它必须放在 migrations/rollback/ 下，
+        # 万一有人误放到根目录，这里挡住并告警（2026-11-23 踩过：036_down 被当正向执行）。
+        if path.stem.lower().endswith("_down"):
+            logger.warning(f"跳过回滚脚本（应放在 migrations/rollback/ 下）：{path.name}")
+            continue
         match = MIGRATION_PATTERN.match(path.name)
         if not match:
             logger.warning(f"跳过不符合命名规范的迁移文件（应为 001_xxx.sql）：{path.name}")
