@@ -188,17 +188,13 @@
 
 ### 7.3 F 账户（sim_account / sim_position / sim_equity）
 
-两个方案，**默认 A，B 作为保守备选**：
+**已决（2026-11-23）：采用方案 A 折现金。** 备选 B（整账户只读归档）已否决——它会留下一个"看起来还在跑、实际不写"的账户，后来人无法判断这是停用还是故障。
 
-- **方案 A（默认）：折现金**
+- **方案 A：折现金**
   1. 对 3 只 fund 持仓按 `fund_nav` 最后一条 `unit_nav` 估值，生成 3 笔 `sim_trade`（`side='sell'`，`price=nav`，`fee=0`，备注 `etf-only 迁移折现金`）
   2. 现金计入 `sim_account.cash`
   3. `sim_equity` 最后一天重算一次权益
   4. 账户改名 `F-pool-fund(已停用)` 或直接 `enabled=0`
-- **方案 B：整账户只读归档**
-  1. `sim_account.status='archived'`（若无此列，加一列或写 `name` 前缀 `[archived]`）
-  2. 所有写入路径过滤 archived
-  3. 历史 `sim_equity` 保留展示
 
 风险：方案 A 会让 F 账户的历史净值序列出现一次跳变（3 只基金市值转现金，权益不变但持仓消失），必须在 `sim_decision` 或备注里写清原因。
 
