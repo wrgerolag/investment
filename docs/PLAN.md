@@ -291,6 +291,8 @@ upsert(table, rows, conflict_cols, update_cols=None, *, conn=None,
 4. **多臂同轴**：一次装载行情、外层按交易日、内层按臂；预算触发即 `failed` 且不再补跑。
 5. **登记与回放**：每臂跑完追加一条 `param_trial` 到 `data/trials.jsonl`；结论只在 `paper_tracking` 前向记录上晋级。
 
+> **执行状态（2026-11-24）**：R8 五步全部落地。038 三张表已应用；`afc sim-lab` 五命令可用；每臂 `done` 即登记 `data/trials.jsonl`（`kind=sim_experiment`，`ff01549`）；REST 五端点与 Sim.tsx「策略实验 · 预注册」卡片已补齐（运行走后台单例线程 + 轮询，评估同步）。验收测试：`tests/test_sim_lab.py`、`tests/test_api_lab.py`。
+
 ### R9 回测边界
 
 - `afc backtest` 拒绝落在 `2025-01-01~2026-10-15`（holdout，已被 `data/validation.json` 吃掉）的调参用途；允许 2020-01-02~2024-12-31。

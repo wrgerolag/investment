@@ -13,6 +13,7 @@ import { BasisSegmented } from "../components/BasisSegmented";
 import { GateBanner } from "../components/evidence/GateCard";
 import { AuditFindings, auditSummary } from "../components/evidence/AuditFindings";
 import { AdviceFollowCard } from "../components/evidence/AdviceFollowCard";
+import { LabCard } from "../components/evidence/LabCard";
 import { OosVerdictNote } from "../components/evidence/ValidationCard";
 import { fmtDate, fmtNum } from "../lib/format";
 import { basisNote, metricForBasis, unitNavAvailable, type ReturnBasis } from "../lib/simBasis";
@@ -360,6 +361,8 @@ export function Sim() {
           </AsyncBlock>
         </div>
       </section>
+
+      <LabCard />
 
       <AdviceFollowCard />
 

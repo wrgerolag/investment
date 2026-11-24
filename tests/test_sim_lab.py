@@ -56,6 +56,21 @@ class FakeDB:
         p = dict(params or {})
         self.calls.append(("query", flat))
 
+        if "FROM sim_experiment e" in flat:
+            limit = int(p.get("limit") or 50)
+            rows = []
+            for row in self.experiments.values():
+                arms = [arm for arm in self.arms if arm["experiment_id"] == row["id"]]
+                rows.append(
+                    {
+                        **row,
+                        "arms": len(arms),
+                        "arms_done": sum(1 for arm in arms if arm["status"] == "done"),
+                        "arms_failed": sum(1 for arm in arms if arm["status"] == "failed"),
+                    }
+                )
+            rows.sort(key=lambda item: (item.get("created_at") or "", item["id"]), reverse=True)
+            return rows[:limit]
         if "FROM sim_experiment WHERE id = :experiment_id" in flat:
             row = self.experiments.get(p["experiment_id"])
             return [dict(row)] if row else []
@@ -272,6 +287,43 @@ def _seed_curves(
         if drop.get(account_id):
             rows = rows[: -drop[account_id]]
         db.equity[account_id] = rows
+
+
+# ---------------------------------------------------------------------------
+# 列表
+# ---------------------------------------------------------------------------
+
+
+def test_list_experiments_aggregates_arm_progress(env, settings):
+    db, _ = env
+    lab.create_experiment(settings, _spec())
+    lab.add_arm(settings, EXPERIMENT_KEY, {})
+    lab.add_arm(settings, EXPERIMENT_KEY, {"lookback": 30})
+    db.arms[0]["status"] = "done"
+    db.arms[1]["status"] = "failed"
+
+    out = lab.list_experiments(settings, limit=10)
+
+    assert out["total"] == 1
+    assert out["limit"] == 10
+    item = out["items"][0]
+    assert item["experiment_id"] == EXPERIMENT_KEY
+    assert item["arms"] == 2
+    assert item["arms_done"] == 1
+    assert item["arms_failed"] == 1
+    assert item["window_start"] == WINDOW_START.isoformat()
+    assert item["window_end"] == WINDOW_END.isoformat()
+    assert item["initial_cash"] == pytest.approx(20000.0)
+    assert item["sample_out"] is False
+    assert item["status"] == "draft"
+
+
+def test_list_experiments_clamps_limit(env, settings):
+    _db, _ = env
+    lab.create_experiment(settings, _spec())
+
+    assert lab.list_experiments(settings, limit=0)["limit"] == 1
+    assert lab.list_experiments(settings, limit=10_000)["limit"] == 200
 
 
 # ---------------------------------------------------------------------------

@@ -20,6 +20,9 @@ import type {
   AdviceFollowPayload,
   BacktestPayload,
   JournalPayload,
+  LabEvaluatePayload,
+  LabExperimentsPayload,
+  LabRunStatus,
   MarketInstrument,
   MarketKlines,
   PickPayload,
@@ -852,6 +855,31 @@ export const api = {
       )
     ).data;
   },
+
+  /** 模拟仓实验列表（R8）：只读聚合，臂进度已算好。 */
+  labExperiments: async (limit = 20): Promise<LabExperimentsPayload> =>
+    (await request<LabExperimentsPayload>(`/api/sim/lab/experiments?limit=${limit}`)).data,
+
+  /** 后台实验运行器状态（前端只在 running 时轮询）。 */
+  labRunStatus: async (): Promise<LabRunStatus> => (await request<LabRunStatus>("/api/sim/lab/run/status")).data,
+
+  /** 启动一个实验的后台回放；已 done 的臂会跳过（幂等）。 */
+  startLabRun: async (experimentId: string): Promise<LabRunStatus> =>
+    (
+      await request<LabRunStatus>(
+        `/api/sim/lab/experiments/${encodeURIComponent(experimentId)}/run`,
+        { method: "POST" },
+      )
+    ).data,
+
+  /** 按已写入指标做三态判定与 DSR（同步，不跑回测）。 */
+  evaluateLabExperiment: async (experimentId: string): Promise<LabEvaluatePayload> =>
+    (
+      await request<LabEvaluatePayload>(
+        `/api/sim/lab/experiments/${encodeURIComponent(experimentId)}/evaluate`,
+        { method: "POST" },
+      )
+    ).data,
 
   reports: async (
     limit = 120,

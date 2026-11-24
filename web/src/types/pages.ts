@@ -345,6 +345,85 @@ export interface SimAccountDetail {
   accounts: SimAccountOption[];
 }
 
+/** GET /api/sim/lab/experiments 的单条摘要（臂进度已由后端聚合）。 */
+export interface LabExperimentSummary {
+  experiment_id: string;
+  name: string;
+  hypothesis: string;
+  kpi: string;
+  decision_rule: string;
+  pool: string;
+  window_start: string | null;
+  window_end: string | null;
+  initial_cash: number | null;
+  status: string;
+  sample_out: boolean;
+  created_at: string | null;
+  arms: number;
+  arms_done: number;
+  arms_failed: number;
+}
+
+export interface LabExperimentsPayload {
+  items: LabExperimentSummary[];
+  total: number;
+  limit: number;
+}
+
+/** POST /api/sim/lab/experiments/{id}/run 返回的本轮回放结果。 */
+export interface LabRunResult {
+  experiment_id: string;
+  status: string;
+  n_ran: number;
+  n_skipped: number;
+  n_failed: number;
+  stopped_by: string | null;
+  elapsed_seconds: number;
+  notes: string[];
+}
+
+/** GET /api/sim/lab/run/status：后台运行器状态（前端轮询它）。 */
+export interface LabRunStatus {
+  running: boolean;
+  experiment_id: string | null;
+  started_at: string | null;
+  finished_at: string | null;
+  result: LabRunResult | null;
+  error: string | null;
+}
+
+export interface LabEvaluateArm {
+  account_id: string;
+  status: string;
+  verdict: string;
+  verdict_label: string;
+  total_return: number | null;
+  excess_return: number | null;
+  sharpe: number | null;
+  dsr: number | null;
+  reasons: string[];
+}
+
+export interface LabEvaluateSummary {
+  experiment_id: string;
+  n_arms: number;
+  n_done: number;
+  n_evaluated: number;
+  mean_total_return: number | null;
+  mean_excess_return: number | null;
+  mean_dsr: number | null;
+  dsr_threshold: number;
+  best_arm: Record<string, unknown> | null;
+  verdicts: Record<string, number>;
+}
+
+/** POST /api/sim/lab/experiments/{id}/evaluate：三态判定 + DSR，不跑回测。 */
+export interface LabEvaluatePayload {
+  experiment_id: string;
+  arms: LabEvaluateArm[];
+  summary: LabEvaluateSummary;
+}
+
 /** 短板判定的性质：结构性事实小样本也成立；统计结论需已平仓 >= 30 条才由后端输出。 */
 export interface AdviceWeakness {
   code: string;

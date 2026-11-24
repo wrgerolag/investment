@@ -93,6 +93,21 @@ FROM sim_experiment
 WHERE id = :experiment_id
 """
 
+#: 列表页用：实验 + 臂进度一次聚合（避免前端 N+1 查臂）
+_EXPERIMENTS_SQL = """
+SELECT e.id, e.name, e.hypothesis, e.kpi, e.decision_rule, e.pool,
+       e.window_start, e.window_end, e.initial_cash, e.status, e.sample_out,
+       e.created_at,
+       COUNT(a.account_id) AS arms,
+       COUNT(a.account_id) FILTER (WHERE a.status = 'done') AS arms_done,
+       COUNT(a.account_id) FILTER (WHERE a.status = 'failed') AS arms_failed
+FROM sim_experiment e
+LEFT JOIN sim_experiment_arm a ON a.experiment_id = e.id
+GROUP BY e.id
+ORDER BY e.created_at DESC NULLS LAST, e.id DESC
+LIMIT :limit
+"""
+
 _EXPERIMENT_INSERT_SQL = """
 INSERT INTO sim_experiment
     (id, name, hypothesis, kpi, decision_rule, pool, window_start, window_end,
@@ -955,6 +970,36 @@ def show_experiment(
         "spec": spec_blob,
     }
     return {"experiment": experiment_view, "arms": out_arms, "summary": summary}
+
+
+def list_experiments(settings: AppSettings, *, limit: int = 50) -> dict[str, Any]:
+    """实验列表（含臂进度），只读聚合，不跑回测。
+
+    臂进度用 LEFT JOIN 一次算出来；limit 夹在 1..200，列表页只关心最近几条。
+    """
+    safe_limit = max(1, min(int(limit), 200))
+    rows = _query(settings, _EXPERIMENTS_SQL, {"limit": safe_limit})
+    items = [
+        {
+            "experiment_id": str(row["id"]),
+            "name": str(row.get("name") or ""),
+            "hypothesis": str(row.get("hypothesis") or ""),
+            "kpi": str(row.get("kpi") or ""),
+            "decision_rule": str(row.get("decision_rule") or ""),
+            "pool": str(row.get("pool") or ""),
+            "window_start": _iso(row.get("window_start")),
+            "window_end": _iso(row.get("window_end")),
+            "initial_cash": _as_float(row.get("initial_cash")),
+            "status": str(row.get("status") or "draft"),
+            "sample_out": bool(row.get("sample_out")),
+            "created_at": _iso(row.get("created_at")),
+            "arms": int(row.get("arms") or 0),
+            "arms_done": int(row.get("arms_done") or 0),
+            "arms_failed": int(row.get("arms_failed") or 0),
+        }
+        for row in rows
+    ]
+    return {"items": items, "total": len(items), "limit": safe_limit}
 
 
 # ---------------------------------------------------------------------------
