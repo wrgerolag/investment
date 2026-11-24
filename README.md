@@ -229,7 +229,7 @@ data_sources:                 # 多源降级与限流
     min_peer_total: 30            # 已停用：4433 判定已随场外基金一起下线
 
 strategy:                     # 策略参数
-  adjust: "qfq"               # 个股复权：qfq / hfq / none
+  adjust: "qfq"               # 请求口径：qfq / hfq / none（库里只存不复权价，前复权读取时用阶梯因子现算）
   ma_fast: 20
   ma_slow: 60
   rebalance_every_trading_days: 20
@@ -284,6 +284,7 @@ python -m app.cli backfill                   # 全量回补（忽略水位，修
 python -m app.cli status                     # 同步水位：各标的已同步到哪天、有无错误
 python -m app.cli quality                    # 数据质量检查
 python -m app.cli bars 000001 --limit 10     # 看本地日线
+python -m app.cli factor-sync --days 30      # 复权因子日更（baostock 除权事件 → adj_factor_step）
 
 # --- 分析 ---
 python -m app.cli score                      # 市场温度 + 信号
@@ -345,6 +346,8 @@ python -m app.cli web                        # 本地仪表盘
 ```
 
 `last_date` 的含义是「**截至这一天，数据已确认完整**」。
+
+> **方案 A（2026-11-24）之后**：`daily_bars` 只写不入前复权价（`adjust='none'`），行情水位也只推进 `none`；前复权由 `prices.load_bars()` 用 `adj_factor_step` 的阶梯因子现算。复权因子另有自己的水位 `sync_state('__adj_factor__', 'adj_factor', 'none')`，由 `afc factor-sync`（每日数据任务与 Web 全量刷新也会调用）推进。
 
 ### 7.2 启动流程
 
@@ -1899,7 +1902,7 @@ python -m app.cli llm eval --record          # 评估 + 登记试验
 | --- | --- | --- |
 | `instruments` | 标的基础信息 | PK `code` |
 | `trade_calendar` | 交易日历（区间内每天一行） | PK `trade_date` |
-| `daily_bars` | 股票/ETF/指数日线 | UNIQUE `(code, trade_date, adjust)` |
+| `daily_bars` | 股票/ETF/指数的**不复权**日线（前复权读取时现算） | UNIQUE `(asset_type, code, trade_date, adjust)` |
 | `sync_state` | 逐标的同步水位 | UNIQUE `(code, data_type, adjust)` |
 | `portfolio` | 当前持仓 | UNIQUE `(code, asset_type)` |
 | `trades` | 成交流水 | — |
