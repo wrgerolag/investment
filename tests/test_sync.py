@@ -23,7 +23,7 @@ from sqlalchemy import create_engine, event, func, select, text
 from app.data.calendar import TradingCalendar
 from app.data.sources.base import FetchAttempt, FetchResult
 from app.data.sync import CodeSyncResult, DataSynchronizer, SyncReport
-from app.models import daily_bars, fund_nav, instruments, sync_state
+from app.models import daily_bars, instruments, sync_state
 
 # ---------------------------------------------------------------------------
 # 测试替身
@@ -82,11 +82,10 @@ class FakeEngine:
 class FakeRegistry:
     """假数据源注册表：按代码返回预设结果，并记录调用。"""
 
-    def __init__(self, bars: dict[str, list[Any]] | None = None, navs: dict[str, list[Any]] | None = None) -> None:
+    def __init__(self, bars: dict[str, list[Any]] | None = None) -> None:
         from app.data.sources.base import BaseSource
 
         self._bars = bars or {}
-        self._navs = navs or {}
         self.calls: list[tuple[str, str, date, date]] = []
 
         class _Source(BaseSource):
@@ -103,20 +102,13 @@ class FakeRegistry:
         return [self._source]
 
     def available(self, *, asset_type: str | None = None) -> list[Any]:
-        return [self._source] if asset_type != "fund" or self._navs is not None else [self._source]
+        # ETF-only：场外 fund 的净值数据源分支已删除，任何类型都只有这一个假源
+        return [self._source]
 
     def fetch_daily_bars(self, code, start, end, *, asset_type="stock", adjust=None) -> FetchResult:
         self.calls.append(("bars", code, start, end))
         items = self._bars.get(code, [])
         result = FetchResult(bars=items, source="fake" if items else "")
-        result.attempts.append(FetchAttempt(source="fake", ok=bool(items), rows=len(items), no_data=not items))
-        result.no_data = not items
-        return result
-
-    def fetch_fund_nav(self, code, start, end) -> FetchResult:
-        self.calls.append(("nav", code, start, end))
-        items = self._navs.get(code, [])
-        result = FetchResult(navs=items, source="fake" if items else "")
         result.attempts.append(FetchAttempt(source="fake", ok=bool(items), rows=len(items), no_data=not items))
         result.no_data = not items
         return result
@@ -129,12 +121,6 @@ def make_bar(code: str, day: date, close: float = 10.0, adjust: str = "qfq") -> 
         code=code, trade_date=day, open=close, high=close + 0.5, low=close - 0.5,
         close=close, volume=1000.0, amount=close * 1000, adjust=adjust, source="fake",
     )
-
-
-def make_nav(code: str, day: date, nav: float = 1.5) -> Any:
-    from app.data.sources.base import FundNav
-
-    return FundNav(code=code, nav_date=day, unit_nav=nav, source="fake")
 
 
 # ---------------------------------------------------------------------------
@@ -155,7 +141,7 @@ def sync_env(settings, monkeypatch: pytest.MonkeyPatch):
         dbapi_conn.create_function("now", 0, lambda: _dt.datetime.now().isoformat(sep=" ", timespec="seconds"))
         dbapi_conn.create_function("greatest", 2, lambda a, b: max(a, b) if a is not None else b)
 
-    for table in (instruments, daily_bars, fund_nav, sync_state):
+    for table in (instruments, daily_bars, sync_state):
         table.create(engine, checkfirst=True)
 
     fake_engine = FakeEngine(engine)
@@ -562,29 +548,27 @@ class TestNoDataAndFailures:
 
 
 # ---------------------------------------------------------------------------
-# 4. 基金净值路径 + 简报
+# 4. 场外基金停用 + 简报
 # ---------------------------------------------------------------------------
 
 
 class TestFundAndReport:
-    def test_fund_nav_sync(self, sync_env) -> None:
+    def test_only_fund_is_skipped_after_etf_only(self, sync_env) -> None:
+        """ETF-only 后 `only="fund"` 直接早退：不联网、不写库、不抛错。
+
+        场外基金撤出主链路后 `data_type_of("fund")` 已显式 raise，
+        入口必须先拦下，避免遗留的 fund 调用把整条同步打挂。
+        """
         engine = sync_env["engine"]
-        days = sync_env["days"]
-        navs = [make_nav("110022", d, nav=1.0 + i * 0.01) for i, d in enumerate(days[:4])]
-        registry = FakeRegistry(navs={"110022": navs})
+        registry = FakeRegistry()
         sync = sync_env["build"](registry)
 
         report = sync.sync_all(as_of=date(2024, 1, 4), codes=["110022"], only="fund")
 
-        assert report.rows_written == 4
-        assert count_rows(engine, fund_nav, code="110022") == 4
-        state = read_sync_state(engine, "110022", data_type="fund_nav")
-        assert state is not None and state["last_date"] == date(2024, 1, 4)
-
-        # 基金重复同步同样幂等
-        second = sync.sync_all(as_of=date(2024, 1, 4), codes=["110022"], only="fund")
-        assert second.rows_written == 0
-        assert count_rows(engine, fund_nav, code="110022") == 4
+        assert report.total == 0
+        assert report.rows_written == 0
+        assert registry.calls == [], "场外基金不再联网拉取"
+        assert count_rows(engine, daily_bars) == 0
 
     def test_report_summary_fields(self) -> None:
         report = SyncReport(target_date=date(2024, 1, 5))
@@ -859,13 +843,14 @@ class TestMarketOf:
         for code in ("510300", "510500", "588000", "159915", "159972", "158000"):
             assert DataSynchronizer._market_of(code, "etf") == market_of(code, "etf"), code
 
-    def test_stock_fund_index_unchanged(self) -> None:
+    def test_stock_and_index_unchanged(self) -> None:
         assert DataSynchronizer._market_of("600519", "stock") == "SH"
         assert DataSynchronizer._market_of("000001", "stock") == "SZ"
         assert DataSynchronizer._market_of("300750", "stock") == "SZ"
         assert DataSynchronizer._market_of("430047", "stock") == "BJ"
         assert DataSynchronizer._market_of("830799", "stock") == "BJ"
-        assert DataSynchronizer._market_of("110022", "fund") == "OF"
+        # ETF-only：`_market_of` 的 fund 分支（原返回 "OF"）已删除，
+        # 场外基金不再登记 instruments，故不再断言 fund 的交易所。
         assert DataSynchronizer._market_of("000300", "index") == "SH"
         assert DataSynchronizer._market_of("399006", "index") == "SZ"
 

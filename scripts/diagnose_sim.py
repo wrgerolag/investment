@@ -108,23 +108,6 @@ def main() -> int:
         bench["buy_hold_pct"] = (bench["p1"] / bench["p0"] - 1) * 100
         print(bench.to_string(index=False))
 
-    nav = read_df(
-        text(
-            """
-            SELECT (SELECT unit_nav FROM fund_nav WHERE code='008163' ORDER BY nav_date LIMIT 1) AS n0,
-                   (SELECT unit_nav FROM fund_nav WHERE code='008163' ORDER BY nav_date DESC LIMIT 1) AS n1,
-                   (SELECT min(nav_date) FROM fund_nav WHERE code='008163') AS d0,
-                   (SELECT max(nav_date) FROM fund_nav WHERE code='008163') AS d1
-            """
-        ),
-        engine=engine,
-    )
-    if not nav.empty:
-        row = nav.iloc[0]
-        print(
-            f"008163 红利低波联接 {row['d0']}~{row['d1']}: "
-            f"{row['n0']} -> {row['n1']} = {(row['n1'] / row['n0'] - 1) * 100:+.2f}%"
-        )
     return 0
 
 

@@ -219,10 +219,13 @@ def test_action_plan_generation_runs_both_lines(monkeypatch):
     monkeypatch.setattr(ap, "save_action_plan", fake_save)
 
     result = plan_job.generate_action_plans_by_kind(None)
+    # ETF-only（2026-11-23）：mode 键 "fund" 仍保留（前端 /pick/funds 还在传它），
+    # 但它现在筛的是 ETF：MODE_ASSET_TYPES = {"stock": ["stock"], "fund": ["etf"]}。
     assert set(result) == {"stock", "fund"}
     assert ("stock",) in seen
-    assert ("fund", "etf") in seen
+    assert ("etf",) in seen
     assert ("builder", ("stock",)) in seen
+    assert ("builder", ("etf",)) in seen
 
 
 def test_api_plans_generate_validates_mode():
@@ -297,20 +300,18 @@ def test_load_action_plans_filters_terminal_status(monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# 7. 基金可执行性闸门：暂停申购不能带买入金额
+# 7. 基金可执行性闸门已停用（ETF-only）：候选原样通过
 # ---------------------------------------------------------------------------
 
 
-def test_execution_gate_drops_suspended_fund(monkeypatch):
+def test_execution_gate_is_passthrough_after_etf_only():
+    """场外基金撤出主链路后不再查 fund_profile，闸门保留为兼容旧调用方。
+
+    2026-11-23 ETF-only：暂停申购 / 超限购是场外基金独有的约束，ETF 没有；
+    `_apply_execution_gate` 现在直接原样返回候选（方法名保留给旧测试/旧调用方）。
+    """
     import app.analysis.action_plan as ap
-    import app.data.fund_profile as fp
 
-    class _Risk:
-        blocked = True
-        reason = "暂停申购：当前买不进"
-
-    monkeypatch.setattr(fp, "load_profiles", lambda settings, codes: {"000001": object()})
-    monkeypatch.setattr(fp, "assess_execution_risk", lambda prof, **kw: [_Risk()])
     builder = ap.ActionPlanBuilder(
         SimpleNamespace(), ap.ActionSettings(portfolio_size=100_000.0)
     )
@@ -319,5 +320,5 @@ def test_execution_gate_drops_suspended_fund(monkeypatch):
         code="000001", name="示例基金", category="权益主动", asset_type="fund"
     )
     out = builder._apply_execution_gate({"权益主动": [cand]}, report)
-    assert out["权益主动"] == []
-    assert any("可执行性闸门剔除" in n for n in report.notes)
+    assert out["权益主动"] == [cand]
+    assert report.notes == []

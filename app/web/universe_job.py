@@ -2,16 +2,15 @@
 
 为什么单独一个模块
 =================
-选股的粗筛层读 `universe` 表，而它的**基金/ETF 部分**来自网络排行接口
-（`fetch_fund_catalog` + `fetch_fund_rank`），本地日线刷新不了那部分。
-不刷新的话基金池统计就停在最后一次手动刷新的日子（实测停 10-15，滞后 4 天），
-QDII/港股类的粗筛排序会明显失真。这个按钮就是给这件事一个入口。
+选股的粗筛层读 `universe` 表，而它的**ETF / 指数部分**来自网络接口，
+本地日线刷新不了那部分。不刷新的话池统计就停在最后一次手动刷新的日子，
+粗筛排序会明显失真。这个按钮就是给这件事一个入口。
 
 与 `sync_job` 的分工
 ===================
 * `sync_job`：行情增量 + 今日新闻 + **股票池统计**（`universe` 的 stock 行，
   从本地日线算，零网络）
-* 本模块：**基金/ETF/指数成分股**名录与收益（网络抓取，`build_universe`）
+* 本模块：**ETF / 指数成分股**名录与收益（网络抓取，`build_universe`）
 
 两个任务都跑网络，**互斥**：任一方在跑，另一方拒绝启动并说明原因。
 补深（`deepen_jobs`）同理——小时级任务在跑时不许再起网络任务。
@@ -165,9 +164,9 @@ class UniverseJobManager:
             "rejected_returns": rejected,
             "seconds": seconds,
         }
-        funds = int(by_asset.get("fund", 0) or 0)
         etfs = int(by_asset.get("etf", 0) or 0)
-        self._state.message = f"刷新完成：基金 {funds:,} 只、ETF {etfs:,} 只（共 {seconds:.0f} 秒）。"
+        total = sum(int(v or 0) for v in by_asset.values())
+        self._state.message = f"刷新完成：共 {total:,} 只标的（其中 ETF {etfs:,} 只，{seconds:.0f} 秒）。"
         if rejected:
             self._state.message += f"数据质量闸门拦下 {rejected} 条异常收益（未入池）。"
         logger.info(f"[标的池刷新] {self._state.message}")

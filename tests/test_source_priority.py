@@ -41,7 +41,8 @@ class TestPriorityConfig:
         for asset in ("stock", "etf", "index"):
             assert settings.priority_by_asset[asset][-1] == "efinance"
         assert settings.priority_by_asset["stock"][:2] == ["baostock", "xueqiu"]
-        # 场外基金只有 akshare（东财）能提供净值
+        # 场外基金已停用（ETF-only），但默认仍保留该键：旧 config.yaml 里
+        # 可能还写着 priority_by_asset.fund，保留即可无痛加载。
         assert settings.priority_by_asset["fund"] == ["akshare"]
 
     def test_priority_by_asset_is_normalized_and_filled(self) -> None:
@@ -373,57 +374,3 @@ class TestXueqiuIndexAdjust:
         # 北交所不在雪球正式覆盖内，必须返回 None 而不是瞎拼 SH/SZ
         assert _bar_symbol("920000", "stock") is None
 
-
-# ---------------------------------------------------------------------------
-# 本地净值回填基金收益
-# ---------------------------------------------------------------------------
-
-
-class TestFundNavBackfill:
-    def test_updates_existing_fund_and_keeps_metadata(self, monkeypatch) -> None:
-        import app.data.universe as universe_mod
-
-        nav_rows = []
-        for offset in range(8):
-            nav_rows.append(
-                {
-                    "code": "000411",
-                    "date": date(2024, 1, 2) + timedelta(days=offset),
-                    "close": 1.0 + offset * 0.01,
-                }
-            )
-        # 池外代码：不能被凭空插入
-        nav_rows.append({"code": "999999", "date": date(2024, 1, 2), "close": 1.0})
-
-        universe_rows = [
-            {
-                "code": "000411",
-                "name": "景顺长城能源基建",
-                "category": "权益主动",
-                "fund_type": "混合型",
-                "is_index_fund": False,
-                "high_5y": 3.2,
-            }
-        ]
-
-        frames = [pd.DataFrame(nav_rows), pd.DataFrame(universe_rows)]
-        monkeypatch.setattr(universe_mod, "get_engine", lambda settings: None)
-        monkeypatch.setattr(universe_mod, "read_df", lambda *a, **k: frames.pop(0))
-        captured: list[dict] = []
-
-        def fake_save(settings, rows):
-            captured.extend(rows)
-            return len(rows)
-
-        monkeypatch.setattr(universe_mod, "save_universe", fake_save)
-
-        written = universe_mod.sync_fund_universe_from_nav(object())
-
-        assert written == 1
-        row = captured[0]
-        assert row["code"] == "000411"
-        assert row["asset_type"] == "fund"
-        assert row["name"] == "景顺长城能源基建"
-        assert row["source"] == "fund_nav_local"
-        assert row["returns_as_of"] == date(2024, 1, 9)
-        assert row["high_5y"] == 3.2, "本次不算周期位置，必须保留旧值而不是写 NULL"

@@ -181,10 +181,9 @@ init-db  →  psycopg 连维护库 postgres
 
 | 表 | 用途 | 主键 / 唯一键 | 说明 |
 | --- | --- | --- | --- |
-| `instruments` | 标的基础信息 | PK `code` | asset_type: stock/etf/fund/index |
+| `instruments` | 标的基础信息 | PK `code` | asset_type: stock/etf/index |
 | `trade_calendar` | 交易日历 | PK `trade_date` | **区间内每天一行**，is_open 区分开/休市 |
 | `daily_bars` | 日线（股票/ETF/指数） | UNIQUE `(code,trade_date,adjust)` | 复权口径是主键的一部分 |
-| `fund_nav` | 场外基金净值 | UNIQUE `(code,nav_date)` | 单位净值/累计净值/日涨跌 |
 | `sync_state` | 逐标的同步水位 | UNIQUE `(code,data_type,adjust)` | **补全机制的核心** |
 | `portfolio` | 当前持仓 | UNIQUE `(code,asset_type)` | 加权平均成本 |
 | `trades` | 成交流水 | 自增 PK | 仅记录，不代下单 |
@@ -269,10 +268,10 @@ upsert(table, rows, conflict_cols, update_cols=None, *, conn=None,
 | P2 停摄取 | `sync.py` 的 fund_nav 分支、4 个源的 `fetch_fund_nav`、`universe` 场外写入、automation steps | `sync.py:34/53/61/637-639`；`sources/base.py:332-677`；`universe.py:519-576/1234-1324`；`automation/__init__.py:643` | 跑一轮 `afc sync` 后 `SELECT count(*) FROM fund_nav` 不增 |
 | P3 拆实现 | 先把 `fund_metrics`/`window_return` 迁出 `fund.py` 再删其余；`broker` 逐条件收窄成 `== "etf"`；`sim/pool` 与 `engine` 去场外分支 | `fund.py`(962 行)、`broker.py:123/168/317-320/407-426`（保留 `:96`）、`pool.py:32-61/424-439`、`engine.py:221/317/334-339/934-953` | `pytest tests/ -q` 全绿；同 code 同区间 ETF 回测 `total_return` 与改造前误差 <1e-6 |
 | P4 处置数据 | `pg_dump -t fund_nav` 归档 → F 的 3 只场外按最后净值折现金 → 重标 universe 里 2,785 行误标 ETF | `config.yaml:397`、DB | `SELECT count(*) FROM universe WHERE asset_type='fund' AND code IN (SELECT DISTINCT code FROM daily_bars)` = 0 |
-| P5 删表 | 新增 `039_drop_otc_fund.sql`：先建 `*_archive` 再 DROP 三表 | `migrations/`（**001-035 永不修改**） | `afc migrate` + `afc doctor` 通过 |
+| P5 删表 | `039_drop_fund_tables.sql`：CSV 归档后 DROP 三表（无 `*_archive` 表） | `migrations/`（**001-035 永不修改**） | `afc migrate` + `afc doctor` 通过 |
 
 
-**执行状态（2026-11-24 12:35）**：P0/P1/P2 已完成（`c020484`），P3 只完成指标上移（`81aaee5`），**P4 已完成**（2026-11-24 实跑，提交 `bac8ba3`）：universe/instruments 的 fund 行清零、F 账户 3 只场外按最后净值折现金、`fund_nav` 94,095 行保留待归档；**P5 仍被 P3 挡住**——`app/` 里还有约 110 处 `fund_nav|fund_profile|fund_peer_rank` 引用，先删代码路径再上迁移 039。
+**执行状态（2026-11-24 13:20）**：**P0-P5 全部完成。** P0/P1/P2（`c020484`）、P3 拆实现（指标上移 `81aaee5` + 其余代码路径删除）、P4 数据处置（`bac8ba3`）、P5 删表（迁移 `039_drop_fund_tables.sql` 已应用）。三张场外表已 DROP：`fund_nav` 94,095 行 / `fund_profile` 8 行 / `fund_peer_rank` 8 行，CSV 归档在 `data/backups/etf_only_p4_20261124-123423_fund_nav.csv` 与 `data/backups/etf_only_p5_fund_profile.csv` / `etf_only_p5_fund_peer_rank.csv`。回滚脚本 `migrations/rollback/039_down.sql` 只能重建空表。
 与原计划的偏差见 [etf-only-migration.md](design/etf-only-migration.md) §14：
 
 - 选基页不是删掉，而是改成「选 ETF」（`assetTypes: ["etf"]`）——`/api/pick` 的契约是选股页 `stock`、选基页 `fund,etf`，删掉会连 ETF 筛选一起消失。

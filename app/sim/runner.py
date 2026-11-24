@@ -414,8 +414,8 @@ class SimRunner:
 
         1. `sync_state` 水位已越过该标的自身最后一根行情日——同步层已向源
            核对过、源确认此后无记录（停牌 / 退市）；
-        2. 落后幅度**超过 1 个交易日**。场外基金净值 T-1、当日尚未披露都属于
-           一天内的正常时滞，那一天本来就该等；而停牌是长期无记录。
+        2. 落后幅度**超过 1 个交易日**。当日尚未披露属于一天内的正常时滞，
+           那一天本来就该等；而停牌是长期无记录。
 
         水位没越过就是**我们自己还没拿到数据**，一律不许结算。尚未成立的标的
         在首根行情日之前本来就取不到价，由引擎按「未上市」处理，不约束 horizon。
@@ -493,24 +493,14 @@ class SimRunner:
         engine = get_engine(self.settings)
         out: dict[str, date] = {}
         for kind, codes in by_kind.items():
-            if kind == "fund":
-                frame = read_df(
-                    text(
-                        "SELECT code, MAX(nav_date) AS last_date FROM fund_nav "
-                        "WHERE code = ANY(:codes) GROUP BY code"
-                    ),
-                    {"codes": codes},
-                    engine=engine,
-                )
-            else:
-                frame = read_df(
-                    text(
-                        "SELECT code, MAX(trade_date) AS last_date FROM daily_bars "
-                        "WHERE asset_type = :kind AND code = ANY(:codes) GROUP BY code"
-                    ),
-                    {"codes": codes, "kind": kind},
-                    engine=engine,
-                )
+            frame = read_df(
+                text(
+                    "SELECT code, MAX(trade_date) AS last_date FROM daily_bars "
+                    "WHERE asset_type = :kind AND code = ANY(:codes) GROUP BY code"
+                ),
+                {"codes": codes, "kind": kind},
+                engine=engine,
+            )
             for row in frame.to_dict("records"):
                 value = row["last_date"]
                 if value is None:

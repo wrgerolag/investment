@@ -36,11 +36,8 @@ def load_pairs(engine, code: str | None) -> list[dict]:
             f"""
             SELECT
                 s.code, s.data_type, s.adjust, s.last_date,
-                CASE WHEN s.data_type = 'fund_nav'
-                     THEN (SELECT max(n.nav_date) FROM fund_nav n WHERE n.code = s.code)
-                     ELSE (SELECT max(b.trade_date) FROM daily_bars b
-                            WHERE b.code = s.code AND b.adjust = s.adjust)
-                END AS data_last
+                (SELECT max(b.trade_date) FROM daily_bars b
+                  WHERE b.code = s.code AND b.adjust = s.adjust) AS data_last
             FROM sync_state s
             {where}
             ORDER BY s.code

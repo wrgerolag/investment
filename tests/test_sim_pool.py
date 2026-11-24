@@ -1,4 +1,4 @@
-"""候选池（app/sim/pool.py）：参数校验、排序过滤、无未来函数、场外基金槽位。
+"""候选池（app/sim/pool.py）：参数校验、排序过滤、无未来函数、遗留 otc_slots 键兼容。
 
 为什么这些断言必须存在
 ---------------------
@@ -34,7 +34,6 @@ class TestPoolSpec:
         assert spec.source == "stock"
         assert spec.size == 40
         assert spec.min_bars == 250
-        assert spec.otc_slots == 0
 
     def test_unknown_field_rejected(self) -> None:
         # 配置里写了不存在的字段（拼写错误）时必须立刻报错
@@ -54,9 +53,15 @@ class TestPoolSpec:
         with pytest.raises(pool.PoolError):
             pool.PoolSpec(size=20001)
 
-    def test_otc_slots_only_for_fund_pools(self) -> None:
-        with pytest.raises(pool.PoolError, match="otc_slots"):
-            pool.PoolSpec(source="stock", otc_slots=2)
+    def test_legacy_otc_slots_key_is_ignored(self) -> None:
+        """场外槽位已随 ETF-only 删除；旧配置/旧池快照里的 otc_slots 必须被静默丢弃。
+
+        改成断言新行为：不是报"未知字段"（那样读旧快照会直接失败），
+        也不再产生 otc_slots 属性。
+        """
+        spec = pool.PoolSpec.from_dict({"source": "fund", "otc_slots": 2})
+        assert spec.source == "fund"
+        assert not hasattr(spec, "otc_slots")
 
     def test_roundtrip_dict(self) -> None:
         spec = pool.PoolSpec(
@@ -64,7 +69,6 @@ class TestPoolSpec:
             size=12,
             as_of="2026-10-16",
             per_category_cap=3,
-            otc_slots=1,
         )
         restored = pool.PoolSpec.from_dict(spec.to_dict())
         assert restored.to_dict() == spec.to_dict()
@@ -151,7 +155,7 @@ class TestAccountHelpers:
 
 
 # ---------------------------------------------------------------------------
-# build_pool：用假 read_df 验证排序/过滤/类型/场外槽位/无未来函数
+# build_pool：用假 read_df 验证排序/过滤/类型/无未来函数
 # ---------------------------------------------------------------------------
 
 
@@ -161,13 +165,11 @@ class FakeDB:
     def __init__(self) -> None:
         self.params: list[tuple[str, dict]] = []
 
-    def install(self, monkeypatch, *, universe, liquidity, detail, otc=None, collisions=None) -> None:
+    def install(self, monkeypatch, *, universe, liquidity, detail) -> None:
         frames = {
             "universe": pd.DataFrame(universe),
             "liquidity": pd.DataFrame(liquidity),
             "detail": pd.DataFrame(detail),
-            "otc": pd.DataFrame(otc or []),
-            "collisions": pd.DataFrame({"code": list(collisions or [])}),
         }
 
         def fake_read_df(stmt, params=None, engine=None):
@@ -176,13 +178,8 @@ class FakeDB:
             if "trade_calendar" in sql:
                 # 没有日历：_trading_day_before 返回 None，走自然日兜底
                 return pd.DataFrame({"trade_date": []})
-            if "asset_type = 'stock'" in sql and "DISTINCT code" in sql:
-                # 场外基金与股票 6 位代码重码检测
-                return frames["collisions"]
             if "FROM universe" in sql:
                 return frames["universe"]
-            if "FROM fund_nav" in sql:
-                return frames["otc"]
             if "COUNT(*) AS bars" in sql:
                 return frames["detail"]
             if "AVG(amount)" in sql:
@@ -230,12 +227,6 @@ DETAIL = [
     {"code": "000002", "asset_type": "stock", "bars": 300, "first_date": date(2015, 1, 5), "last_date": AS_OF},
     {"code": "000001", "asset_type": "etf", "bars": 300, "first_date": date(2015, 1, 5), "last_date": AS_OF},
 ]
-
-OTC = [
-    {"code": "000411", "bars": 3000, "first_date": date(2014, 1, 2), "last_date": AS_OF},
-    {"code": "000960", "bars": 2800, "first_date": date(2015, 1, 2), "last_date": AS_OF},
-]
-
 
 def _spec(**overrides) -> pool.PoolSpec:
     base = dict(
@@ -287,14 +278,6 @@ class TestBuildPool:
         detail = db.params_of("COUNT(*) AS bars")
         assert detail["as_of"] == AS_OF
 
-    def test_otc_slots_only_for_fund_pools(self, monkeypatch) -> None:
-        db = FakeDB()
-        db.install(monkeypatch, universe=UNIVERSE, liquidity=LIQUIDITY, detail=DETAIL, otc=OTC)
-        result = pool.build_pool(SimpleNamespace(), _spec(otc_slots=2))
-        otc_codes = [m.code for m in result.members if m.source == "nav"]
-        assert otc_codes == ["000411", "000960"]
-        assert result.stats["otc"] == 2
-
     def test_per_category_cap(self, monkeypatch) -> None:
         db = FakeDB()
         db.install(monkeypatch, universe=UNIVERSE, liquidity=LIQUIDITY, detail=DETAIL)
@@ -310,22 +293,6 @@ class TestBuildPool:
         assert result.stats["size_cap"] == 0
         assert result.stats["probed"] == result.stats["after_amount_active"]
         assert len(result.members) == result.stats["after_bars_listing"]
-
-    def test_otc_stock_code_collision_removed(self, monkeypatch) -> None:
-        db = FakeDB()
-        db.install(
-            monkeypatch,
-            universe=UNIVERSE,
-            liquidity=LIQUIDITY,
-            detail=DETAIL,
-            otc=OTC,
-            collisions=["000411"],
-        )
-        result = pool.build_pool(SimpleNamespace(), _spec(otc_slots=2))
-        # 000411 同时是股票代码：引擎以 code 为键，不能同时装两份 → 剔除
-        otc_codes = [m.code for m in result.members if m.source == "nav"]
-        assert otc_codes == ["000960"]
-        assert result.stats["otc_collisions"] == 1
 
     def test_active_filter_drops_stale(self, monkeypatch) -> None:
         stale = [dict(row) for row in LIQUIDITY]

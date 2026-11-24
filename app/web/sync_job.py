@@ -48,10 +48,6 @@ SCOPE_MESSAGE: dict[str, tuple[str, str]] = {
         "已启动，正在同步全市场约 5,500 只个股的日线（约 1~1.5 小时）……",
         "全市场行情同步已启动，约 1~1.5 小时；可以关掉页面，任务在后台继续。",
     ),
-    "fund": (
-        "已启动，正在补齐自选基金净值（约 10 秒）……",
-        "基金净值同步已启动，只处理自选基金，通常十几秒完成。",
-    ),
     "watchlist": (
         "已启动，正在同步 config.yaml 里的自选池……",
         "自选池同步已启动，只处理 config.yaml 里登记的标的。",
@@ -118,8 +114,9 @@ class SyncJobManager:
 
         ``scope``：
         * ``market``（默认）：覆盖 instruments 全市场约 5,500 只个股，约 1~1.5 小时；
-        * ``fund``：只补自选基金净值（8 只，约 10 秒）；
         * ``watchlist``：旧行为，只同步 config 里的自选池。
+
+        2026-11-23 ETF-only 后场外基金停用，不再有 ``fund`` 作用域。
         """
         with self._lock:
             from app.web.ops import local_task_conflict
@@ -210,9 +207,9 @@ class SyncJobManager:
 
         started = time.monotonic()
         # 019：watchlist.stocks 实测为 0，旧实现只同步 2 只 ETF + 8 只基金，
-        # 5577 只个股的日线永远不会前进。market 覆盖 instruments 全市场；
-        # fund 只补自选基金（8 只、约 10 秒），避免只想补净值时等全市场。
-        extra: dict[str, Any] = {"only": "fund"} if scope == "fund" else (
+        # 5577 只个股的日线永远不会前进。现在 market 覆盖 instruments 全市场，
+        # watchlist 只同步 config 里登记的自选池；场外基金作用域已随 ETF-only 删除。
+        extra: dict[str, Any] = (
             {} if scope == "watchlist" else {"all_instruments": True}
         )
         try:

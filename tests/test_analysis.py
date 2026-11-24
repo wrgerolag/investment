@@ -652,16 +652,17 @@ class TestAdjustConsistency:
         )
         assert prices.resolve_asset_type(settings, "510300") == "etf"
 
-    def test_data_location_decides_when_not_declared(self, settings, monkeypatch) -> None:
-        """没有用户声明时**看数据落在哪张表** —— 数据比名片可靠。
+    def test_fund_nav_no_longer_decides_asset_type(self, settings, monkeypatch) -> None:
+        """ETF-only：`fund_nav` 已退出类型判定，只剩净值的代码按 config 兜底。
 
-        用 `159915`（创业板 ETF 的**基金侧代码**，任何列表里都没有它，
-        `INDEX_NAMES` 里也没有）验证：数据在 `fund_nav` 就按 fund 读。
+        2026-11-23 起场外基金撤出主链路，`resolve_asset_type` 只探测
+        `daily_bars`（has_bars）；`159915` 既无日线又没在任何自选列表里，
+        于是退回 `asset_type_of` 的 "stock" 兜底，而不是被当成 fund。
         """
         from app.analysis import prices
 
         self._fake(monkeypatch, {}, {}, has_data={"159915": "nav"})
-        assert prices.resolve_asset_type(settings, "159915") == "fund"
+        assert prices.resolve_asset_type(settings, "159915") == "stock"
 
     def test_index_still_recognized_without_bars(self, settings, monkeypatch) -> None:
         """在场内指数（有日线、instruments 里是 index）仍要判成 index。"""

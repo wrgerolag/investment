@@ -74,7 +74,7 @@ def test_missing_dividend_records_disable_basis() -> None:
     payload = metrics.to_dict()
     assert payload["unit_nav"] is None
     assert payload["dividend_total"] is None
-    assert "backfill_sim_dividends" in payload["basis_note"]
+    assert "没有逐日分红入账记录" in payload["basis_note"]
     assert payload["basis_note"] == BASIS_UNAVAILABLE_NOTE
 
 

@@ -331,7 +331,7 @@ def _plan_catch_up(settings: AppSettings) -> dict[str, Any]:
     * **排名层**（全市场 universe 快照）落后**不冻结**（P0-E）：全市场同步实测
       约 2 小时，塞不进每日流水线；用它当硬闸会让计划整月不生成、模拟仓拿不到
       新推荐。落后改为在计划 risks 与页面显式披露「排名基于 X 日快照」。
-    * 频率与 16:20 的任务完全一致（股票每日、基金每周、方案每周），
+    * 频率与 16:20 的任务完全一致（股票每日、方案每周），
       用的是同一个 `should_update` / `_action_plan_due`，不另立口径。
     * 与手动「立即生成」共用 `PLAN_GENERATION_LOCK`，抢不到锁就跳过，
       不排队、不阻塞启动线程。
@@ -343,13 +343,12 @@ def _plan_catch_up(settings: AppSettings) -> dict[str, Any]:
     from app.analysis.trade_plan import should_update
 
     stock_due, stock_why = should_update(settings, "stock", as_of=day)
-    fund_due, fund_why = should_update(settings, "fund", as_of=day)
     action_due = _action_plan_due(settings, as_of=day)
-    if not (stock_due or fund_due or action_due):
+    if not (stock_due or action_due):
         return {
             "状态": "已是最新",
             "行情日": str(day),
-            "条件单": f"{stock_why}；{fund_why}",
+            "条件单": stock_why,
             "可执行方案": "未满一周",
         }
 
@@ -408,19 +407,19 @@ def _plan_catch_up(settings: AppSettings) -> dict[str, Any]:
 
     summary: dict[str, Any] = {"状态": "已生成", "行情日": str(day)}
     try:
-        if stock_due or fund_due:
+        if stock_due:
             from app.analysis.trade_plan import build_trade_plan, save_trade_plan
 
             report = build_trade_plan(
                 settings,
                 as_of=day,
                 stock_picks=5 if stock_due else 0,
-                fund_picks=3 if fund_due else 0,
+                fund_picks=0,
                 freshness=freshness.to_dict() if freshness is not None else None,
                 execution_freshness=execution.to_dict(),
             )
             summary["条件单"] = save_trade_plan(settings, report)
-            summary["条件单依据"] = f"{stock_why}；{fund_why}"
+            summary["条件单依据"] = stock_why
 
         if action_due:
             # 019：必须按业务线分别生成，否则股票方案会被基金式回撤阈值全灭。
@@ -503,16 +502,12 @@ def _action_plan_due(settings: AppSettings, *, as_of: date | None = None) -> boo
 
 
 def job_trade_plan(settings: AppSettings) -> dict[str, Any] | None:
-    """16:20 生成可执行交易计划（持仓调仓 + 每日股票 + 每周基金）。
+    """16:20 生成可执行交易计划（持仓调仓 + 每日股票推荐）。
 
-    频率控制在这里做，而不是排两个任务：
-
-        * **股票推荐每天更新** —— A 股短线信号衰减快，隔日就可能失效；
-        * **基金推荐每周更新** —— 场外基金 T+1~T+2 确认份额，日内频率没有意义，
-          而且频繁申赎会被赎回费吃掉（本项目已按持有期对赎回费建模）。
-
-    所以每天跑一次，但基金部分只在距上次满 7 天时重算；
-    持仓调仓建议则**每次都重算**（温度变了就该调仓，不能等一周）。
+    频率控制在这里做，而不是排两个任务：**股票推荐每天更新**——A 股短线
+    信号衰减快，隔日就可能失效；持仓调仓建议也**每次重算**（温度变了就该
+    调仓）。2026-11-23 ETF-only 后不再生成场外基金推荐，因此没有「每周」
+    那一档了。
     """
 
     def run() -> dict[str, Any]:
@@ -526,10 +521,9 @@ def job_trade_plan(settings: AppSettings) -> dict[str, Any] | None:
         )
 
         stock_due, stock_why = should_update(settings, "stock")
-        fund_due, fund_why = should_update(settings, "fund")
-        if not stock_due and not fund_due:
-            logger.info(f"交易计划无需更新：{stock_why}；{fund_why}")
-            return {"skipped": f"{stock_why}；{fund_why}"}
+        if not stock_due:
+            logger.info(f"交易计划无需更新：{stock_why}")
+            return {"skipped": stock_why}
 
         # 「全集且最新」是前置条件：未就绪时不生成，也不退回自选小子集。
         from app.data.universe_gate import UniverseNotReady, ensure_universe_ready
@@ -569,7 +563,7 @@ def job_trade_plan(settings: AppSettings) -> dict[str, Any] | None:
             report = build_trade_plan(
                 settings,
                 stock_picks=5 if stock_due else 0,
-                fund_picks=3 if fund_due else 0,
+                fund_picks=0,
                 freshness=freshness,
                 execution_freshness=execution,
             )
@@ -607,18 +601,15 @@ def job_trade_plan(settings: AppSettings) -> dict[str, Any] | None:
                 logger.warning(f"[交易计划] 兑现追踪失败（不影响新计划）：{exc}")
 
             logger.info(
-                f"[交易计划] 股票 {len(report.stocks)} 条（{stock_why}）、"
-                f"基金 {len(report.funds)} 条（{fund_why}），落库 {saved}；"
+                f"[交易计划] 股票 {len(report.stocks)} 条（{stock_why}），落库 {saved}；"
                 f"历史推荐回放：{tracked or '无'}"
             )
             return {
                 "trade_date": str(report.as_of),
                 "stock": len(report.stocks),
-                "fund": len(report.funds),
                 "saved": saved,
                 "action_saved": action_saved,
                 "stock_reason": stock_why,
-                "fund_reason": fund_why,
                 "tracked": tracked,
             }
         finally:
@@ -972,7 +963,7 @@ def build_scheduler(settings: AppSettings, *, background: bool = False):
         CronTrigger(day_of_week="mon-fri", hour=plan_h, minute=plan_m, timezone=tz),
         args=[settings],
         id="trade_plan",
-        name=f"每交易日 {settings.schedule.plan_time} 生成可执行交易计划（股票每日/基金每周）",
+        name=f"每交易日 {settings.schedule.plan_time} 生成可执行交易计划（股票每日）",
         replace_existing=True,
     )
     scheduler.add_job(

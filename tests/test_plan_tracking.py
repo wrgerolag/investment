@@ -467,12 +467,13 @@ class TestGapFillPrice:
 class TestFeeAdjustedReturn:
     """L-2：兑现收益必须扣交易费用，毛口径会推翻结论。
 
-    回归背景：追踪收益率原先只是 `resolve / fill - 1`。场外基金双边
-    申购 1.5% + 短期赎回 0.5%，一笔 +1% 的止盈实际是亏的；股票小账户
-    的 5 元最低佣金同样会吃掉可观比例。
+    回归背景：追踪收益率原先只是 `resolve / fill - 1`。股票小账户的
+    5 元最低佣金会吃掉可观比例（场外申赎费已随 ETF-only 删除，fund 现
+    在只按通用佣金 + 印花税计费）。
     """
 
-    def test_fund_round_trip_deducts_purchase_and_redemption(self, patch_bars) -> None:
+    def test_fund_round_trip_uses_generic_fees(self, patch_bars) -> None:
+        """场外申赎费已删除（ETF-only）：fund 走通用佣金 + 印花税口径。"""
         patch_bars(_frame([
             {"day": "2026-09-02", "open": 1.00, "high": 1.01, "low": 0.99, "close": 1.00},
             {"day": "2026-09-12", "open": 1.05, "high": 1.06, "low": 1.04, "close": 1.05},
@@ -489,8 +490,12 @@ class TestFeeAdjustedReturn:
         )
         assert out.outcome == "expired"
         assert out.return_pct_gross == pytest.approx(0.05)
-        # 按当前配置：申购费 0.15% -> 15；短期赎回 0.5% -> 52.5
-        expected = (10500.0 - 52.5 - 10015.0) / 10015.0
+        # 旧断言按申购 0.15% + 赎回 0.5% 算；现在 compute_fees 无 fund 分支：
+        # 买入佣金 10000*0.00008554=0.8554，卖出佣金 10500*0.00008554=0.89817
+        # 另收 0.05% 印花税 10500*0.0005=5.25
+        invested = 10000.0 * (1 + 0.00008554)
+        proceeds = 10500.0 * (1 - 0.00008554 - 0.0005)
+        expected = (proceeds - invested) / invested
         assert out.return_pct == pytest.approx(expected)
         assert out.return_pct < out.return_pct_gross
         assert "收益率已扣交易费用" in out.note

@@ -26,8 +26,6 @@
 频率
 ----
 * 股票：**每日**（A 股短线信号衰减快，隔日就可能失效）
-* 基金：**每周**（场外基金申赎按 T+1~T+2 确认，日内频率无意义，
-  且频繁申赎会被赎回费吃掉——本项目已按持有期建模赎回费）
 
 **本模块不预测价格。** 所有价格都是风险管理的产物：
 止损回答"我错在哪"，止盈回答"怎么把利润落袋"。
@@ -68,20 +66,13 @@ from app.models import trade_plan
 #: 技术信号的时效性很强，三天前的"买入价"今天可能已经毫无意义。
 STOCK_PLAN_TTL_DAYS = 3
 
-#: 基金推荐的有效期（自然日）。基金按周更新，给 10 天窗口。
+#: 场外基金推荐的有效期（自然日）。ETF-only 后基金计划已不再生成，
+#: 该常量只为兼容历史计划记录与外部调用保留。
 FUND_PLAN_TTL_DAYS = 10
-
-#: 场外基金的持有模式。
-#:
-#: 用户原话：「场外基金我准备长期投资，例如红利低波这种能接受十年以上持续投资」。
-#: 所以基金按 `long_term` 给价格——不设紧止损、不按 ATR 分批止盈。
-#: 这是一个**可以按标的调整**的判断：如果你把某只基金当成三年内的
-#: 波段工具，应该给它 `trading` 模式。
-FUND_HOLDING_MODE = "long_term"
 
 #: 一次给出多少条推荐。太多会让用户无所适从，也摊薄了单笔风险预算。
 DEFAULT_STOCK_PICKS = 5
-DEFAULT_FUND_PICKS = 3
+DEFAULT_FUND_PICKS = 0  # ETF-only：不再生成场外基金推荐，参数保留兼容旧调用方
 
 
 def _load_themes(settings: AppSettings, codes: list[str]) -> dict[str, str]:
@@ -273,7 +264,6 @@ class TradePlanReport:
 
         for title, plans, note in (
             ("【二】每日股票推荐", self.stocks, "每日更新"),
-            ("【三】每周基金推荐", self.funds, "每周更新"),
         ):
             lines.append(f"{title}（{note}）")
             lines.append("-" * 72)
@@ -287,7 +277,7 @@ class TradePlanReport:
             lines.append("")
 
         if self.heat is not None:
-            lines.append("【四】组合风险预算")
+            lines.append("【三】组合风险预算")
             lines.append("-" * 72)
             lines.append(
                 f"  若新开仓与现有持仓**同时**触发止损，合计亏损 "
@@ -364,10 +354,7 @@ def _refresh_candidates(
     基金线本来就有「粗筛 + 精算」两层（`TRADING_STANDARDS.md §8.4`），
     这里把同一套补到股票线：候选 ≤15 只，逐只增量约 20 秒，塞得进流水线。
 
-    新鲜度要求按资产类型分：
-    * stock/etf/index：最新日线必须到 `expected_trade_date`；
-    * fund：净值披露比股票晚一天是常态（见 `freshness.py` 模块文档），
-      要求到**上一个交易日**，用同一份日历推，不另立口径。
+    新鲜度要求：stock/etf/index 的最新日线必须到 `expected_trade_date`。
 
     拿不到最新行情的候选**剔除并记 risk**，绝不降级用旧价。
     """
@@ -400,9 +387,7 @@ def _refresh_candidates(
     if expected is None:
         notes.append("⚠️ 交易日历覆盖不到今天，无法判定候选新鲜度：本次剔除全部候选。")
         return set(), notes
-    required = calendar.prev_trading_day(expected) if asset_type == "fund" else expected
-    if required is None:
-        required = expected
+    required = expected
 
     fresh: set[str] = set()
     stale: list[str] = []
@@ -438,7 +423,7 @@ def _screen_stock_candidates(settings: AppSettings, *, limit: int) -> list[dict[
     from app.analysis.screener import InstrumentScreener, ScreenSettings
 
     try:
-        # 股票推荐每日更新，要快；个股没有场外净值，因此不做 NAV 精算
+        # 股票推荐每日更新，要快；这里只用 universe 粗筛，不做净值精算
         screener = InstrumentScreener(
             settings, ScreenSettings(final_per_category=max(5, limit * 2))
         )
@@ -469,160 +454,6 @@ def _screen_stock_candidates(settings: AppSettings, *, limit: int) -> list[dict[
     out.sort(key=lambda x: x["score"], reverse=True)
     return out[:limit]
 
-
-def _full_fund_pool_codes(
-    settings: AppSettings, *, prefilter_limit: int
-) -> tuple[list[str], dict[str, int]]:
-    """从 `universe` 全量基金池取候选代码，按近 1 年收益预筛。
-
-    关键：这里**不是** `settings.watchlist.funds` 那种固定子集。预筛在全量池上
-    按 `ret_1y` 排序后截断，缺收益数据的基金会计入 `missing_ret`，不会被悄悄
-    当成「池子里没有」。
-    """
-    engine = get_engine(settings)
-    from app.data.tradable import tradable_sql
-
-    tradable = tradable_sql(engine)
-    totals = read_df(
-        text(
-            "SELECT count(*) AS pool_total, count(ret_1y) AS with_ret_1y"
-            " FROM universe WHERE asset_type = 'fund'" + tradable
-        ),
-        engine=engine,
-    )
-    pool_total = int(totals["pool_total"].iloc[0] or 0) if not totals.empty else 0
-    with_ret = int(totals["with_ret_1y"].iloc[0] or 0) if not totals.empty else 0
-    if with_ret <= 0:
-        return [], {
-            "pool_total": pool_total,
-            "with_ret_1y": with_ret,
-            "missing_ret_1y": pool_total,
-            "prefiltered": 0,
-        }
-    frame = read_df(
-        text(
-            "SELECT code FROM universe"
-            " WHERE asset_type = 'fund' AND ret_1y IS NOT NULL" + tradable +
-            " ORDER BY ret_1y DESC, code"
-            " LIMIT :limit"
-        ),
-        {"limit": int(prefilter_limit)},
-        engine=engine,
-    )
-    codes = [normalize_code(str(code)) for code in frame["code"].tolist()] if not frame.empty else []
-    return codes, {
-        "pool_total": pool_total,
-        "with_ret_1y": with_ret,
-        "missing_ret_1y": max(0, pool_total - with_ret),
-        "prefiltered": len(codes),
-    }
-
-
-def _screen_fund_candidates(
-    settings: AppSettings, *, limit: int
-) -> tuple[list[dict[str, Any]], list[str]]:
-    """基金候选：复用 `app.analysis.fund.screen_funds`，**并通过绝对质量门槛**。
-
-    **按周更新**：场外基金 T+1~T+2 确认份额，日内频率没有意义；
-    而且频繁申赎会被赎回费吃掉——本项目已按持有期对赎回费建模。
-
-    为什么必须过质量门槛
-    --------------------
-    4433 只回答"在同类里排得靠前吗"，**不回答"这只基金本身好不好"**。
-    一只在熊市里"跌得比别人少"的基金照样能过 4433，但绝对回撤可能仍是
-    灾难性的。实测踩到过：
-
-        161725 招商中证白酒  最大回撤 67.96%、夏普 0.16
-        110022 易方达消费    最大回撤 57.33%、夏普 0.11
-
-    两者都被推荐了——因为筛选器当时**根本没有绝对质量门槛**（现已补上，
-    见 `app.analysis.fund._apply_quality_gate`）。用户的原话是
-    「质量不好的推荐基金要过滤掉」——这是**筛选器的缺陷，不是推荐的偶然**。
-    """
-    # 2026-11-23 ETF-only：场外基金撤出主链路，交易计划不再推荐场外基金。
-    # ETF 的推荐由股票/ETF 筛选路径（同一套 qfq 价格序列）负责，不在这里复制一份。
-    return [], ["场外基金已停用（ETF-only）：本次计划不含场外基金"]
-
-    from app.analysis.fund import screen_funds
-
-    notes: list[str] = []
-    prefilter_limit = max(limit * 40, 400)
-    try:
-        codes, meta = _full_fund_pool_codes(settings, prefilter_limit=prefilter_limit)
-    except Exception as exc:  # noqa: BLE001
-        logger.warning(f"[交易计划] 读取全量基金池失败：{exc}")
-        return [], [f"全量基金池读取失败（{type(exc).__name__}: {exc}），本次不推荐基金；未使用自选池兜底"]
-    if not codes:
-        return [], [
-            "全量基金池为空或没有近 1 年收益数据，本次不推荐基金；未使用自选池兜底"
-        ]
-    notes.append(
-        f"基金候选来自全量基金池 {meta['pool_total']:,} 只，"
-        f"按近1年收益预筛 {meta['prefiltered']:,} 只后做质量门槛"
-        + (
-            f"（{meta['missing_ret_1y']:,} 只缺近1年收益，未参与预筛）"
-            if meta["missing_ret_1y"]
-            else ""
-        )
-    )
-    try:
-        rows = screen_funds(settings, codes=codes, persist=False)
-    except Exception as exc:  # noqa: BLE001
-        logger.warning(f"[交易计划] 基金筛选失败：{exc}")
-        return [], notes + [f"基金筛选失败（{type(exc).__name__}: {exc}），本次不推荐基金"]
-
-    out: list[dict[str, Any]] = []
-    for row in rows or []:
-        code = normalize_code(getattr(row, "code", ""))
-        if not code:
-            continue
-        # **只推荐通过绝对质量门槛的**。
-        # 被拒的写进日志（而不是静默丢弃），便于用户知道"为什么今天没有基金推荐"。
-        if not getattr(row, "passed_quality", False):
-            logger.info(
-                f"[交易计划] 基金 {code} {getattr(row, 'name', '')} 未过质量门槛："
-                f"{'；'.join(getattr(row, 'reject_reasons', []) or ['未知'])}"
-            )
-            continue
-        if getattr(row, "sharpe", None) is None:
-            continue
-
-        reasons = [
-            f"质量分 {row.score:.1f}/100",
-            f"夏普 {row.sharpe:.2f}",
-            f"最大回撤 {getattr(row, 'max_drawdown', 0) or 0:.2%}",
-            f"年化波动 {getattr(row, 'volatility', 0) or 0:.2%}",
-        ]
-        annual = getattr(row, "annual_return", None)
-        if annual is not None:
-            reasons.append(f"年化收益 {annual:.2%}（含分红口径）")
-        # 长期一致性（用户明确说要长期持有）
-        windows = [
-            ("近2年", getattr(row, "return_2y", None)),
-            ("近3年", getattr(row, "return_3y", None)),
-            ("近5年", getattr(row, "return_5y", None)),
-        ]
-        shown = [f"{label} {value:+.1%}" for label, value in windows if value is not None]
-        if shown:
-            reasons.append("长期一致性：" + "、".join(shown))
-        if getattr(row, "pass_4433", False):
-            reasons.append("通过 4433 法则（同类排名前 1/3~2/5）")
-
-        out.append(
-            {
-                "code": code,
-                "name": getattr(row, "name", ""),
-                # **直接读字段，不用 getattr 默认值**。
-                # 字段不存在时应当报错，而不是静默给 0——
-                # 早先就是 `getattr(row, "score", 0.0)` 让所有基金评分显示成 0。
-                "score": float(row.score),
-                "reasons": reasons,
-                "risks": [],
-            }
-        )
-    # 按质量分排序 —— 分高的先推荐
-    out.sort(key=lambda x: x["score"], reverse=True)
-    return out[:limit], notes
 
 
 # ---------------------------------------------------------------------------
@@ -747,7 +578,7 @@ def build_trade_plan(
         "ranking_freshness_level": ranking_level,
     }
     # P1-P：把执行层各源的要求日带进闸门，让每条计划只描述**自己**的落后情况。
-    # 口径唯一来源是 check_execution_freshness 的 sources[*].expected（场内 T / 场外 T-1），
+    # 口径唯一来源是 check_execution_freshness 的 sources[*].expected，
     # 不在这里另算一份，否则又会重演「两处口径不一致」。
     exec_sources = (report.freshness or {}).get("sources") or {}
     holding_ctx["freshness_required"] = {
@@ -795,7 +626,7 @@ def build_trade_plan(
     equity_budget = max(0.0, report.equity_target * equity - equity_now)
     cash = equity_budget
     # 每条建议分到的金额（推荐数量可能不足，按实际数量分即可）
-    per_pick_budget = equity_budget / max(1, stock_picks + fund_picks)
+    per_pick_budget = equity_budget / max(1, stock_picks)
 
     # ---- 2) 现有持仓的调仓建议 ----
     if include_holdings and advice is not None:
@@ -813,7 +644,7 @@ def build_trade_plan(
                     # 全部卖出 vs 部分减仓
                     action = "exit" if target_w <= 0.01 else "reduce"
                     reason = sug.reason
-            # 锁定期内不能卖（场外持有期基金）
+            # 锁定期内不能卖（持有期产品）
             if action in ("reduce", "exit") and view.is_locked():
                 action = "hold"
                 reason = f"{reason} ⚠️ 已改为止持：{view.lock_note}"
@@ -868,7 +699,7 @@ def build_trade_plan(
                                 else 0.0
                             )
                             sell_shares = view.shares * max(0.0, min(1.0, ratio))
-                        # 场外基金按份额（可不整百）；交易所标的按整手，清仓例外
+                        # 交易所标的按整手，清仓例外
                         if view.asset_type in ("stock", "etf"):
                             sell_shares = (
                                 float(int(sell_shares))
@@ -947,97 +778,6 @@ def build_trade_plan(
         if len([p for p in report.stocks if p.tradable]) >= stock_picks:
             break
 
-    # ---- 4) 每周基金推荐 ----
-    # **场外基金按「长期持有」模式给价格**：用户的原话是
-    # 「场外基金我准备长期投资，例如红利低波这种能接受十年以上持续投资」。
-    # 对十年持有的标的用 1.5×ATR 止损（可能只有净值日常波动量级），
-    # 会在第一次正常回调时就被扫出去——止损反而成了亏损来源。
-    # 长期模式的止损放宽到 6×ATR，定位是"该重新审视"的提醒位而不是止损单。
-    if fund_picks > 0:
-        fund_candidates, fund_pool_notes = _screen_fund_candidates(
-            settings, limit=max(fund_picks * 3, fund_picks)
-        )
-    else:
-        # 基金不更新时不要白跑一遍全量池预筛 + NAV 精算。
-        fund_candidates, fund_pool_notes = [], []
-    report.notes.extend(fund_pool_notes)
-    try:
-        from app.analysis.concentration import dedupe_candidates as _dedupe_funds
-        from app.analysis.concentration import summarize_dropped as _summarize_dropped
-
-        fund_candidates, fund_dropped = _dedupe_funds(fund_candidates, settings)
-        if fund_dropped:
-            report.notes.append("基金候选去重：" + _summarize_dropped(fund_dropped))
-    except Exception as exc:  # noqa: BLE001
-        report.notes.append(f"⚠️ 基金候选去重不可用（{exc}），按原候选继续")
-
-    # 019 / H-5：基金可执行性判定原先只在 CLI 与展示层跑，方案/条件单
-    # 完全不检查暂停申购、日限额、锁定期，可能给出「今天买不进」的金额。
-    _exec_blocks: dict[str, list[str]] = {}
-    _exec_notes: dict[str, list[str]] = {}
-    try:
-        from app.data.fund_profile import assess_execution_risk, load_profiles
-
-        _profiles = load_profiles(settings, [str(c["code"]) for c in fund_candidates])
-        for _c in fund_candidates:
-            _code = str(_c["code"])
-            _prof = _profiles.get(_code)
-            if _prof is None:
-                # 无资料行不等于可买：明确标注未核查，但不静默拦掉所有候选
-                _exec_notes[_code] = ["申购状态未核查（无资料行），下单前自行确认"]
-                continue
-            _risks = assess_execution_risk(_prof, planned_amount=per_pick_budget)
-            _blocked = [r.reason for r in _risks if r.blocked]
-            if _blocked:
-                _exec_blocks[_code] = _blocked
-            _warn = [r.reason for r in _risks if not r.blocked]
-            if _warn:
-                _exec_notes[_code] = _warn
-    except Exception as exc:  # noqa: BLE001 - 资料不可用要留痕，不能静默放行当成已检查
-        report.notes.append(
-            f"基金可执行性资料不可用（{type(exc).__name__}: {exc}）：本次无法据此拦截"
-        )
-
-    fund_fresh, fund_sync_notes = _refresh_candidates(
-        settings, fund_candidates, asset_type="fund", as_of=day
-    )
-    report.notes.extend(fund_sync_notes)
-
-    for cand in fund_candidates:
-        _code = str(cand["code"])
-        if normalize_code(_code) not in fund_fresh:
-            continue
-        cand["risks"] = list(cand.get("risks") or []) + _exec_notes.get(_code, [])
-        bars = _recent_bars(settings, cand["code"])
-        if bars is None:
-            continue
-        plan = build_order_plan(
-            code=cand["code"],
-            name=cand["name"],
-            asset_type="fund",
-            bars=bars,
-            as_of=day,
-            equity=equity,
-            cash=cash,
-            score=cand["score"],
-            action="buy",
-            entry_style="pullback",
-            risk_per_trade=risk_per_trade,
-            max_weight=float(getattr(budget, "max_weight_per_position", 0.20)),
-            reasons=cand["reasons"],
-            risks=cand["risks"],
-            amount_budget=per_pick_budget,
-            holding_mode=FUND_HOLDING_MODE,
-            settings=settings,
-            holding_ctx=holding_ctx,
-        )
-        if _code in _exec_blocks:
-            reject_plan(
-                plan, "基金可执行性闸门：" + "；".join(_exec_blocks[_code])
-            )
-        report.funds.append(plan)
-        if len([p for p in report.funds if p.tradable]) >= fund_picks:
-            break
 
     # ---- 5) 组合风险预算（F04：顺序修正）----
     # 旧顺序：先按"只有新计划"缩放，之后才把持仓风险加进 heat。
@@ -1123,7 +863,7 @@ def build_trade_plan(
         # 压过股票，每日股票推荐被系统性淘汰，理由却写「按评分截断」。
         groups: dict[str, list] = {}
         for p in new_plans:
-            groups.setdefault(str(getattr(p, "asset_type", "fund") or "fund"), []).append(p)
+            groups.setdefault(str(getattr(p, "asset_type", "") or "stock"), []).append(p)
         quota: dict[str, int] = {}
         remaining = keep
         keys = list(groups)
@@ -1172,12 +912,12 @@ def build_trade_plan(
             f"**可用新开仓金额 {equity_budget:,.0f} 元**"
             f"（= 权益目标 {report.equity_target:.0%} × 总市值 {equity:,.0f} "
             f"− 现有权益类 {equity_now:,.0f}），"
-            f"按 {stock_picks + fund_picks} 条建议均分，每条上限 "
+            f"按 {stock_picks} 条建议均分，每条上限 "
             f"{per_pick_budget:,.0f} 元",
             "止损用 ATR（Wilder 真实波幅），并检查了 A 股跌停价约束——"
             "止损价低于跌停价会永远不触发",
             "入场默认用**回调限价**而不是追突破：追突破的成交概率低且容易买在当日高点",
-            f"股票推荐有效期 {STOCK_PLAN_TTL_DAYS} 天、基金 {FUND_PLAN_TTL_DAYS} 天，过期作废",
+            f"股票推荐有效期 {STOCK_PLAN_TTL_DAYS} 天，过期作废",
             "**所有价格都是风险管理的产物，不是价格预测。**",
             "用 `python -m app.cli track` 回放已落库推荐，看它到底能不能执行、"
             "止损是不是被反复扫掉（判断 ATR 倍数是否偏紧）",
@@ -1190,8 +930,7 @@ def build_trade_plan(
             "参数敏感性是主要风险：策略 C 的回看期从 120 天改到 60 天，"
             "回撤从 13.8% 恶化到 23.3%，超出你 15-17% 的容忍度",
             "条件单不保证成交：涨跌停、停牌、流动性不足都会导致挂单失败",
-            "场外基金按 T+1~T+2 确认，止损指令当天无法生效——"
-            "基金的风控只能靠**降低仓位**，不能靠止损单",
+            "ETF 流动性不足时同样会挂单失败——风控仍以**降低仓位**为主，不能只靠止损单",
         ]
     )
     return report
@@ -1233,8 +972,7 @@ def should_update(settings: AppSettings, kind: str, *, as_of: date | None = None
     if (day - latest).days < 7:
         return False, (
             f"基金推荐上次生成于 {latest}，距今 {(day - latest).days} 天；"
-            "按周更新即可——场外基金 T+1~T+2 确认，日内频率无意义，"
-            "而且频繁申赎会被赎回费吃掉"
+            "场外基金已停用（ETF-only），本分支只为兼容旧调用保留按周节律"
         )
     return True, f"上次生成于 {latest}，已满一周"
 
@@ -1242,7 +980,7 @@ def should_update(settings: AppSettings, kind: str, *, as_of: date | None = None
 def save_trade_plan(settings: AppSettings, report: TradePlanReport) -> int:
     """把计划落库（`trade_plan` 表），便于历史跟踪与复盘。"""
     rows: list[dict[str, Any]] = []
-    for kind, plans in (("stock", report.stocks), ("fund", report.funds)):
+    for kind, plans in (("stock", report.stocks),):
         for p in plans:
             rows.append(
                 {
@@ -1280,7 +1018,7 @@ def save_trade_plan(settings: AppSettings, report: TradePlanReport) -> int:
                     "risks_json": json.dumps(p.risks, ensure_ascii=False),
                     "blocked": p.blocked or None,
                     "expires_on": report.as_of
-                    + timedelta(days=STOCK_PLAN_TTL_DAYS if kind == "stock" else FUND_PLAN_TTL_DAYS),
+                    + timedelta(days=STOCK_PLAN_TTL_DAYS),
                     "status": "pending" if p.tradable else "rejected",
                 }
             )
@@ -1293,7 +1031,7 @@ def save_trade_plan(settings: AppSettings, report: TradePlanReport) -> int:
             ["plan_date", "kind", "code"],
             conn=conn,
         )
-    logger.info(f"[交易计划] 落库 {len(rows)} 条（股票 {len(report.stocks)} / 基金 {len(report.funds)}）")
+    logger.info(f"[交易计划] 落库 {len(rows)} 条（股票 {len(report.stocks)}）")
     return len(rows)
 
 

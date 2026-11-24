@@ -27,7 +27,7 @@ from sqlalchemy import create_engine, event, insert
 from sqlalchemy.pool import StaticPool
 
 from app.data.sync import DataSynchronizer
-from app.models import daily_bars, fund_nav, instruments, sync_state
+from app.models import daily_bars, instruments, sync_state
 
 
 @pytest.fixture()
@@ -48,7 +48,7 @@ def engine(monkeypatch: pytest.MonkeyPatch):
             "greatest", 2, lambda a, b: max(a, b) if a is not None else b
         )
 
-    for table in (instruments, daily_bars, fund_nav, sync_state):
+    for table in (instruments, daily_bars, sync_state):
         table.create(eng, checkfirst=True)
 
     import app.data.sync as sync_module
@@ -77,7 +77,9 @@ class TestDefaultScope:
         # conftest 的 settings: stocks=[000001,600519] etfs=[510300] funds=[110022] indices=[300,905]
         assert "600519" in codes
         assert "510300" in codes
-        assert len(jobs) == 2 + 1 + 1 + 2
+        # ETF-only：`_build_jobs` 只遍历 stock/etf/index，场外基金不再产生同步任务。
+        assert "110022" not in codes
+        assert len(jobs) == 2 + 1 + 2
 
     def test_instruments_not_included_by_default(
         self, engine, synchronizer
@@ -169,10 +171,10 @@ class TestStatusFilter:
 class TestCrossTypeCodes:
     """同一代码跨资产类型 —— A 股与基金代码空间冲突的真实后果。"""
 
-    def test_same_code_two_types_is_two_jobs(
+    def test_same_code_two_supported_types_is_two_jobs(
         self, engine, synchronizer
     ) -> None:
-        """`000001` 既是平安银行（股票）也是华夏成长（基金）-> 两个任务。
+        """`000001` 既是平安银行（股票）也是上证指数 -> 两个任务。
 
         这是 `instruments` 用复合主键 `(code, asset_type)` 的直接原因：
         早先主键只有 `code`，同一代码只能存一行，另一个类型的数据被**静默覆盖**。
@@ -181,7 +183,7 @@ class TestCrossTypeCodes:
             engine,
             [
                 {"code": "000001", "asset_type": "stock", "status": "active"},
-                {"code": "000001", "asset_type": "fund", "status": "active"},
+                {"code": "000001", "asset_type": "index", "status": "active"},
             ],
         )
         jobs = synchronizer._build_jobs(
@@ -189,8 +191,31 @@ class TestCrossTypeCodes:
         )
         pairs = {(c, t) for c, t in jobs if c == "000001"}
         assert ("000001", "stock") in pairs
-        assert ("000001", "fund") in pairs
+        assert ("000001", "index") in pairs
         assert len(pairs) == 2, "同一代码的不同类型必须是两条独立任务"
+
+    def test_fund_identity_is_skipped_after_etf_only(
+        self, engine, synchronizer
+    ) -> None:
+        """ETF-only 后 `instruments` 里残留的 fund 行不再产生同步任务。
+
+        `data_type_of("fund")` 现在直接 raise；同步器若照旧为 fund 建任务，
+        真实库同步会在启动时炸掉，所以入口按 `_SYNC_ASSET_TYPES` 白名单过滤。
+        """
+        _add(
+            engine,
+            [
+                {"code": "110022", "asset_type": "stock", "status": "active"},
+                {"code": "110022", "asset_type": "fund", "status": "active"},
+            ],
+        )
+        jobs = synchronizer._build_jobs(
+            only=None, codes=None, include_instruments=True
+        )
+        pairs = {(c, t) for c, t in jobs if c == "110022"}
+        assert ("110022", "stock") in pairs
+        assert ("110022", "fund") not in pairs
+        assert len(pairs) == 1
 
 
 class TestTargetDateAndSince:

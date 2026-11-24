@@ -31,8 +31,8 @@ def test_single_candidate_resolves():
 
 
 def test_ambiguous_picks_priority_stock_first():
-    # 000001 = 平安银行 + 华夏成长混合 + 上证指数
-    candidates = [AssetKey("index", "000001"), AssetKey("stock", "000001"), AssetKey("fund", "000001")]
+    # 000001 = 平安银行 + 上证指数（场外基金身份已随 ETF-only 停用，不再参与候选）
+    candidates = [AssetKey("index", "000001"), AssetKey("stock", "000001")]
     assert resolve_asset("000001", candidates=candidates) == AssetKey("stock", "000001")
     assert is_ambiguous("000001", candidates=candidates) is True
 
@@ -45,15 +45,34 @@ def test_explicit_type_wins_over_priority():
 
 
 def test_explicit_type_not_registered_raises():
+    # 合法但未登记的资产类型 -> UnknownAsset（fund 已不是合法类型，见下条）
     with pytest.raises(UnknownAsset):
-        resolve_asset("000905", asset_type="fund", candidates=[AssetKey("index", "000905")])
+        resolve_asset("000905", asset_type="etf", candidates=[AssetKey("index", "000905")])
 
 
 def test_explicit_type_not_registered_allowed_when_unknown_ok():
     key = resolve_asset(
-        "000905", asset_type="fund", candidates=[AssetKey("index", "000905")], allow_unknown=True
+        "000905", asset_type="etf", candidates=[AssetKey("index", "000905")], allow_unknown=True
     )
-    assert key == AssetKey("fund", "000905")
+    assert key == AssetKey("etf", "000905")
+
+
+def test_fund_asset_type_is_rejected_as_unknown_type():
+    """ETF-only 后 fund 不再是合法资产类型（ASSET_TYPES 只有 stock/etf/index）。
+
+    旧行为把 fund 当成合法类型、仅在候选缺失时降级为 UnknownAsset；现在构造
+    AssetKey 就会 ValueError，resolve_asset 也在查候选之前拒绝，allow_unknown
+    不会放行——场外基金身份彻底退出身份体系。
+    """
+    with pytest.raises(ValueError):
+        AssetKey("fund", "000001")
+    with pytest.raises(ValueError):
+        resolve_asset(
+            "000905",
+            asset_type="fund",
+            candidates=[AssetKey("index", "000905")],
+            allow_unknown=True,
+        )
 
 
 def test_unknown_code_raises_or_falls_back():

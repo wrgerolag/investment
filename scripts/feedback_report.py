@@ -184,28 +184,13 @@ def _future_range(
 ) -> tuple[float | None, float | None, str]:
     """未来 n 个交易日的价格区间（high/low）。
 
-    必须按**计划自身的资产类型**取价：同一代码可能既是股票又是基金
-    （000411/000960/000016），只按 code 查 `daily_bars` 会拿股票价当基金净值。
-    * fund   -> `fund_nav.unit_nav`（净值没有 high/low，用区间内最大/最小净值）；
-    * 其它   -> 对应 `asset_type` 的日线 high/low。
+    必须按**计划自身的资产类型**取价：同一代码可能既是股票又是指数
+    （000411/000960/000016），只按 code 查 `daily_bars` 会拿股票价当指数点位。
+    * fund -> ETF-only 后场外基金已停用，历史计划没有可用价格区间，返回空；
+    * 其它 -> 对应 `asset_type` 的日线 high/low。
     """
     if (asset_type or "").lower() == "fund":
-        rows = conn.execute(
-            text(
-                """
-                SELECT unit_nav FROM fund_nav
-                WHERE code = :code AND nav_date > :day AND unit_nav IS NOT NULL
-                ORDER BY nav_date LIMIT :n
-                """
-            ),
-            {"code": code, "day": day, "n": n},
-        ).fetchall()
-        values = [float(r[0]) for r in rows if r[0] is not None]
-        return (
-            max(values) if values else None,
-            min(values) if values else None,
-            "fund_nav",
-        )
+        return (None, None, "fund_disabled")
     rows = conn.execute(
         text(
             """

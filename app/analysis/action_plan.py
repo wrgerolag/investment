@@ -132,7 +132,7 @@ class ActionItem:
     action: str  # open / dca / take_profit / reduce / hold / watch
     code: str
     name: str
-    asset_type: str = "fund"
+    asset_type: str = "stock"
     category: str = ""
     amount: float | None = None
     suggested_weight: float | None = None
@@ -524,7 +524,7 @@ class ActionPlanBuilder:
                 continue
             info = details.get(code) or {}
             name = str(info.get("name") or code)
-            asset_type = str(info.get("asset_type") or "fund")
+            asset_type = str(info.get("asset_type") or "stock")
             category = str(info.get("category") or _guess_category(name, asset_type))
             target = float(budget.get(category, 0.0))
             if target > 0:
@@ -589,7 +589,7 @@ class ActionPlanBuilder:
                         action="take_profit",
                         code=code,
                         name=name,
-                        asset_type=str(getattr(pos, "asset_type", "fund")),
+                        asset_type=str(getattr(pos, "asset_type", "stock")),
                         category=category,
                         amount=market_value * ratio,
                         current_weight=weight,
@@ -623,7 +623,7 @@ class ActionPlanBuilder:
                     action="hold" if profit_pct >= 0 else "watch",
                     code=code,
                     name=name,
-                    asset_type=str(getattr(pos, "asset_type", "fund")),
+                    asset_type=str(getattr(pos, "asset_type", "stock")),
                     category=category,
                     current_weight=weight,
                     trigger_type="profit_pct",
@@ -644,51 +644,13 @@ class ActionPlanBuilder:
     # -- 全流程 -----------------------------------------------------------
 
     def _apply_execution_gate(self, candidates: dict, report: Any) -> dict:
-        """019 / H-5：把暂停申购 / 超限购的基金挡在建仓方案之外。
+        """019 / H-5 的基金可执行性闸门（已停用）。
 
-        未知档案只写提醒、不拦（避免没跑过资料核查时把所有候选清空）；
-        资料查询失败必须留痕，不能表现成「已检查且无问题」。
+        原实现查 `fund_profile`，把暂停申购 / 超限购的场外基金挡在方案外。
+        ETF-only 后不再有这类场外约束，候选原样返回；方法名保留仅为兼容
+        仍在调用它的旧测试（tests/test_pick_review_fixes.py）。
         """
-        try:
-            from app.data.fund_profile import assess_execution_risk, load_profiles
-        except Exception as exc:  # noqa: BLE001
-            report.notes.append(f"基金可执行性模块不可用（{type(exc).__name__}），本次未拦截")
-            return candidates
-        codes = [
-            c.code
-            for items in candidates.values()
-            for c in items
-            if c.asset_type in ("fund", "etf")
-        ]
-        if not codes:
-            return candidates
-        try:
-            profiles = load_profiles(self.settings, codes)
-        except Exception as exc:  # noqa: BLE001
-            report.notes.append(
-                f"基金资料查询失败（{type(exc).__name__}: {exc}），本次未拦截"
-            )
-            return candidates
-        blocked: dict[str, list[str]] = {}
-        for code in codes:
-            prof = profiles.get(code)
-            if prof is None:
-                report.notes.append(f"基金 {code} 无资料行：申购状态未核查，下单前自行确认")
-                continue
-            for risk in assess_execution_risk(prof):
-                if risk.blocked:
-                    blocked.setdefault(code, []).append(risk.reason)
-        if not blocked:
-            return candidates
-        out = {
-            cat: [c for c in items if c.code not in blocked]
-            for cat, items in candidates.items()
-        }
-        report.notes.append(
-            "基金可执行性闸门剔除："
-            + "；".join(f"{k}（{'、'.join(v)}）" for k, v in blocked.items())
-        )
-        return out
+        return candidates
 
     def run(
         self,
@@ -723,7 +685,7 @@ class ActionPlanBuilder:
             wanted = set(asset_types)
             views = [
                 v for v in views
-                if str(getattr(v, "asset_type", "fund") or "fund") in wanted
+                if str(getattr(v, "asset_type", "stock") or "stock") in wanted
             ]
         current_weights = {str(v.code): float(v.weight) for v in views} if views else {}
 
@@ -759,15 +721,14 @@ class ActionPlanBuilder:
         held_details = {
             str(v.code): {
                 "name": str(getattr(v, "name", "") or ""),
-                "asset_type": str(getattr(v, "asset_type", "fund")),
+                "asset_type": str(getattr(v, "asset_type", "stock")),
                 "category": _guess_category(
-                    str(getattr(v, "name", "") or ""), str(getattr(v, "asset_type", "fund"))
+                    str(getattr(v, "name", "") or ""), str(getattr(v, "asset_type", "stock"))
                 ),
             }
             for v in views
         }
         skips: list[str] = []
-        candidates = self._apply_execution_gate(candidates, report)
         entry_items = self.build_entries(
             candidates,
             budget,
@@ -776,10 +737,10 @@ class ActionPlanBuilder:
             skipped_out=skips,
         )
         # 019：「暂无可投标的」占位条目（code="-"）没传 asset_type，会吃
-        # ActionItem 的默认值 "fund"。分业务线生成后，选股线里也会出现几条
-        # 标成基金的占位条目。统一按本线类型修正，避免口径串页。
+        # ActionItem 的默认值。分业务线生成后，统一按本线类型修正，
+        # 避免口径串页。
         if asset_types:
-            line_type = "stock" if "stock" in set(asset_types) else "fund"
+            line_type = "stock" if "stock" in set(asset_types) else "etf"
             for item in entry_items:
                 if item.code == "-" or not item.asset_type:
                     item.asset_type = line_type
@@ -858,7 +819,7 @@ def save_action_plan(
     if not rows:
         return 0
     for row in rows:
-        row["asset_type"] = str(row.get("asset_type") or "fund")
+        row["asset_type"] = str(row.get("asset_type") or "stock")
         row["score_basis"] = score_basis
     with transaction(get_engine(settings)) as conn:
         written = upsert(

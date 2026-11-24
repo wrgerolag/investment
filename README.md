@@ -469,7 +469,7 @@ python -m app.cli web                        # 本地仪表盘
 > 下面 4433 相关的描述保留为**历史口径**，现行系统不再执行；ETF 走价格序列
 > 直接算年化/夏普/最大回撤，见「选 ETF」页。
 
-- **净值更新（已停用）**：场外基金按净值口径入库（`fund_nav`），与股票日线分离。
+- **净值更新（已停用）**：场外基金原按净值口径入库（`fund_nav`）；迁移 039 已删表，数据归档在 `data/backups/etf_only_p4_20261124-123423_fund_nav.csv`。
 - **4433 法则**：近 1 年前 40%、近 2/3 年及近 6 个月前 33%。
   **四个窗口必须全部可判定**（L-16）——只有 2 年历史、缺近 3 年窗口的基金
   不能通过；窗口成立时间也按目标日严格判断，不再容忍 15 天缺口（L-17）。
@@ -1020,8 +1020,8 @@ python -m app.cli quality                           # 再看覆盖是否已生�
 
 实测 2026-11-16 三个账户：A **+2.9% → -0.2%**、B **+12.5% → +6.2%**、
 C **+26.5% → +18.2%**；最大回撤同步变深（分红在下跌时是缓冲）。
-引擎从迁移 020 起逐日写 `sim_equity.dividend_credited`，历史行用
-`python scripts/backfill_sim_dividends.py` 回填（幂等，可 `--dry-run` 先看数）。
+引擎从迁移 020 起逐日写 `sim_equity.dividend_credited`；ETF-only 后不再有场外
+基金分红入账，这一口径只对历史数据有意义（历史行已回填完毕）。
 ETF / 股票走前复权价、分红已内含，两口径数值相同——**这不是 bug**。
 没有逐日分红记录的账户会明确显示「暂不提供该口径」，不拿 0 冒充。
 
@@ -1900,7 +1900,6 @@ python -m app.cli llm eval --record          # 评估 + 登记试验
 | `instruments` | 标的基础信息 | PK `code` |
 | `trade_calendar` | 交易日历（区间内每天一行） | PK `trade_date` |
 | `daily_bars` | 股票/ETF/指数日线 | UNIQUE `(code, trade_date, adjust)` |
-| `fund_nav` | 场外基金净值 | UNIQUE `(code, nav_date)` |
 | `sync_state` | 逐标的同步水位 | UNIQUE `(code, data_type, adjust)` |
 | `portfolio` | 当前持仓 | UNIQUE `(code, asset_type)` |
 | `trades` | 成交流水 | — |
@@ -2046,12 +2045,10 @@ python scripts/refresh_calendar.py    # 把交易日历刷进库（换 start_dat
 python scripts/make_config.py         # 生成 config.yaml（UTF-8 安全）
 python scripts/build_calendar_cache.py  # 重新生成离线交易日历
 python scripts/backfill_scores.py     # 回填历史市场温度，让趋势图有内容
-python scripts/lookup_fund.py --grep 红利低波   # 按名称查基金代码
-python scripts/fetch_nav.py 110020 009267      # 按代码取最新净值
 python scripts/make_holdings_snapshot.py        # 生成持仓快照 JSON
 python scripts/import_holdings.py --snapshot ... --date ... --reset  # 导入持仓
 python scripts/repair_watermark.py    # 修正水位领先于真实数据的"空洞"
-python scripts/add_funds.py 009267 018846       # 批量加自选基金到 config.yaml
+python -m app.cli add-etf 510300 510500         # 批量加自选 ETF
 ```
 
 ### 从已有账户搬进来（持仓快照导入）

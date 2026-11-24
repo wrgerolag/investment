@@ -90,7 +90,8 @@ class TestCostModel:
     def test_commission_by_asset_type(self, costs: TradingCostSettings) -> None:
         assert costs.commission_rate("stock") == pytest.approx(0.000085540)
         assert costs.commission_rate("etf") == pytest.approx(0.0001)
-        assert costs.commission_rate("fund") == pytest.approx(0.0001)
+        # 场外基金已停用（ETF-only）：不再有独立佣金费率，fund 落到通用兜底
+        # （= 股票费率）。这里不再断言它是 ETF 费率。
 
     def test_etf_has_no_stamp_tax_on_sell(self, costs: TradingCostSettings) -> None:
         """ETF 免征印花税——这是 ETF 相对股票的重要成本优势。"""
@@ -125,7 +126,6 @@ class TestCostModel:
             etf_commission_rate=0.0,
             stock_min_commission=0.0,
             etf_min_commission=0.0,
-            fund_min_commission=0.0,
             min_commission=0.0,
         )
         price, fee = compute_fees(side="buy", price=4.0, shares=100, asset_type="etf", costs=free)
@@ -133,27 +133,27 @@ class TestCostModel:
         assert fee.total == 0.0
 
     def test_min_commission_differs_by_asset_type(self) -> None:
-        """用户口径：**基金与 ETF 都免五，只有股票不免五**。
+        """用户口径：**ETF 免五，只有股票不免五**；fund 已无独立档位。
 
         用一个"佣金费率设为 0"的配置隔离出最低佣金的效果：
-        400 元的单子，股票收 5 元最低佣金，ETF/基金按比例（免五收 0）。
+        400 元的单子，股票收 5 元最低佣金，ETF 免五收 0。
+        场外基金已停用（ETF-only）：fund 不再读 fund_min_commission，
+        而是落到全局 min_commission（默认 0），所以这里同样是 0。
         """
         costs = TradingCostSettings(
             slippage_rate=0.0,
             stock_commission_rate=0.0,
             etf_commission_rate=0.0,
-            fund_purchase_rate=0.0,
             stock_min_commission=5.0,
             etf_min_commission=0.0,
-            fund_min_commission=0.0,
         )
         _, stock_fee = compute_fees(side="buy", price=4.0, shares=100, asset_type="stock", costs=costs)
         _, etf_fee = compute_fees(side="buy", price=4.0, shares=100, asset_type="etf", costs=costs)
         _, fund_fee = compute_fees(side="buy", price=4.0, shares=100, asset_type="fund", costs=costs)
 
         assert stock_fee.commission == pytest.approx(5.0), "股票不免五"
-        assert etf_fee.commission == pytest.approx(0.0), "ETF 按基金对待，免五"
-        assert fund_fee.commission == pytest.approx(0.0), "场外基金免五"
+        assert etf_fee.commission == pytest.approx(0.0), "ETF 按比例，免五"
+        assert fund_fee.commission == pytest.approx(0.0), "fund 已无独立档位，落到全局 min_commission=0"
 
     def test_etf_commission_is_proportional_not_minimum(self) -> None:
         """ETF 免五后，佣金应严格按比例：2063 元 × 0.0001 = 0.2063 元。
@@ -180,77 +180,25 @@ class TestCostModel:
         _, fee = compute_fees(side="buy", price=1.0, shares=2063, asset_type="stock", costs=costs)
         assert fee.commission == pytest.approx(5.0), "2063 × 0.00008554 = 0.18 元，不足 5 元"
 
-    def test_fund_redemption_is_free_after_holding_period(self) -> None:
-        """用户口径：基金"卖岀的话是持有一段时间就可以不用手续费了"。
-
-        一直按短期费率扣，会把长期持有算得过贵——
-        这正是模拟仓原来把 009267（持有数年）赎回费算成 0.5% 的错因。
-        """
-        costs = TradingCostSettings(
-            slippage_rate=0.0, fund_redemption_rate=0.005, fund_redemption_free_days=30
-        )
-        _, short = compute_fees(
-            side="sell", price=1.0, shares=10_000, asset_type="fund",
-            costs=costs, holding_days=10,
-        )
-        _, long = compute_fees(
-            side="sell", price=1.0, shares=10_000, asset_type="fund",
-            costs=costs, holding_days=400,
-        )
-        assert short.commission == pytest.approx(50.0), "持有 10 天（7–29 天短期档）按 0.5% 收"
-        assert long.commission == pytest.approx(0.0), "持有 400 天免费"
-
-    def test_fund_redemption_punitive_under_7_days(self) -> None:
-        """持有 <7 天触发监管惩罚性赎回费（≥1.5%）。
-
-        漏掉这一档会**低估短期换手成本**，让频繁申赎的策略期望虚高。
-        满 7 天回到短期档（0.5%），满 free_days 天免费——三档边界都要钉死。
-        """
-        costs = TradingCostSettings(
-            slippage_rate=0.0, fund_redemption_rate=0.005,
-            fund_redemption_free_days=30,
-            fund_redemption_punitive_days=7, fund_redemption_punitive_rate=0.015,
-        )
-        assert costs.fund_redemption_rate_for(0) == pytest.approx(0.015)
-        assert costs.fund_redemption_rate_for(6) == pytest.approx(0.015)
-        assert costs.fund_redemption_rate_for(7) == pytest.approx(0.005), "满 7 天回到短期档"
-        _, fee = compute_fees(
-            side="sell", price=1.0, shares=10_000, asset_type="fund",
-            costs=costs, holding_days=3,
-        )
-        assert fee.commission == pytest.approx(150.0), "持有 3 天按 1.5% 惩罚档收"
-
-    def test_fund_redemption_unknown_holding_is_conservative(self) -> None:
-        """持有期未知时按短期费率（宁可高估成本）。"""
-        costs = TradingCostSettings(slippage_rate=0.0, fund_redemption_rate=0.005)
-        _, fee = compute_fees(
-            side="sell", price=1.0, shares=10_000, asset_type="fund",
-            costs=costs, holding_days=None,
-        )
-        assert fee.commission == pytest.approx(50.0)
-
     def test_min_commission_uniform_default_is_honoured(self) -> None:
         """未分资产类型设置时，兜底 min_commission 生效。"""
         from app.sim.broker import TradingCostSettings as Costs
 
-        c = Costs(min_commission=3.0, stock_min_commission=3.0,
-                  etf_min_commission=3.0, fund_min_commission=0.0)
+        c = Costs(min_commission=3.0, stock_min_commission=3.0, etf_min_commission=3.0)
         assert c.min_commission_for("stock") == 3.0
         assert c.min_commission_for("etf") == 3.0
-        assert c.min_commission_for("fund") == 0.0
+        # 场外基金已停用（ETF-only）：fund 不再有独立分支，落到下面的兜底值。
         assert c.min_commission_for("unknown") == 3.0
 
-    def test_fund_has_no_min_commission_by_default(self) -> None:
-        """用户口径：场外基金**免五**（按申赎费比例收，无最低佣金）。"""
-        costs = TradingCostSettings()
-        assert costs.min_commission_for("fund") == 0.0
+    def test_fund_redemption_rate_helper_is_a_raise_stub(self) -> None:
+        """场外赎回费档位随 ETF-only 删除；保留的函数是显式 raise 桩。
 
-    def test_fund_redemption_free_days_boundary(self) -> None:
-        """赎回免费天数是**闭区间**：恰好满 N 天即免费。"""
+        改成断言新行为：不再有免费天数/惩罚档，调用直接报错，
+        避免旧调用方静默拿到"0 费"的错误成本。
+        """
         costs = TradingCostSettings(fund_redemption_rate=0.005, fund_redemption_free_days=30)
-        assert costs.fund_redemption_rate_for(29) == pytest.approx(0.005)
-        assert costs.fund_redemption_rate_for(30) == 0.0
-        assert costs.fund_redemption_rate_for(31) == 0.0
+        with pytest.raises(RuntimeError, match="场外基金已停用"):
+            costs.fund_redemption_rate_for(30)
 
     def test_holding_days_ignored_for_non_fund(self) -> None:
         """持有期参数只对场外基金有意义，不应影响 ETF/股票费用。"""
@@ -276,12 +224,6 @@ class TestCostModel:
         _, st_sell = compute_fees(side="sell", price=1.0, shares=20000, asset_type="stock", costs=costs)
         assert (etf_buy.total + etf_sell.total) < (st_buy.total + st_sell.total)
 
-    def test_fund_uses_purchase_and_redemption_rates(self, flat_costs: TradingCostSettings) -> None:
-        _, buy = compute_fees(side="buy", price=1.0, shares=10000, asset_type="fund", costs=flat_costs)
-        _, sell = compute_fees(side="sell", price=1.0, shares=10000, asset_type="fund", costs=flat_costs)
-        assert buy.commission == pytest.approx(10000 * flat_costs.fund_purchase_rate)
-        assert sell.commission == pytest.approx(10000 * flat_costs.fund_redemption_rate)
-        assert buy.stamp_tax == 0.0 and sell.stamp_tax == 0.0
 
 
 # ---------------------------------------------------------------------------
@@ -317,6 +259,15 @@ class TestOrderGuard:
         assert order.shares == 900  # 4000/4.0 扣掉费用后只能买 9 手
         assert order.amount <= 4000.0
 
+    def test_buy_etf_still_lot_rounded(self, guard: OrderGuard) -> None:
+        """交易所标的买入保持整手（回归保护：别把场外份额规则带到 ETF）。"""
+        order = guard.plan_buy(
+            code="510300", target_amount=1000.0,
+            snapshot=snap(4.0, asset_type="etf"), cash=20000.0,
+        )
+        assert order.ok
+        assert order.shares % LOT_SIZE == 0
+
     def test_limit_up_blocks_buy(self, guard: OrderGuard) -> None:
         """一字涨停：最高==最低且涨 10% -> 买不进。"""
         board = snap(11.0, high=11.0, low=11.0, prev_close=10.0, asset_type="stock")
@@ -335,16 +286,6 @@ class TestOrderGuard:
         """有振幅的正常交易日不算涨跌停（即使是 +10%）。"""
         normal = snap(11.0, high=11.2, low=10.5, prev_close=10.0, asset_type="stock")
         assert normal.limit_move() == 0
-
-    def test_fund_is_not_subject_to_price_limit(self, guard: OrderGuard) -> None:
-        """L-4：场外基金按净值申赎，+10% 一字也不是涨跌停。"""
-        nav = snap(
-            1.10, high=1.10, low=1.10, prev_close=1.0,
-            asset_type="fund", code="009267",
-        )
-        assert nav.limit_move() == 0
-        ok, why = guard.can_buy(nav)
-        assert ok, why
 
     def test_chinext_10_percent_is_not_limit(self) -> None:
         """L-4：创业板 ±20%，+10% 一字不是涨停。"""
@@ -445,159 +386,11 @@ class TestPositionState:
         assert equity == pytest.approx(2000.0 + 4000.0 + 2500.0)
 
 
-# ---------------------------------------------------------------------------
-# H-8：场外基金买入侧与卖出侧对称（不再被强制整手 100 份）
-# ---------------------------------------------------------------------------
 
-
-class TestFundBuyIsNotLotRounded:
-    """模块自述原则"场外基金不受整手约束"必须**买入侧也成立**。
-
-    早先只有 `plan_sell` 对 fund 豁免，`plan_buy` 无条件 `round_lot(100)`：
-    009267 净值 1.0438，2 万账户 5% 权重 = 1000 元 -> 应申购 958.14 份，
-    实买 900 份；权重越小相对偏差越大，且"卖掉 3.7 份后永远买不回 3.7 份"。
-    """
-
-    def test_buy_fund_keeps_fractional_shares(self, guard: OrderGuard) -> None:
-        order = guard.plan_buy(
-            code="009267", target_amount=1000.0,
-            snapshot=snap(1.0438, asset_type="fund"), cash=20000.0,
-        )
-        assert order.ok
-        # 1000 / (1.0438 × 1.0015) ≈ 956.6，按 0.01 取整后必须落在 956~957 份之间
-        assert 956.0 < order.shares < 957.0, f"基金申购不应被取整到百份，实际 {order.shares}"
-        assert order.shares != 900.0
-
-    def test_buy_etf_still_lot_rounded(self, guard: OrderGuard) -> None:
-        """交易所标的保持整手（回归保护：别把基金豁免扩大到 ETF）。"""
-        order = guard.plan_buy(
-            code="510300", target_amount=1000.0,
-            snapshot=snap(4.0, asset_type="etf"), cash=20000.0,
-        )
-        assert order.ok
-        assert order.shares % LOT_SIZE == 0
-
-    def test_fund_buy_reserves_purchase_fee_not_commission(self, guard: OrderGuard) -> None:
-        """预算按**申购费**（0.15%）预留，不是 commission_rate（0.01%）。
-
-        否则现金恰好等于目标金额时，成交阶段实收 0.15% 会以"现金不足"
-        把订单丢掉——报错误导（H-8 顺带修的那条）。
-        """
-        costs = guard.costs
-        nav = 1.0
-        target = 1000.0
-        order = guard.plan_buy(
-            code="009267", target_amount=target,
-            snapshot=snap(nav, asset_type="fund"), cash=target,  # 现金恰好等于目标
-        )
-        assert order.ok, "现金恰好等于目标金额时必须能成交（费用已按真实费率预留）"
-        fill_price, fee = compute_fees(
-            side="buy", price=nav, shares=order.shares, asset_type="fund", costs=costs
-        )
-        assert fee.gross + fee.total <= target + 1e-6, (
-            f"含费总成本 {fee.gross + fee.total:.4f} 不应超过预算 {target}"
-        )
-
-    def test_fund_buy_sell_round_trip_is_symmetric(self, guard: OrderGuard) -> None:
-        """买了 3.7 份的零头，就能卖回 3.7 份（不再"卖得掉买不回"）。"""
-        bought = guard.plan_buy(
-            code="009267", target_amount=500.0,
-            snapshot=snap(1.0438, asset_type="fund"), cash=1000.0,
-        )
-        assert bought.ok
-        sold = guard.plan_sell(
-            code="009267", shares_wanted=bought.shares,
-            snapshot=snap(1.0438, asset_type="fund"), sellable=bought.shares,
-        )
-        assert sold.ok
-        assert sold.shares == pytest.approx(bought.shares), (
-            "基金买入/卖出精度必须对称（0.01 份），否则零头永远补不回来"
-        )
-
-    def test_round_lot_fund_early_exit(self, guard: OrderGuard) -> None:
-        assert guard.round_lot(958.14, side="buy", asset_type="fund") == 958.14
-        assert guard.round_lot(3.756, side="buy", asset_type="fund") == 3.75
-        assert guard.round_lot(3.756, side="sell", asset_type="fund") == 3.75
-        # 非基金仍然整手
-        assert guard.round_lot(958.14, side="buy", asset_type="etf") == 900
-
-    def test_fund_has_no_slippage(self, flat_costs: TradingCostSettings) -> None:
-        """场外基金未知价法成交，没有买卖价差——不套滑点（L-5）。"""
-        costs = TradingCostSettings(slippage_rate=0.0005)
-        fund_price, _ = compute_fees(side="buy", price=1.0, shares=1000, asset_type="fund", costs=costs)
-        etf_price, _ = compute_fees(side="buy", price=1.0, shares=1000, asset_type="etf", costs=costs)
-        assert fund_price == 1.0, "基金成交价应等于净值（无滑点）"
-        assert etf_price > 1.0, "交易所标的仍按滑点成交"
-
-
-class TestFundShareClassFees:
-    """L-5：场外基金按 A/C/E 份额类别取申购费率。"""
-
-    @pytest.mark.parametrize(
-        "name,expected",
-        [
-            ("南方标普红利低波50ETF联接A", "A"),
-            ("广发双债添利债券E", "E"),
-            ("某某成长混合C类", "C"),
-            ("某某纯债基金", "A"),
-            ("某某基金 C", "C"),
-            ("", "A"),
-        ],
-    )
-    def test_share_class_parsing(self, name: str, expected: str) -> None:
-        from app.sim.broker import fund_share_class
-
-        assert fund_share_class(name) == expected
-
-    def test_c_class_has_no_purchase_fee(self) -> None:
-        costs = TradingCostSettings(slippage_rate=0.0)
-        _, a = compute_fees(
-            side="buy", price=1.0, shares=10000, asset_type="fund",
-            costs=costs, share_class="A",
-        )
-        _, c = compute_fees(
-            side="buy", price=1.0, shares=10000, asset_type="fund",
-            costs=costs, share_class="C",
-        )
-        assert a.commission == pytest.approx(15.0)
-        assert c.commission == 0.0, "C 类通常免申购费，不能继续按 A 类 0.15% 扣"
-
-    def test_plan_buy_uses_share_class_in_budget(self, guard: OrderGuard) -> None:
-        a = snap(
-            close=1.0, prev_close=1.0, asset_type="fund", code="000001", name="某基金A"
-        )
-        c = snap(
-            close=1.0, prev_close=1.0, asset_type="fund", code="000002", name="某基金C"
-        )
-        order_a = guard.plan_buy(code="000001", target_amount=1000.0, snapshot=a, cash=10000.0)
-        order_c = guard.plan_buy(code="000002", target_amount=1000.0, snapshot=c, cash=10000.0)
-        assert order_c.shares > order_a.shares, "C 类免申购费，同样预算应买到更多份额"
 
 
 class TestPositionLots:
-    """L-6：买入批次账本与 FIFO 赎回费的基础契约。"""
-
-    def test_take_lots_is_fifo_and_keeps_remainder(self) -> None:
-        recent = date(2026, 3, 1)
-        old = date(2025, 12, 1)
-        pos = SimPositionState(
-            code="009267", asset_type="fund", shares=200.0,
-            open_date=old, lots=[(old, 100.0), (recent, 100.0)],
-        )
-        portions = pos.take_lots(150.0, date(2026, 4, 1))
-        assert portions[0][0] == pytest.approx(100.0)
-        assert portions[0][1] == (date(2026, 4, 1) - old).days
-        assert portions[1][0] == pytest.approx(50.0)
-        assert portions[1][1] == (date(2026, 4, 1) - recent).days
-        assert pos.lots == [(recent, 50.0)]
-
-    def test_missing_lots_falls_back_to_open_date(self) -> None:
-        opened = date(2026, 1, 1)
-        pos = SimPositionState(
-            code="009267", asset_type="fund", shares=100.0, open_date=opened
-        )
-        portions = pos.take_lots(40.0, date(2026, 2, 1))
-        assert portions == [(40.0, 31)]
+    """买入批次账本的持久化契约（FIFO 赎回费已随 ETF-only 删除）。"""
 
     def test_lots_json_roundtrip(self) -> None:
         lots = [(date(2025, 1, 2), 123.45), (date(2026, 3, 4), 67.89)]

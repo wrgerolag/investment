@@ -73,21 +73,6 @@ class DailyBarSchema(_Base):
         return value
 
 
-class FundNavSchema(_Base):
-    """基金净值。"""
-
-    code: str
-    nav_date: date
-    unit_nav: float | None = None
-    acc_nav: float | None = None
-    daily_return: float | None = None
-    source: str = ""
-
-    @field_validator("code", mode="before")
-    @classmethod
-    def _norm_code(cls, value: Any) -> str:
-        return normalize_code(value)
-
 
 # ---------------------------------------------------------------------------
 # 组合
@@ -503,7 +488,6 @@ __all__ = [
     "AdviceType",
     "Instrument",
     "DailyBarSchema",
-    "FundNavSchema",
     "Position",
     "PositionView",
     "TradeSchema",

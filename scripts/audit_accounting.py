@@ -223,16 +223,11 @@ def main() -> int:
             """
             SELECT p.account_id, p.code, p.name, p.asset_type, p.shares, p.cost_price,
                    e.trade_date AS 估值日,
-                   coalesce(
-                       (SELECT b.close FROM daily_bars b
-                         WHERE b.code = p.code AND b.adjust = 'none'
-                           AND b.asset_type = p.asset_type
-                           AND b.trade_date <= e.trade_date
-                         ORDER BY b.trade_date DESC LIMIT 1),
-                       (SELECT n.unit_nav FROM fund_nav n
-                         WHERE n.code = p.code AND n.nav_date <= e.trade_date
-                         ORDER BY n.nav_date DESC LIMIT 1)
-                   ) AS 当日价
+                   (SELECT b.close FROM daily_bars b
+                     WHERE b.code = p.code AND b.adjust = 'none'
+                       AND b.asset_type = p.asset_type
+                       AND b.trade_date <= e.trade_date
+                     ORDER BY b.trade_date DESC LIMIT 1) AS 当日价
             FROM sim_position p
             JOIN sim_equity e
               ON e.account_id = p.account_id

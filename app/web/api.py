@@ -298,8 +298,10 @@ def api_record_trade(request: Request, payload: dict[str, Any]) -> JSONResponse:
             )
 
     asset_type = payload.get("asset_type")
-    if asset_type is not None and str(asset_type) not in ("stock", "etf", "fund", "index"):
-        return fail(400, "bad_request", "asset_type 只能是 stock/etf/fund/index")
+    if asset_type is not None and str(asset_type) == "fund":
+        return fail(400, "fund_disabled", "场外基金已停用（ETF-only），不再支持买卖 / 调仓")
+    if asset_type is not None and str(asset_type) not in ("stock", "etf", "index"):
+        return fail(400, "bad_request", "asset_type 只能是 stock/etf/index")
 
     notes = payload.get("notes")
     notes = str(notes).strip()[:500] if notes else None
@@ -385,8 +387,10 @@ def api_adjust_position(request: Request, payload: dict[str, Any]) -> JSONRespon
             return fail(400, "bad_request", f"{key} 不能为负", details={key: value})
 
     asset_type = payload.get("asset_type")
-    if asset_type is not None and str(asset_type) not in ("stock", "etf", "fund", "index"):
-        return fail(400, "bad_request", "asset_type 只能是 stock/etf/fund/index")
+    if asset_type is not None and str(asset_type) == "fund":
+        return fail(400, "fund_disabled", "场外基金已停用（ETF-only），不再支持买卖 / 调仓")
+    if asset_type is not None and str(asset_type) not in ("stock", "etf", "index"):
+        return fail(400, "bad_request", "asset_type 只能是 stock/etf/index")
 
     note = str(payload.get("note") or "").strip()[:200] or None
 
@@ -831,7 +835,7 @@ def api_shutdown(request: Request) -> JSONResponse:
 
 
 class _SyncBody(BaseModel):
-    """同步范围：market=全市场个股 / fund=只补基金净值 / watchlist=旧行为。"""
+    """同步范围：market=全市场个股 / watchlist=旧行为。场外基金已停用。"""
 
     scope: str | None = None
 
@@ -846,13 +850,15 @@ def api_sync_start(
     已有同步在跑、或补深在跑 → 409（带原因，前端直接展示）。
 
     ``scope``：``market``（默认，覆盖 instruments 全市场约 5,500 只个股，
-    约 1~1.5 小时）/ ``fund``（只补 8 只自选基金，约 10 秒）/ ``watchlist``。
+    约 1~1.5 小时）/ ``watchlist``。场外基金已停用（ETF-only），``fund`` 会被拒。
     """
     from app.web.sync_job import sync_jobs
 
     scope = (body.scope if body is not None else None) or "market"
-    if scope not in ("market", "fund", "watchlist"):
-        return fail(400, "bad_request", "scope 只能是 market / fund / watchlist")
+    if scope == "fund":
+        return fail(400, "fund_disabled", "场外基金已停用（ETF-only），不再同步基金净值")
+    if scope not in ("market", "watchlist"):
+        return fail(400, "bad_request", "scope 只能是 market / watchlist")
     started, message = sync_jobs.start(_settings(request), scope=scope)
     if not started:
         return fail(409, "sync_busy", message)
@@ -917,7 +923,7 @@ def api_universe_refresh_status() -> JSONResponse:
 # ---------------------------------------------------------------------------
 
 #: `/api/universe/readiness` 与 `/api/universe/ensure` 接受的资产类型
-_UNIVERSE_ASSET_TYPES = frozenset({"stock", "etf", "fund"})
+_UNIVERSE_ASSET_TYPES = frozenset({"stock", "etf"})
 
 
 class UniverseEnsureRequest(BaseModel):

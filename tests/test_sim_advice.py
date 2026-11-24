@@ -309,8 +309,8 @@ class TestEntrySignal:
                               date(2024, 1, 3))
         assert signal.action == "wait"
 
-    def test_fund_uses_nav_only(self) -> None:
-        """场外基金只有一个净值价：盘中"低点"不存在，必须看净值。"""
+    def test_fund_no_longer_priced_at_nav(self) -> None:
+        """场外基金已停用（ETF-only）：条件单不再有净值专用分支，按通用限价口径看当日最低价。"""
         order = make_order(status="pending", kind="fund", asset_type="fund", code=FUND,
                            entry_trigger=1.20)
         day = date(2024, 1, 3)
@@ -318,9 +318,11 @@ class TestEntrySignal:
                                        code=FUND, asset_type="fund"), day)
         assert hit.action == "fill"
         assert hit.price == pytest.approx(1.19)
-        miss = entry_signal(order, snap(day, open_=1.25, high=1.25, low=1.10, close=1.25,
-                                        code=FUND, asset_type="fund"), day)
-        assert miss.action == "wait", "净值没到触发价就不能成交，哪怕 low 更低"
+        # 旧口径"净值没到触发价就 wait"已随场外能力删除；现在与股票/ETF 一致：low 触及即成交
+        touched = entry_signal(order, snap(day, open_=1.25, high=1.25, low=1.10, close=1.25,
+                                           code=FUND, asset_type="fund"), day)
+        assert touched.action == "fill"
+        assert touched.price == pytest.approx(1.20)
 
     def test_limit_reject_when_price_above_limit(self) -> None:
         order = make_order(status="pending", entry_limit=9.6)
@@ -723,7 +725,8 @@ class TestExecutionLoop:
         assert float(sells[0]["price"]) == pytest.approx(11.0)
         assert float(sells[1]["shares"]) == pytest.approx(500.0)
 
-    def test_fund_fill_at_nav_with_fractional_shares(self, advice_db) -> None:
+    def test_fund_order_uses_generic_matching(self, advice_db) -> None:
+        """场外基金已停用（ETF-only）：不再有净值申购/小数份额分支，改走通用撮合与整手取整。"""
         settings = make_settings()
         insert_plan(advice_db, plan_date=date(2024, 1, 2), kind="fund", code=FUND,
                     asset_type="fund", name="易方达蓝筹精选", entry_trigger=1.20,
@@ -731,7 +734,7 @@ class TestExecutionLoop:
         d = days(3)
         frames = {FUND: make_bars([
             (d[0], 1.25, 1.25, 1.25, 1.25),
-            (d[1], 1.19, 1.19, 1.19, 1.19),  # 净值到触发价 -> 按 1.19 申购
+            (d[1], 1.19, 1.19, 1.19, 1.19),  # 低开跌破触发价 -> 按开盘价 1.19 成交
             (d[2], 1.21, 1.21, 1.21, 1.21),
         ])}
         eng = build_engine(settings, frames, types={FUND: "fund"})

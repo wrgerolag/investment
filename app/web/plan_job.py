@@ -54,9 +54,12 @@ from app.plan_lock import PLAN_GENERATION_LOCK
 MAX_RUN_SECONDS = 900.0
 
 #: mode -> 传给筛选器的资产类型
+#:
+#: 2026-11-23 ETF-only：场外基金撤出主链路，"fund" 这条业务线现在只筛 ETF。
+#: mode 键名保持不变，因为前端路径 /pick/funds（已改名「选 ETF」）仍传 mode="fund"。
 MODE_ASSET_TYPES: dict[str, list[str]] = {
     "stock": ["stock"],
-    "fund": ["fund", "etf"],
+    "fund": ["etf"],
 }
 
 
@@ -112,7 +115,7 @@ def generate_trade_plan(settings: AppSettings) -> int:
         execution = {"level": "unknown", "message": f"检查失败：{exc}"}
 
     report = build_trade_plan(
-        settings, stock_picks=5, fund_picks=3, freshness=freshness, execution_freshness=execution
+        settings, stock_picks=5, fund_picks=0, freshness=freshness, execution_freshness=execution
     )
     return save_trade_plan(settings, report)
 
@@ -143,7 +146,7 @@ def generate_action_plans_by_kind(
     for mode in wanted:
         types = MODE_ASSET_TYPES[mode]
         if on_progress:
-            on_progress(f"正在生成{'选股' if mode == 'stock' else '选基'}线方案（含 NAV 精算）……")
+            on_progress(f"正在生成{'选股' if mode == 'stock' else 'ETF'}线方案（含 NAV 精算）……")
         screen = InstrumentScreener(settings, ScreenSettings()).run(
             with_nav=True, asset_types=types, use_cache=False
         )

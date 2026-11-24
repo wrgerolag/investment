@@ -347,7 +347,7 @@ config.py ─► db.py ─► models.py        （配置 → 连接/事务/迁�
 
 **执行进度（2026-11-23 23:35）**：
 
-- **R7 ETF-only**：P0/P1/P2 已完成（`c020484`），P3 只完成指标上移（`81aaee5`），**P4 已完成**（2026-11-24，`bac8ba3`）：universe / instruments / sim_position 的 fund 行清零，F 账户 3 只场外按最后净值折现金（net 31,029.49，现金 53,941.66 → 84,971.15，权益按剩余持仓重估 94,524.65）。**P5 待做且被 P3 挡住**：`app/` 仍有约 110 处 `fund_nav|fund_profile|fund_peer_rank` 引用，先删代码路径再上迁移 039。
+- **R7 ETF-only**：**已完成**（2026-11-24）。P0/P1/P2（`c020484`）→ P3 拆实现（指标上移 `81aaee5`，其余代码路径本日删除，`fund.py` 收成 145 行兼容桩）→ P4 数据处置（`bac8ba3`：universe / instruments / sim_position 的 fund 行清零，F 账户 3 只场外按最后净值折现金 net 31,029.49、现金 53,941.66 → 84,971.15、权益重估 94,524.65）→ P5 删表（`039_drop_fund_tables.sql` 已应用：`fund_nav` / `fund_profile` / `fund_peer_rank` 三表 DROP、`sync_state` 的 fund 水位清空，CSV 归档在 `data/backups/`）。验收：`pytest` 全绿、`app/` 只剩历史注释提到三表、`afc doctor` 通过。
 - **R8 模拟仓实验臂**：038 迁移已应用（`sim_experiment` / `sim_experiment_arm` / `sim_arm_metrics`），CLI `afc sim-lab {new,arm,run,evaluate,show}` 可用；`compare_accounts` 已过滤 `kind='production'`。Sim.tsx 的实验 Tab 与「每臂跑完自动追加 trial」未做。
 - **R9 回测边界**：已完成（`afc backtest`）。显式给 `--start/--end` 且区间与 holdout（2025-01-01~2026-10-15）重叠时**直接拒绝**（退出码 2），要放行必须加 `--allow-holdout --purpose <用途>`，放行即写 `data/holdout_access.log` 并盖章；不传区间 = 看曲线，照常跑但头部明确写「不构成样本外证据」；每次运行登记 `data/trials.jsonl`（显式区间计 `param_trial` 进族规模，默认区间计 `evaluation`）。守卫测试：`tests/test_backtest_holdout.py` 三条。
 - **W1 基线**（`afc baseline capture/update`）、**036 身份**、**037 导入框架**已完成；037 的全量股票日 K 正在灌入（数据包约 1,750 万行，进度见 `data/audit/import_stock.log`）。

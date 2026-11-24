@@ -1,7 +1,7 @@
 """新前端（React SPA）**页面级只读 JSON 接口**。
 
 `app/web/api.py` 覆盖 P0 壳（新鲜度 / 成交流水 / 计划 / SSE），
-本模块补齐 Phase 2 各页面要用的取数端点：行情、信号、市场温度、基金、回测、选股。
+本模块补齐 Phase 2 各页面要用的取数端点：行情、信号、市场温度、回测、选股。
 
 与 `app/web/routes.py` 的关系
 =============================
@@ -22,34 +22,33 @@ date/datetime -> 字符串），再兜底 numpy 标量、`Decimal`、`inf`。
 ---------------------------------------------------
 ``data.options[]``
     ``code``    : str，标的代码（6 位，已 normalize）
-    ``type``    : str，`stock` / `etf` / `index` / `fund`（来自 config.yaml 的分组）
+    ``type``    : str，`stock` / `etf` / `index`（来自 config.yaml 的分组）
     ``name``    : str，中文名；取不到为 `""`（**不返回 null**）
 ``data.default_code`` : str，自选池第一个代码；池为空时为 `""`
 
-2) ``GET /api/market/klines?code=&days=250`` —— K 线 / 基金净值曲线
+2) ``GET /api/market/klines?code=&days=250`` —— K 线曲线
 --------------------------------------------------------------------
 查询参数：``code`` 空则取自选池第一个；``days`` 被夹到 **30..1200**。
 复权口径按标的类型（M-12）：``index`` 用 ``none``，``etf`` / ``stock`` 用
-``settings.strategy.adjust``；fund 走 ``fund_nav``（单位净值，不复权）。
+``settings.strategy.adjust``。
 存量 ETF 若只有 ``none`` 口径，回退并**如实**把 ``adjust`` 返回成 ``none``。
 
 ``data.code``    : str
 ``data.name``    : str，中文名（取不到为代码本身）
-``data.type``    : str，`stock` / `etf` / `index` / `fund`。
+``data.type``    : str，`stock` / `etf` / `index`。
                    自选池内按 config.yaml 的分组声明；**池外按库内真实类型**
                    （`resolve_asset_type`：数据落表 → instruments → 内置指数名），
-                   因为选股选基 / 计划 / 个股页的「查看行情」会带任意 code 进来。
-                   前端 `priceDigits` 据此定精度（股票 2 / ETF 3 / 场外基金 4 位）。
-``data.mode``    : str，`"bar"`（日线）或 `"nav"`（基金净值）
-``data.adjust``  : str，本序列的复权口径：``qfq`` / ``hfq`` / ``none`` / ``nav``。
-                   fund 走单位净值；index 不复权；ETF / 股票按配置（默认 qfq）。
+                   因为选股页 / 计划 / 个股页的「查看行情」会带任意 code 进来。
+                   前端 `priceDigits` 据此定精度（股票 2 / ETF 3 / 指数 2）。
+``data.mode``    : str，固定 `"bar"`（日线）
+``data.adjust``  : str，本序列的复权口径：``qfq`` / ``hfq`` / ``none``。
+                   index 不复权；ETF / 股票按配置（默认 qfq）。
                    **口径由后端按标的类型决定，页面不可切换**（019 补齐，此前标题恒「—」）。
 ``data.dates``   : list[str]，`YYYY-MM-DD`，升序
-``data.candles`` : list[[open, close, low, high]]，单位元/份；
-                   **nav 模式下四项都等于当日单位净值**
-``data.closes``  : list[float|null]，收盘价 / 单位净值，与 dates 等长
+``data.candles`` : list[[open, close, low, high]]，单位元/份
+``data.closes``  : list[float|null]，收盘价，与 dates 等长
 ``data.volume``  : list[float|null]，成交量（**股/份**，与 `daily_bars.volume` 的
-                   schema 口径一致；东财系接口返回的「手」已在适配层 ×100）；nav 模式为空
+                   schema 口径一致；东财系接口返回的「手」已在适配层 ×100）
 ``data.ma``      : {"MA20": list[float|null], "MA60": list[float|null]}，
                    **长度与 closes 一致**，不足窗口的部分为 null；
                    两个键始终存在（空数据时为空数组）
@@ -88,30 +87,12 @@ date/datetime -> 字符串），再兜底 numpy 标量、`Decimal`、`inf`。
     （最多 250 条，取库里**最近** 250 条后升序）
 ``data.thresholds`` : {``attack``: float, ``defend``: float}，0..100 的评分阈值
 
-5) （已移除）``GET /api/funds`` —— 2026-11-23 ETF-only 后场外基金撤出主链路
+5) （已移除）``GET /api/funds`` —— ETF-only 改造后已下线，不再提供
 --------------------------------------------------
-``data.summaries[]``
-    ``code`` str / ``name`` str / ``nav`` float|null（单位净值，元/份）/
-    ``nav_date`` str|null（`YYYY-MM-DD`）/ ``days`` int|null（净值样本数）/
-    ``annual_return`` float|null（小数）/ ``max_drawdown`` float|null（小数，负数）/
-    ``sharpe`` float|null
-    —— 无净值时只有 `code` / `name` / `nav=null` / `nav_date=null`，其余键缺失
-``data.screening[]`` —— `FundScreeningRow` 原样 dump：
-    ``code`` str / ``name`` str / ``start_date`` ``end_date`` str|null /
-    ``days`` int / ``total_return`` ``annual_return`` ``max_drawdown``
-    ``volatility`` float（小数）/ ``sharpe`` float|null /
-    ``return_1y`` ``return_2y`` ``return_3y`` ``return_5y`` float|null /
-    ``rank_1y`` ``rank_2y`` ``rank_3y`` int|null /
-    ``rank_total_1y`` ``rank_total_2y`` ``rank_total_3y`` int|null（分位的分母）/
-    ``rank_scope`` str（``peer_market`` 全市场同类 / ``pool`` 池内近似 / ``unknown`` 无可用排名）/
-    ``rank_as_of`` str|null（排名取数日期，仅 peer_market 有值）/
-    ``pass_4433`` bool / ``reasons`` ``reject_reasons`` list[str] /
-    ``score`` float / ``passed_quality`` bool / ``score_detail`` object
-``data.codes`` : list[str]，`settings.watchlist.funds` 原样
 
 6) ``GET /api/backtest?code=&strategy=dual-ma&fast=20&slow=60&cash=100000``
 ---------------------------------------------------------------------------
-``data.options``   : list[str]，自选**股票 + ETF + 基金**代码（页面口径，无名称）
+``data.options``   : list[str]，自选**股票 + ETF**代码（页面口径，无名称）
 ``data.selected``  : str，实际回测代码（`code` 为空取 options[0]）
 ``data.strategy``  : str，`dual-ma` / `dca` / `grid`（小写）
 ``data.params``    : {``fast``: int, ``slow``: int, ``cash``: float}
@@ -135,7 +116,7 @@ date/datetime -> 字符串），再兜底 numpy 标量、`Decimal`、`inf`。
 7) ``GET /api/pick?with_nav=0&asset_types=`` —— 标的池 / 筛选 / 已存方案 / ETF 覆盖
 ---------------------------------------------------------------------------
 ``with_nav=1`` 会逐只拉净值（慢、可能联网），默认 0 只做粗筛。
-``asset_types`` 逗号分隔（``stock`` / ``fund,etf``），空 = 全市场；
+``asset_types`` 逗号分隔（``stock`` / ``etf``；``fund,etf`` 仍接受，fund 仅为选 ETF 页兼容），空 = 全市场；
 **universe / screen / plans 三处同步过滤**，选股页与选基页各拿自己的池子。
 
 ``data.universe`` : {``总数``: int, ``明细``: [{``asset_type`` str,
@@ -149,7 +130,7 @@ date/datetime -> 字符串），再兜底 numpy 标量、`Decimal`、`inf`。
                       ``score`` float, ``ret_1m``..``ret_3y`` float|null,
                       ``nav_days`` int, ``annual_return`` ``max_drawdown``
                       ``volatility`` ``sharpe`` float|null,
-                      ``is_index_fund`` bool, ``reasons`` ``risks`` list[str],
+                      ``reasons`` ``risks`` list[str],
                       ``source`` str}]} /
     ``剔除统计``: {原因: int} / ``说明`` list[str]
 ``data.plans[]``  : list，`action_plan` 行原样（近 7 天、最多 80 条）：
@@ -197,7 +178,8 @@ MAX_SIGNAL_DAYS = 365
 #: 与 `routes.signals_page` 一致：一次最多 300 行
 SIGNAL_LIMIT = 300
 
-#: `/api/pick` 的 asset_types 允许值：选股页 = stock，选基页 = fund,etf
+#: `/api/pick` 的 asset_types 允许值：选股页 = stock，选 ETF 页 = fund,etf。
+# fund 仅为旧页面路径兼容：库内已无 fund 资产，传它只会得到空候选。
 PICK_ASSET_TYPES = frozenset({"stock", "etf", "fund"})
 
 
@@ -265,7 +247,6 @@ def _watch_pairs(settings: Any) -> list[tuple[str, str]]:
         [(c, "stock") for c in watch.stocks]
         + [(c, "etf") for c in watch.etfs]
         + [(c, "index") for c in watch.indices]
-        + [(c, "fund") for c in watch.funds]
     )
 
 
@@ -429,40 +410,6 @@ def _load_bar_series(
     }
 
 
-def _load_nav_series(code: str, days: int) -> dict[str, Any]:
-    """基金净值序列：candles 用 `[nav, nav, nav, nav]`（与页面一致）。"""
-    empty: dict[str, Any] = {
-        "mode": "nav",
-        "dates": [],
-        "candles": [],
-        "closes": [],
-        "volume": [],
-        "ma": {"MA20": [], "MA60": []},
-    }
-    frame = read_df(
-        text(
-            """
-            SELECT nav_date, unit_nav
-            FROM fund_nav WHERE code = :code ORDER BY nav_date DESC LIMIT :limit
-            """
-        ),
-        {"code": code, "limit": days},
-    )
-    if frame.empty:
-        return empty
-
-    frame = frame.iloc[::-1].reset_index(drop=True)
-    dates = [str(d)[:10] for d in frame["nav_date"]]
-    closes = [_f(v) for v in frame["unit_nav"]]
-    return {
-        "mode": "nav",
-        "dates": dates,
-        "candles": [[c, c, c, c] for c in closes],
-        "closes": closes,
-        "volume": [],
-        "ma": {"MA20": _ma_series(closes, 20), "MA60": _ma_series(closes, 60)},
-    }
-
 
 @router.get("/market/klines")
 def api_market_klines(
@@ -496,23 +443,19 @@ def api_market_klines(
             }
             return ok(_clean("", payload))
 
-        if selected_type == "fund":
-            adjust = "nav"
-            series = _load_nav_series(selected, days)
-        else:
-            # M-12：口径按标的类型定——**指数 none，ETF 与股票走配置的复权口径**。
-            # 早先这里把 ETF 也强制 none，而 ETF 日线从 2026-10-23 起只同步 qfq，
-            # 于是行情页画的是两个月前的旧价格（实测 510300 停在 10-22，
-            # 页面却照常显示，只有曲线末尾看起来"最近没动"）。
-            from app.config import adjust_for_asset
+        # M-12：口径按标的类型定——**指数 none，ETF 与股票走配置的复权口径**。
+        # 早先这里把 ETF 也强制 none，而 ETF 日线从 2026-10-23 起只同步 qfq，
+        # 于是行情页画的是两个月前的旧价格（实测 510300 停在 10-22，
+        # 页面却照常显示，只有曲线末尾看起来"最近没动"）。
+        from app.config import adjust_for_asset
 
-            adjust = adjust_for_asset(selected_type, settings.strategy.adjust)
-            series = _load_bar_series(selected, adjust, days, selected_type)
-            if not series["dates"] and adjust != "none":
-                # 存量过渡：M-12 之前同步的 ETF 只有 none 口径。
-                # 回退到 none 并**如实标注 adjust=none**，不拿空图糊弄用户。
-                series = _load_bar_series(selected, "none", days, selected_type)
-                adjust = "none"
+        adjust = adjust_for_asset(selected_type, settings.strategy.adjust)
+        series = _load_bar_series(selected, adjust, days, selected_type)
+        if not series["dates"] and adjust != "none":
+            # 存量过渡：M-12 之前同步的 ETF 只有 none 口径。
+            # 回退到 none 并**如实标注 adjust=none**，不拿空图糊弄用户。
+            series = _load_bar_series(selected, "none", days, selected_type)
+            adjust = "none"
 
         payload = {
             "code": selected,
@@ -635,13 +578,12 @@ def api_score_detail(request: Request) -> JSONResponse:
         return _internal_error("score_detail", exc)
 
 # ---------------------------------------------------------------------------
-# 5. 基金
+# 5. 自选股票 / ETF
 # ---------------------------------------------------------------------------
-# 2026-11-23 ETF-only：场外基金（asset_type='fund'）撤出主链路，本接口已移除。
-# ETF 的自选/筛选走 /api/stocks 与选股页（ETF 与股票同一套价格序列口径）。
+# 2026-11-23 ETF-only：场外基金接口（/api/funds）已下线；ETF 与股票同一套价格序列口径。
 @router.get("/stocks")
 def api_stocks(request: Request) -> JSONResponse:
-    """自选股票一览 + 评分概览（与 `/funds` 对称；评分复用选股筛选器，仅股票、不联网）。
+    """自选股票一览 + 评分概览（评分复用选股筛选器，仅股票、不联网）。
 
     `screening` 来自系统唯一的选股筛选器 `InstrumentScreener`
     （`asset_types=["stock"]`、`with_nav=False`），只把结果按自选池代码过滤出来；
@@ -753,7 +695,7 @@ def api_backtest(
             return fail(400, "bad_request", "cash 必须为正数", details={"cash": cash})
 
         watch = settings.watchlist
-        options = watch.stocks + watch.etfs + watch.funds
+        options = watch.stocks + watch.etfs
         selected = normalize_code(code) if code else (options[0] if options else "")
 
         result = (
@@ -799,10 +741,10 @@ def api_pick(request: Request, with_nav: int = 0, asset_types: str = "") -> JSON
     「不加缓存」但 ``run()`` 默认 ``use_cache=True``，实际会命中当日旧结果。
 
     `asset_types`（逗号分隔，可空）把三块数据限定在同一批资产类型里：
-    选股页传 `stock`，选基页传 `fund,etf`，空 = 全市场（旧行为）。
+    选股页传 `stock`，选 ETF 页传 `fund,etf`，空 = 全市场（旧行为）。
     universe / screen / plans **必须同步过滤**——否则「候选池规模」会拿
     全市场当分母，而候选只有一半资产，池子口径就自相矛盾了。
-    ETF 收益覆盖只与基金相关，纯选股请求不再白查一次。
+    ETF 收益覆盖只与 ETF 相关，纯选股请求不再白查一次。
     """
     try:
         from app.analysis.market_score import compute_market_score
@@ -861,65 +803,6 @@ def api_pick(request: Request, with_nav: int = 0, asset_types: str = "") -> JSON
             else {}
         )
         screen_dict = screen.to_dict() if screen is not None else None
-        # 019 / H-4：选基链路接上 4433 同类排名标注。原实现 /api/pick
-        # 从不触达 screen_funds，页面却宣称「看 4433」。标注函数不存在或
-        # 缓存过期时都要在「说明」里讲清，不能静默当作已判定。
-        # 2026-11-23 ETF-only：4433 同类排名只服务场外基金（asset_type='fund'）。
-        # ETF 没有「同类排名」这种东西，标注不再挂在 ETF 链路上（宁可不显示，
-        # 也不能拿股票同类排名冒充 ETF 的）。
-        if screen_dict is not None and "fund" in types:
-            note = ""
-            try:
-                from app.analysis.fund import annotate_peer_4433
-
-                codes = [
-                    c["code"]
-                    for items in screen_dict.get("候选", {}).values()
-                    for c in items
-                ]
-                ann = annotate_peer_4433(settings, codes) or {}
-                # 019：「池子多大 / 排第几 / 样本够不够」必须真有数。
-                # 排名分子分母由 annotate 从保鲜期缓存带回；净值样本天数
-                # 按 code 一次批量查（不逐只），ETF 没有净值时留空并显示「—」，
-                # 由页面标注「ETF 无净值，用价格序列近似」。
-                nav_days: dict[str, int] = {}
-                if codes:
-                    try:
-                        frame = read_df(
-                            text(
-                                "SELECT code, count(*) AS nav_days FROM fund_nav "
-                                "WHERE code = ANY(:codes) GROUP BY code"
-                            ),
-                            {"codes": [str(c) for c in codes]},
-                        )
-                        nav_days = {
-                            str(r["code"]): int(r["nav_days"])
-                            for r in frame.to_dict("records")
-                        }
-                    except Exception as exc:  # noqa: BLE001 - 样本天数只是展示，不能影响筛选
-                        logger.debug(f"[API/pages] 批量取净值样本天数失败（忽略）：{exc}")
-                for items in screen_dict.get("候选", {}).values():
-                    for cand in items:
-                        info = ann.get(str(cand.get("code"))) or {}
-                        cand["rank_scope"] = info.get("rank_scope") or "unknown"
-                        cand["pass_4433"] = info.get("pass_4433")
-                        cand["rank_note"] = info.get("note")
-                        cand["rank_as_of"] = info.get("rank_as_of")
-                        cand["rank_1y"] = info.get("rank_1y")
-                        cand["rank_total_1y"] = info.get("rank_total_1y")
-                        cand["nav_days"] = nav_days.get(str(cand.get("code")))
-                note = (
-                    "4433 排名口径随候选给出：peer_market=全市场同类、pool=池内近似、"
-                    "unknown=无排名、expired=缓存过期；不同口径的分位不可互换。"
-                    if ann
-                    else "同类排名缓存不可用或已过期：本次未做 4433 判定，"
-                    "执行 afc fund rank 更新（不是「4433 未通过」）。"
-                )
-            except Exception as exc:  # noqa: BLE001
-                note = f"4433 标注不可用（{type(exc).__name__}），本次未做判定。"
-            screen_dict["4433口径"] = note
-            screen_dict["说明"] = list(screen_dict.get("说明") or []) + [note]
-
         coverage_warning = ""
         if coverage:
             total_etf = int(coverage.get("总数") or 0)
@@ -927,7 +810,7 @@ def api_pick(request: Request, with_nav: int = 0, asset_types: str = "") -> JSON
             if total_etf and with_ret / total_etf < 0.2:
                 coverage_warning = (
                     f"ETF 腿只覆盖 {with_ret}/{total_etf} 只有区间收益的标的："
-                    "本次「基金 / ETF 筛选」实质只覆盖场外基金，ETF 结论不完整。"
+                    "本次 ETF 筛选覆盖不完整，结论仅供参考。"
                     "可执行 `afc etf-returns --sync N` 分批补日线后重试。"
                 )
                 if screen_dict is not None:

@@ -61,7 +61,7 @@ ASSET_GROUPS: dict[str, str] = {
     "fund": "fund",
 }
 
-#: 场外基金再细分：固收（债券/货币）与权益
+#: 基金再细分：固收（债券/货币）与权益（ETF-only 后只用于历史持仓行）
 FUND_FIXED_INCOME = "fixed_income"
 FUND_EQUITY = "equity"
 
@@ -109,7 +109,10 @@ _EQUITY_KEYWORDS = (
 
 
 def fund_subclass(name: str, asset_type: str = "fund") -> str:
-    """把一只基金进一步分成「固收」或「权益」。
+    """把一只标的按名称分成「固收」或「权益」。
+
+    ETF-only 后场外基金已停用，这里只承担**名称口径**的分类：
+    股票/ETF/指数直接归权益，历史 fund 持仓行（若有）按名称细分。
 
     为什么必须分：如果只按 `asset_type=fund` 归成一类，
     债券基金与股票基金的仓位会被混在一起，再平衡建议会完全跑偏
@@ -132,7 +135,7 @@ def fund_subclass(name: str, asset_type: str = "fund") -> str:
 
 
 def asset_group(asset_type: str) -> str:
-    """资产类型 -> 大类（stock 权益 / fund 基金）。"""
+    """资产类型 -> 大类（stock 权益 / 基金按名称细分）。"""
     return ASSET_GROUPS.get(asset_type, "stock")
 
 
@@ -165,54 +168,45 @@ def load_positions(settings: AppSettings) -> list[dict[str, Any]]:
     return frame.to_dict("records")
 
 
-def latest_prices(
+def latest_price_rows(
     settings: AppSettings,
-    codes: Iterable[str],
-    *,
-    asset_types: Mapping[str, str] | None = None,
-) -> dict[str, dict[str, Any]]:
+    identities: Iterable[tuple[str, str]],
+) -> dict[tuple[str, str], dict[str, Any]]:
     """取每个标的的最新价：**价格源由标的自己的资产类型决定**。
 
-    场外基金（`fund`）用单位净值，场内标的（`stock` / `etf` / `index`）用日线收盘。
+    价格统一来自 `daily_bars`（ETF-only 后场外基金已停用）：
+    返回键集合 ⊆ 请求代码集合，取不到价的代码不会出现在结果里
+    （缺价必须由调用方显式处理，绝不用同码价冒充）。
+
     早先按「是否在自选基金池里」分类，且净值查询铺到**全部**请求代码、写在日线之后
     无条件覆盖——重码股票会被按基金净值估值（真库 `000960` 既是锡业股份 25.65，
     又是招商医药健康产业股票净值 2.479，市值低估 90%，`adjust_position` 折算份额
     多算 10 倍）。口径与证据见 `docs/deferred-landing-design-2026-11-18.md §10`。
 
-    `asset_types` 缺省时退回自选基金池判定（调用方拿不到类型时的既有口径）。
-    **基金价格只来自 `fund_nav`**：返回键集合 ⊆ 请求代码集合，取不到价的代码
-    不会出现在结果里（缺价必须由调用方显式处理，绝不用同码股票价冒充净值）。
-
     Returns:
-        {code: {"price": float, "price_date": date, "source": str}}
+        {(code, asset_type): {"price": float, "price_date": date, "source": str}}
+
+    **必须按身份返回**：`000960` 在真库同时是股票（25.65）与场外基金（2.479），
+    `000411` 同理。只按 code 建索引会让后取到的一行覆盖前一行，同码两行持仓的
+    市值就都不对了（P3 回归）。需要按 code 索引的场景用 `latest_prices`。
     """
-    code_list = [normalize_code(c) for c in codes if c]
-    if not code_list:
+    pairs = [(normalize_code(code), str(kind)) for code, kind in identities if code]
+    if not pairs:
         return {}
 
-    result: dict[str, dict[str, Any]] = {}
+    result: dict[tuple[str, str], dict[str, Any]] = {}
 
-    kinds = {normalize_code(k): str(v) for k, v in (asset_types or {}).items()}
-    watchlist_funds = {normalize_code(c) for c in settings.watchlist.funds}
-
-    def is_fund(code: str) -> bool:
-        kind = kinds.get(code)
-        return kind == "fund" if kind is not None else code in watchlist_funds
-
-    # 场外基金用单位净值（fund_nav），不用日线里的净值占位
-    nav_codes = [c for c in code_list if is_fund(c)]
-    bar_codes = [c for c in code_list if not is_fund(c)]
-
-    # 1) 日线（股票 / ETF / 指数）：取每个代码最新一行。
+    # 日线（股票 / ETF / 指数）：取每个代码最新一行。
     #
     # **按 asset_type 分组查询，不能只按 code**：000905 同时有 none（指数，
     # 收盘约 6252）与 qfq（厦门港务股票，约 7.73）两套行，只按 code 取最新
     # 会把指数收盘当成股票价（市值虚高数百倍）。
-    if bar_codes:
-        by_type: dict[str, list[str]] = {}
-        for c in bar_codes:
-            kind = kinds.get(c) or resolve_asset_type(settings, c)
-            by_type.setdefault(kind, []).append(c)
+    by_type: dict[str, list[str]] = {}
+    for code, kind in pairs:
+        group = by_type.setdefault(kind, [])
+        if code not in group:
+            group.append(code)
+    if by_type:
         for kind, type_codes in by_type.items():
             bar_stmt = text(
                 """
@@ -226,41 +220,42 @@ def latest_prices(
             for record in frame.to_dict("records"):
                 price = pd.to_numeric(record.get("close"), errors="coerce")
                 if pd.notna(price):
-                    result[str(record["code"])] = {
+                    result[(str(record["code"]), kind)] = {
                         "price": float(price),
                         "price_date": pd.Timestamp(record["trade_date"]).date(),
                         "source": record.get("source") or "daily_bars",
                     }
 
-    # 2) 场外基金：优先 fund_nav。**只查基金代码**——铺到全部请求代码会把
-    #    重码股票（000960）的收盘价顶成同代码基金的净值。
-    if nav_codes:
-        nav_stmt = text(
-            """
-            SELECT DISTINCT ON (code) code, nav_date, unit_nav, source
-            FROM fund_nav
-            WHERE code = ANY(:codes)
-            ORDER BY code, nav_date DESC
-            """
-        )
-        nav_frame = read_df(nav_stmt, {"codes": nav_codes})
-        for record in nav_frame.to_dict("records"):
-            nav = pd.to_numeric(record.get("unit_nav"), errors="coerce")
-            if pd.notna(nav):
-                result[str(record["code"])] = {
-                    "price": float(nav),
-                    "price_date": pd.Timestamp(record["nav_date"]).date(),
-                    "source": record.get("source") or "fund_nav",
-                }
-
-    # 3) **不再跨资产兜底。**
+    # **不跨资产兜底。**
     #
-    # 早先这里会拿 `daily_bars` 里同 code 的最新收盘价顶替基金净值
-    # （000411 的股票 9.69 被当成基金净值、000960 的 25.65 被当成 2.479 的替代），
-    # 错价会静默进到市值、盈亏和仓位权重里，比缺价危险得多。
-    # `daily_bars` 现在也只写 stock/etf/index，本来就不该有基金行；
-    # 因此「基金价格只来自 fund_nav」是唯一正确口径，缺价就让缺价一路传上去。
+    # 早先这里会拿同 code 的另一种价格顶替（000411 的股票 9.69 被当成基金净值、
+    # 000960 的 25.65 被当成 2.479 的替代），错价会静默进到市值、盈亏和仓位权重里，
+    # 比缺价危险得多。缺价就让缺价一路传上去。
     return result
+
+
+def latest_prices(
+    settings: AppSettings,
+    codes: Iterable[str],
+    *,
+    asset_types: Mapping[str, str] | None = None,
+) -> dict[str, dict[str, Any]]:
+    """取每个代码的最新价（按 code 索引；单身份场景用）。
+
+    `asset_types` 给出已知类型，缺省逐个 `resolve_asset_type`。
+    同码多身份的持仓视图**不能**用它——见 `latest_price_rows`。
+    """
+    kinds = {normalize_code(k): str(v) for k, v in (asset_types or {}).items()}
+    pairs: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    for raw in codes:
+        code = normalize_code(raw)
+        if not code or code in seen:
+            continue
+        seen.add(code)
+        pairs.append((code, kinds.get(code) or resolve_asset_type(settings, code)))
+    rows = latest_price_rows(settings, pairs)
+    return {code: info for (code, _kind), info in rows.items()}
 
 
 def instrument_names(settings: AppSettings) -> dict[str, str]:
@@ -275,46 +270,6 @@ def instrument_names(settings: AppSettings) -> dict[str, str]:
     }
 
 
-def _latest_market_date(settings: AppSettings) -> date | None:
-    """库里最新的行情交易日（用于说明「缺哪一天的净值」）。取不到返回 None。"""
-    try:
-        frame = read_df(text("SELECT max(trade_date) AS d FROM daily_bars"))
-    except Exception as exc:  # noqa: BLE001 - 只影响提示文案，不影响估值
-        logger.debug(f"[持仓] 读取最新行情日失败：{exc}")
-        return None
-    if frame is None or frame.empty or "d" not in frame.columns:
-        return None
-    value = frame.iloc[0]["d"]
-    return pd.Timestamp(value).date() if pd.notna(value) else None
-
-
-def _latest_nav_dates(settings: AppSettings, codes: Iterable[str]) -> dict[str, date]:
-    """一批基金的最新净值日（只用于缺价提示）。取不到返回空表。"""
-    code_list = [normalize_code(c) for c in codes if c]
-    if not code_list:
-        return {}
-    try:
-        frame = read_df(
-            text(
-                """
-                SELECT code, max(nav_date) AS d FROM fund_nav
-                WHERE code = ANY(:codes) GROUP BY code
-                """
-            ),
-            {"codes": code_list},
-        )
-    except Exception as exc:  # noqa: BLE001 - 只影响提示文案
-        logger.debug(f"[持仓] 读取最新净值日失败：{exc}")
-        return {}
-    if frame is None or frame.empty or not {"code", "d"}.issubset(frame.columns):
-        return {}
-    out: dict[str, date] = {}
-    for record in frame.to_dict("records"):
-        value = record.get("d")
-        if pd.notna(value):
-            out[str(record["code"])] = pd.Timestamp(value).date()
-    return out
-
 
 def position_views(settings: AppSettings) -> tuple[list[PositionView], float]:
     """持仓视图：带最新价、市值、盈亏、权重、与目标权重的偏离。
@@ -326,29 +281,11 @@ def position_views(settings: AppSettings) -> tuple[list[PositionView], float]:
     if not raw:
         return [], 0.0
 
-    # 价格源按**每行自己的 asset_type** 取。同一代码可以同时以股票与基金两种身份入库
+    # 价格源按**每行自己的 asset_type** 取。同一代码可以同时以股票与 ETF 两种身份入库
     # （portfolio 唯一键是 (code, asset_type)，真库 000960 / 000411 就是重码），
-    # 所以按类型分两次取价——一张「代码 → 价」的表会把两种身份压成同一个价。
+    # 只按 code 取价会把两种身份压成同一个价。
     typed = [(normalize_code(row["code"]), str(row.get("asset_type") or "stock")) for row in raw]
-    fund_codes = [code for code, kind in typed if kind == "fund"]
-    bar_codes = [code for code, kind in typed if kind != "fund"]
-    prices_by_kind = {
-        "fund": latest_prices(settings, fund_codes, asset_types=dict.fromkeys(fund_codes, "fund")),
-        "bar": latest_prices(settings, bar_codes, asset_types={c: k for c, k in typed if k != "fund"}),
-    }
-    # 缺价必须有明确的「缺哪一天」提示，不能只显示一个看起来正常的价格。
-    # 基金净值只来自 fund_nav，取不到就是缺价；这里把最新行情日与各基金
-    # 最新净值日取出来，拼成「缺 11-19 净值（最新 11-18）」。
-    missing_funds = [
-        code for code, kind in typed if kind == "fund" and code not in prices_by_kind["fund"]
-    ]
-    missing_bars = [
-        code for code, kind in typed if kind != "fund" and code not in prices_by_kind["bar"]
-    ]
-    market_date = (
-        _latest_market_date(settings) if (missing_funds or missing_bars) else None
-    )
-    last_navs = _latest_nav_dates(settings, missing_funds)
+    prices = latest_price_rows(settings, typed)
     names = instrument_names(settings)  # instruments 表里的名称最权威
     views: list[PositionView] = []
     for row in raw:
@@ -358,8 +295,7 @@ def position_views(settings: AppSettings) -> tuple[list[PositionView], float]:
         shares = _finite(row.get("shares")) or 0.0
         cost = _finite(row.get("cost_price")) or 0.0
         target_weight = _finite(row.get("target_weight"))
-        prices = prices_by_kind["fund" if kind == "fund" else "bar"]
-        price_info = prices.get(code) or {}
+        price_info = prices.get((code, kind)) or {}
         price = price_info.get("price")
         # 取不到现价时用成本价估算，保证总市值不为 0（并在视图里标明来源）
         valuation_price = float(price) if price else cost
@@ -375,15 +311,6 @@ def position_views(settings: AppSettings) -> tuple[list[PositionView], float]:
         lock_days = lock_days_for(name, int(_finite(row.get("min_holding_days")) or 0))
         if price:
             price_source = "现价"
-        elif kind == "fund":
-            # **基金价格只来自 fund_nav**。缺价时如实说缺哪一天，而不是
-            # 拿同码股票收盘价冒充净值（错价会被静默算进市值与盈亏）。
-            expected = (market_date or date.today()).strftime("%m-%d")
-            latest = last_navs.get(code)
-            if latest:
-                price_source = f"缺 {expected} 净值（最新 {latest.strftime('%m-%d')}）"
-            else:
-                price_source = f"缺 {expected} 净值（无净值记录）"
         else:
             price_source = "缺行情（未取到收盘价）"
         views.append(
@@ -458,13 +385,10 @@ def _asset_daily_vol(settings: AppSettings, code: str, *, days: int = 120) -> fl
     """单标的近 ``days`` 日日收益率标准差（年化前的日波动）。
 
     取不到或样本不足返回 None——调用方据此把整组合估计标记为「未估计」。
-
-    场外基金用**累计净值口径**（nav="acc"）：单位净值在除息日下跌，
-    默认口径会把每次分红当成一次暴跌，波动率被系统性高估。
     """
     try:
         frame = load_price_frame(
-            settings, code, start=date.today() - timedelta(days=int(days * 1.8)), nav="acc"
+            settings, code, start=date.today() - timedelta(days=int(days * 1.8))
         )
     except Exception as exc:  # noqa: BLE001 - 单只失败不影响组合估计
         logger.debug(f"组合波动估计读价失败 {code}: {exc}")
@@ -527,17 +451,15 @@ def _load_close_series(
     days: int,
     asset_type: str | None = None,
 ) -> pd.Series | None:
-    """读单只标的的收盘/累计净值序列（按日期索引）。
+    """读单只标的的收盘序列（按日期索引）。
 
-    场外基金用 **累计净值口径**（nav="acc"）：单位净值在除息日下跌，
-    默认口径会把每次分红当成一次暴跌，波动率被系统性高估。
+    价格统一来自 `daily_bars`；ETF/指数的复权口径由 `adjust` 决定。
     """
     try:
         frame = load_price_frame(
             settings,
             code,
             start=date.today() - timedelta(days=int(days * 1.8)),
-            nav="acc",
             asset_type=asset_type,
         )
     except Exception as exc:  # noqa: BLE001 - 单只失败不影响组合估计
@@ -578,8 +500,8 @@ def _portfolio_return_matrix(
         return None
 
     prices = pd.DataFrame(series_map).sort_index()
-    # 场外基金 T-1 净值与 ETF/股票的交易日历不同：按行对齐后只对**短缺口**
-    # 前向填充，避免把「净值尚未更新」当成 0 收益，也避免长缺口被无限外推。
+    # 不同标的的交易日历可能不同（停牌、数据滞后）：按行对齐后只对**短缺口**
+    # 前向填充，避免把「某天没数据」当成 0 收益，也避免长缺口被无限外推。
     prices = prices.ffill(limit=5)
     returns = prices.pct_change(fill_method=None).tail(days)
     keep = [code for code in returns.columns if returns[code].notna().sum() >= 20]
@@ -1083,8 +1005,8 @@ def adjust_position(
     ----------
     `record_trade` 只能按「成交」改账，但真实账本常常对不上：券商 App 里的
     持仓金额和本地按份额算出的市值差了一截、只想改一只的快照、或者干脆
-    手工补一条。以前只能跑 `scripts/import_holdings.py` 全量覆盖，太重且
-    只支持基金净值。这个函数给单标的、在线的入口。
+    手工补一条。以前只能跑 `scripts/import_holdings.py` 全量覆盖，太重。
+    这个函数给单标的、在线的入口。
 
     口径
     ----
@@ -1123,6 +1045,7 @@ def adjust_position(
         raise ValueError("price 必须为正数")
 
     kind = str(asset_type or resolve_asset_type(settings, code))
+    # "fund" 只为兼容历史持仓行保留：ETF-only 后不再产生新的 fund 行。
     if kind not in ("stock", "etf", "fund", "index"):
         raise ValueError(f"asset_type 不支持：{kind}")
 
@@ -1743,7 +1666,7 @@ def build_portfolio_advice(
             notes=[
                 "当前没有持仓记录。",
                 f"市场温度 {score:.1f}（{advice}）："
-                + ("可考虑分批建仓权益类资产。" if advice != "防守" else "建议以债券基金/货币基金为主，等待温度回升。"),
+                + ("可考虑分批建仓权益类资产。" if advice != "防守" else "建议以债券/货币类 ETF 为主，等待温度回升。"),
                 f"温度对应的目标：权益类 {budgets['equity'] * 100:.0f}%，固收类 {budgets['fixed_income'] * 100:.0f}%",
                 "录入持仓： python -m app.cli buy 000001 --shares 1000 --price 12.5",
                 "从持仓快照批量录入： python scripts/import_holdings.py --snapshot data/holdings_snapshot.json --date YYYY-MM-DD",
@@ -1822,7 +1745,7 @@ def build_portfolio_advice(
                 "本次维持现状**。要让它参与再平衡，请为它设置 target_weight，"
                 "或调低同类的显式权重。"
             )
-        # **锁定期内不能卖**：场外持有期/定开基金在封闭期根本不能赎回
+        # **锁定期内不能卖**：持有期/定开产品在封闭期根本不能赎回
         # （用户持仓 018846 锁 6 个月）。若照常给"卖出"建议，
         # 用户执行不了，方案就是废的——而且会误以为程序算错了。
         # 这里把动作降级为 hold 并**说明原因与可赎回日**，
@@ -1940,7 +1863,6 @@ def _type_of(settings: AppSettings, code: str) -> str:
     """代码 -> 资产类型（优先看持仓表，其次看自选池分组）。"""
     code = normalize_code(code)
     for group, kind in (
-        (settings.watchlist.funds, "fund"),
         (settings.watchlist.etfs, "etf"),
         (settings.watchlist.indices, "index"),
         (settings.watchlist.stocks, "stock"),

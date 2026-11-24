@@ -1,7 +1,8 @@
 """feedback_report 的未来区间取价必须按 asset_type 分流。
 
-同一代码可能既是股票又是基金（000411/000960/000016）：基金用 `fund_nav`，
-股票/ETF 用对应 `asset_type` 的日线。这里只测纯分支函数，不连库。
+同一代码可能既是股票又是指数（000411/000960/000016）：一律用对应
+`asset_type` 的日线；场外基金（fund）在 ETF-only 后不再有价格区间。
+这里只测纯分支函数，不连库。
 """
 
 from __future__ import annotations
@@ -42,18 +43,15 @@ class _Conn:
         return _Result(self.rows)
 
 
-def test_fund_reads_fund_nav_not_daily_bars():
+def test_fund_has_no_future_range_after_etf_only():
     module = _load_module()
     conn = _Conn([(2.50,), (2.60,), (2.45,)])
     high, low, source = module._future_range(
         conn, lambda s: s, code="000411", asset_type="fund",
         day=date(2026, 10, 21), n=5,
     )
-    sql, params = conn.calls[0]
-    assert "FROM fund_nav" in sql
-    assert "daily_bars" not in sql
-    assert params == {"code": "000411", "day": date(2026, 10, 21), "n": 5}
-    assert (high, low, source) == (2.60, 2.45, "fund_nav")
+    assert conn.calls == []
+    assert (high, low, source) == (None, None, "fund_disabled")
 
 
 def test_stock_reads_daily_bars_with_asset_type_filter():

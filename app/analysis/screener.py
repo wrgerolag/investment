@@ -1,16 +1,16 @@
-"""自主选股选基：漏斗式筛选 + 反追涨。
+"""自主选股 / 选 ETF：漏斗式筛选 + 反追涨。
 
 设计要点
 --------
 **漏斗三层，成本从低到高**（这是个人电脑上能筛全市场的前提）：
     1. `universe` 名录粗筛    —— 3 万只标的，零网络成本
     2. 排行收益细筛            —— 20,582 只带多窗口收益，零网络成本
-    3. 逐只拉 NAV 精算         —— 只对最终入围的 15~40 只做，
+    3. 逐只日线精算            —— 只对最终入围的 15~40 只做，
                                  算夏普/最大回撤/滚动一致性
 
 **为什么必须反追涨（这是本模块最重要的设计）**
-    实测：按「近1年收益」排序，权益指数基金第一名全是半导体主题
-    （华夏上证科创板半导体材料设备主题ETF联接A 近1年 +67.65%）。
+    实测：按「近1年收益」排序，权益指数 ETF 第一名全是半导体主题
+    （华夏上证科创板半导体材料设备主题ETF 近1年 +67.65%）。
     如果直接把它推荐给用户，就是在**用历史最高涨幅的品种做建仓建议**，
     典型的追高。所以粗筛通过后还要做三件事：
 
@@ -19,7 +19,7 @@
     b. **均值回归惩罚**：对近期涨幅过高的品种扣分而不是加分。
        涨幅越高，说明**未来预期收益越低**（估值已被推高），
        这与"保守型"的定位一致。
-    c. **NAV 精算把关**：用真实净值序列算最大回撤与波动率，回撤过大的
+    c. **日线精算把关**：用日线收盘序列算最大回撤与波动率，回撤过大的
        直接剔除——不管它涨了多少。
 
 **诚实声明**
@@ -632,13 +632,10 @@ class InstrumentScreener:
             asset_types: 只在指定资产类型里筛。
 
                 **为什么必须能按资产类型过滤**：`权益主动` 这个类别里
-                既有场外主动权益基金（12,294 只）也有个股（355 只）。
-                不区分资产类型时，"按分数取前 12 名"会被基金**全部占满**
-                ——基金数量是个股的 35 倍，个股永远进不了候选。
-                实测因此导致"每日股票推荐"始终为空。
-
-                要推荐**股票**就用 `asset_types=["stock"]`，
-                要推荐**基金**就用 `asset_types=["fund", "etf"]`。
+                历史数据混有已停用的场外基金条目与个股。不区分资产类型时，
+                "按分数取前 12 名"会被数量占优的一方**全部占满**，
+                另一类永远进不了候选。ETF-only 后生产链路固定按线传
+                `["stock"]` 或 `["etf"]`。
         """
         wanted = list(categories) if categories else list(CATEGORY_TARGETS)
         default_windows = self.screen.require_positive_windows
@@ -765,9 +762,9 @@ class InstrumentScreener:
         # 019：横截面参照系改为「同 (category, asset_type) 的**全量** ret_1y」，
         # 且收集发生在窗口过滤之前。原实现只收「已通过三窗口全为正」的
         # 幸存者，P85 被系统性抬高，牛市里本该判过热的强势股反而放行；
-        # 同时按 category 而非资产类型分组，会把场外基金与 ETF 两套口径
-        # 的收益混进同一个分布。分组键固定后，asset_types 过滤也不再改变
-        # 分位结果（生成器全市场跑 / 页面按类型跑，判定必须一致）。
+        # 同时按 category 而非资产类型分组，会把不同资产口径的收益混进
+        # 同一个分布。分组键固定后，asset_types 过滤也不再改变分位结果
+        #（生成器全市场跑 / 页面按类型跑，判定必须一致）。
         records = frame.to_dict("records")
         pool_returns: dict[tuple[str, str], list[float]] = {}
         for row in records:
@@ -855,7 +852,7 @@ class InstrumentScreener:
         counts["截断后候选"] = sum(len(v) for v in out.values())
         return out
 
-    # -- 第 3 层：拉 NAV 精算（贵，只对入围者做）------------------------
+    # -- 第 3 层：日线精算（贵，只对入围者做）---------------------------
 
     def enrich_with_nav(
         self,
@@ -863,51 +860,41 @@ class InstrumentScreener:
         *,
         per_category: int | None = None,
     ) -> dict[str, list[Candidate]]:
-        """对入围候选拉取净值历史并精算风险指标。
+        """对入围候选读取本地日线历史并精算风险指标。
 
-        会**同步这些基金的净值到库**（供策略与回测复用），
-        但只同步入围的少数标的，避免全市场拉取。
+        ETF-only 后不再联网补场外净值：价格统一来自 `daily_bars`，
+        只对入围的少数标的做精算，避免全市场重算。
         """
         from app.analysis.series import price_metrics as fund_metrics
 
         keep = per_category or self.screen.final_per_category
         out: dict[str, list[Candidate]] = {}
-        # 019：剔除原因分类留痕。原实现把「联网同步失败」和「标的历史太短」
-        # 一律写成「净值历史不足 400 个交易日」，用户以为标的不行，其实是
-        # 数据链路断了；且这些剔除根本不进 report.rejected_reasons。
+        # 019：剔除原因分类留痕。早先所有剔除都写成「净值历史不足 400
+        # 个交易日」，用户以为标的不行，其实是数据链路断了；且这些剔除
+        # 根本不进 report.rejected_reasons。
         self.last_enrich_rejects: dict[str, int] = {}
 
-        # 先把入围标的登记到 instruments。`sync_watchlist(codes=[...])`
-        # 只认已登记的标的，不登记的话联网补净值会被直接跳过，
-        # 候选就会以"净值历史不足"被剔除——看起来像数据缺失，其实是没登记。
+        # ETF-only 后不再需要登记标的去补场外净值，这里保留空操作调用。
         self._register_all(candidates)
 
         for category, items in candidates.items():
             scored: list[Candidate] = []
             for cand in items:
-                # 019：最少历史天数按资产类型取。个股日线本来就比场外净值短，
-                # 用基金的 400 天门槛会把次新股一律排除。
+                # 019：最少历史天数按资产类型取。个股日线本来就比宽基 ETF 短，
+                # 用同一套 400 天门槛会把次新股一律排除。
                 _dd, _vol, min_days = self.screen.risk_limits_for(cand.asset_type)
                 series = self._nav_series(cand.code, cand.asset_type)
                 if series is None or len(series) < min_days:
-                    reason = getattr(self, "_last_nav_reason", "") or ""
-                    if series is None and "同步失败" in reason:
-                        key = "净值同步失败剔除"
-                        cand.risks.append(
-                            f"净值/行情同步失败（{reason}），本次无法精算，已剔除"
-                            "——不是标的历史短，是数据链路问题"
-                        )
-                    else:
-                        key = "历史样本不足剔除"
-                        cand.risks.append(
-                            f"历史不足 {min_days} 个交易日"
-                            f"（实得 {0 if series is None else len(series)}），无法精算，已剔除"
-                        )
+                    key = "历史样本不足剔除"
+                    cand.risks.append(
+                        f"历史不足 {min_days} 个交易日"
+                        f"（实得 {0 if series is None else len(series)}），无法精算，已剔除"
+                    )
                     self.last_enrich_rejects[key] = self.last_enrich_rejects.get(key, 0) + 1
                     continue
                 # M-16：风险指标按**近 N 年**窗口算，不再用全历史。
                 # 否则一次历史久远的市场暴跌（如 2015-2016 的 -46%）会把
-                # 有完整记录的宽基 ETF 永久剔除，而年轻基金因"没见过暴跌"
+                # 有完整记录的宽基 ETF 永久剔除，而年轻标的因"没见过暴跌"
                 # 反而通过——惩罚的是记录长度而不是资产本身。
                 window_series, window_note = self._recent_window(series)
                 try:
@@ -937,7 +924,7 @@ class InstrumentScreener:
                 if getattr(self, "_last_nav_source", "") == "price":
                     cand.risks.append(
                         "风险指标基于日线收盘价（非单位净值，含折溢价与分红扰动），"
-                        "与场外基金的净值口径不可直接比较"
+                        "不代表净值口径的收益"
                     )
 
                 if not self._passes_risk_gate(cand):
@@ -980,65 +967,27 @@ class InstrumentScreener:
             f"（{window.index[0].date()} 起 {len(window)} 天，M-16）"
         )
 
-    def _nav_series(self, code: str, asset_type: str = "fund"):  # noqa: ANN201
-        """取用于精算的序列：净值优先，没有净值就退回日线价格。
+    def _nav_series(self, code: str, asset_type: str = "stock"):  # noqa: ANN201
+        """取用于精算的序列：只用本地日线价格。
 
-        019：最少历史天数按资产类型取，并把「序列来源」与「失败原因」
-        记在实例上，供 ``enrich_with_nav`` 写进 risks / 剔除统计。
-        原实现里 ETF 候选走 ``only="fund"`` 的联网同步永远拿不到数据，
-        却把结果统一报成「净值历史不足」，掩盖了同步路径配错。
+        ETF-only 后场外净值已停用，股票 / ETF 的日线都在本地：
+        按复权口径读日线，并把「序列来源」与「失败原因」记在实例上，
+        供 ``enrich_with_nav`` 写进 risks / 剔除统计。
         """
         _dd, _vol, min_days = self.screen.risk_limits_for(asset_type)
         self._last_nav_source = ""
         self._last_nav_reason = ""
 
-        series = self._try_load(code)
-        if series is not None and len(series) >= min_days:
-            self._last_nav_source = "nav"
-            return series
-
         price = self._price_series(code)
         if price is not None and len(price) >= min_days:
             self._last_nav_source = "price"
             return price
-
-        # 股票 / ETF 的日线已在本地，不需要也不该去补场外净值。
-        if asset_type != "fund":
-            if price is not None:
-                self._last_nav_source = "price"
-                self._last_nav_reason = f"历史 {len(price)} 天，少于 {min_days} 天"
-            else:
-                self._last_nav_reason = "本地无日线序列"
-            return price
-
-        try:
-            from app.data.sync import DataSynchronizer
-
-            sync = DataSynchronizer(self.settings)
-            result = sync.sync_watchlist(codes=[code], only="fund")
-            logger.debug(f"[筛选] 同步 {code} 净值：{result}")
-        except Exception as exc:  # noqa: BLE001
-            self._last_nav_reason = f"同步失败：{type(exc).__name__}: {exc}"
-            logger.debug(f"[筛选] 同步 {code} 净值失败：{self._last_nav_reason}")
-            return price
-
-        series = self._try_load(code)
-        if series is not None and len(series) >= min_days:
-            self._last_nav_source = "nav"
-            return series
         if price is not None:
             self._last_nav_source = "price"
+            self._last_nav_reason = f"历史 {len(price)} 天，少于 {min_days} 天"
+        else:
+            self._last_nav_reason = "本地无日线序列"
         return price
-
-    def _try_load(self, code: str):  # noqa: ANN201
-        """读净值序列（失败返回 None，不抛）。"""
-        from app.analysis.fund import load_nav_series
-
-        try:
-            return load_nav_series(self.settings, code)
-        except Exception as exc:  # noqa: BLE001
-            logger.debug(f"[筛选] 读取 {code} 净值失败：{exc}")
-            return None
 
     def _price_series(self, code: str):  # noqa: ANN201
         """把 ETF/个股日线收盘价当成"净值序列"返回（找不到返回 None）。
@@ -1148,10 +1097,10 @@ class InstrumentScreener:
 
         Args:
             categories: 要筛的类别；None = 全部。
-            asset_types: 只在指定资产类型里筛（`["stock"]` 或 `["fund","etf"]`）。
-                见 `shortlist` 的说明：`权益主动` 同时包含基金与个股，
-                不区分时个股会被数量多 35 倍的基金挤掉。
-            with_nav: 是否做 NAV 精算（慢，会联网补净值）。
+            asset_types: 只在指定资产类型里筛（例如 `["stock"]` 或 `["etf"]`）。
+                见 `shortlist` 的说明：`权益主动` 同时包含 ETF 与个股，
+                不区分时个股会被数量多 35 倍的 ETF 挤掉。
+            with_nav: 是否做日线精算（慢，逐只读本地日线）。
             use_cache: 是否走进程内缓存。**看板默认开启**——
                 同一交易日内筛选结果不会变，重复跑只是白花时间。
                 CLI 想强制拿最新结果时传 False。
@@ -1300,19 +1249,13 @@ class InstrumentScreener:
     # -- 把入围标的加入自选池（可选，便于后续同步与跟踪）---------------
 
     def _register_all(self, candidates: dict[str, list[Candidate]]) -> int:
-        """把（类别 -> 候选）里的全部标的登记到 instruments。
+        """把候选登记到 instruments（ETF-only 后为空操作）。
 
-        登记是联网补净值的前提：`sync_watchlist(codes=[...])` 只会处理
-        instruments 里已有的 code。不登记就变成"看起来没数据"，
-        而实际原因是程序不认识这个代码。
+        原实现只为场外基金登记，让 `sync_watchlist(codes=[...])` 能补净值；
+        现在股票 / ETF 走本地日线，登记不再需要，也避免 GET /api/pick
+        产生写库副作用。
         """
-        # 019：只有场外基金需要联网补净值；股票 / ETF 走本地日线。
-        # 原实现把全部候选都写进 instruments，让 GET /api/pick 产生写库副作用。
-        flat = [
-            cand for items in candidates.values() for cand in items
-            if cand.asset_type == "fund"
-        ]
-        return self.register_candidates(flat)
+        return 0
 
     def register_candidates(self, candidates: Iterable[Candidate]) -> int:
         """把候选登记到 instruments，便于后续按 code 同步行情。"""
@@ -1324,15 +1267,13 @@ class InstrumentScreener:
 
             if cand.asset_type == "etf":
                 market = (exchange_of(cand.code) or "SH").upper()
-            elif cand.asset_type == "stock":
-                market = "SZ" if cand.code.startswith(("00", "30")) else "SH"
             else:
-                market = "OF"
+                market = "SZ" if cand.code.startswith(("00", "30")) else "SH"
             rows.append(
                 {
                     "code": cand.code,
                     "name": cand.name,
-                    "asset_type": cand.asset_type if cand.asset_type in ("etf", "stock") else "fund",
+                    "asset_type": cand.asset_type if cand.asset_type == "etf" else "stock",
                     "market": market,
                     "status": "active",
                 }

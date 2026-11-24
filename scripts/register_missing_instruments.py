@@ -1,4 +1,6 @@
-"""把 `daily_bars` / `fund_nav` 里已有行情、但**未登记**的标的补进 `instruments`。
+"""把 `daily_bars` 里已有行情、但**未登记**的标的补进 `instruments`。
+
+ETF-only 之后场外基金已停用，本脚本只扫描日线表（stock / etf / index）。
 
 为什么需要
 ----------
@@ -81,8 +83,6 @@ def main() -> int:
         ),
         engine=engine,
     )
-    navs = read_df(text("SELECT DISTINCT code FROM fund_nav"), engine=engine)
-
     candidates: dict[str, dict] = {}
     for r in bars.to_dict("records"):
         code = normalize_code(str(r["code"]))
@@ -93,12 +93,6 @@ def main() -> int:
             "asset_type": _infer_type(code, str(r["adjust"]), universe_types),
             "rows": int(r["n"]),
         }
-    for r in navs.to_dict("records"):
-        code = normalize_code(str(r["code"]))
-        if code in known_codes or code in candidates:
-            continue
-        candidates[code] = {"code": code, "asset_type": "fund", "rows": 0}
-
     if not candidates:
         print(f"没有缺失：instruments 已登记 {len(known_codes)} 个标的，行情表里的都已覆盖 ✓")
         return 0

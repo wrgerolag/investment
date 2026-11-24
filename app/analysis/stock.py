@@ -1,8 +1,8 @@
 """股票池：自选股票一览（价格口径指标）。
 
-与基金池（`app/analysis.fund.fund_summary`）对称：基金用含分红的净值收益指数
-算年化 / 夏普 / 回撤；股票直接用日线收盘价（已按资产类型复权）算同样的指标。
-两者共用 `fund_metrics` / `window_return`（它们只关心一个价格序列，与资产类别无关）。
+与 ETF 池对称：ETF 用含分红的净值收益指数算年化 / 夏普 / 回撤；
+股票直接用日线收盘价（已按资产类型复权）算同样的指标。
+两者共用 `price_metrics` / `window_return`（它们只关心一个价格序列，与资产类别无关）。
 
 设计取舍（避免重复造轮子，也避免沉默失败）
 -----------------------------------------
@@ -22,8 +22,7 @@ import pandas as pd
 from sqlalchemy import text
 
 from app.analysis.prices import get_instrument_name, load_price_frame
-from app.analysis.series import price_metrics as fund_metrics
-from app.analysis.series import window_return
+from app.analysis.series import price_metrics, window_return
 from app.config import AppSettings, normalize_code
 from app.db import get_engine, read_df
 
@@ -75,7 +74,7 @@ def stock_summary(settings: AppSettings) -> list[dict[str, Any]]:
             frame = load_price_frame(
                 settings, code, start=date.today() - timedelta(days=_PRICE_WINDOW_DAYS)
             )
-        except Exception as exc:  # 单只失败不影响整体（与 fund_summary 一致）
+        except Exception as exc:  # 单只失败不影响整体（与 ETF 池一致）
             # 单只股票读不到价格（未同步 / 代码错）时静默降级为该行 None，
             # 而不是让整页 500——这与基金页的处理方式一致。
             from loguru import logger
@@ -98,7 +97,7 @@ def stock_summary(settings: AppSettings) -> list[dict[str, Any]]:
             rows.append(base)
             continue
 
-        metrics = fund_metrics(series)
+        metrics = price_metrics(series)
         r1y = window_return(series, 12)
         base.update(
             {

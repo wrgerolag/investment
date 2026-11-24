@@ -1,4 +1,4 @@
-"""标的池刷新（设置页「刷新基金/ETF 池」按钮）的离线测试。
+"""标的池刷新（设置页「刷新标的池」按钮）的离线测试。
 
 `build_universe` 全程打桩：不联网、不碰数据库。
 要保住的是**状态机与互斥**——启动/完成摘要/失败/重复启动/与同步、补深互斥，
@@ -19,10 +19,12 @@ from app.web.universe_job import UniverseJobManager
 
 
 def _report(*, rejected: int = 3) -> SimpleNamespace:
+    # ETF-only：build_universe 现在只抓 ETF 快照 + 指数成分股，
+    # 场外基金名录/排行已不再进入标的池。
     return SimpleNamespace(
-        fetched={"基金名录": 28000, "基金排行": 26000, "ETF 清单": 1600},
-        by_asset={"fund": 28086, "etf": 1683, "stock": 300, "index": 2},
-        by_category={"权益主动": 12294, "固收": 8121},
+        fetched={"ETF 快照": 1683, "成分股(000300)": 300},
+        by_asset={"etf": 1683, "stock": 300},
+        by_category={"宽基": 1200, "行业": 783},
         rejected_returns=rejected,
         notes=[],
     )
@@ -100,12 +102,12 @@ def test_start_runs_to_completion_with_summary(manager, monkeypatch, settings):
 
     status = manager.status()
     assert status.running is False
-    assert status.summary["by_asset"]["fund"] == 28086
     assert status.summary["by_asset"]["etf"] == 1683
+    assert "fund" not in status.summary["by_asset"], "ETF-only：标的池不再产出 fund"
     assert status.summary["rejected_returns"] == 3
     assert "刷新完成" in status.message
-    assert "基金 28,086 只" in status.message
-    assert "拦下 3 条异常收益" in status.message
+    assert "ETF 1,683 只" in status.message
+    assert "数据质量闸门拦下 3 条异常收益" in status.message
     assert blocking.calls == 1
 
 
@@ -187,5 +189,5 @@ def test_universe_endpoints_envelope(api_manager, monkeypatch, settings):
 
     data = client.get("/api/universe/refresh/status").json()["data"]
     assert data["running"] is False
-    assert data["summary"]["by_asset"]["fund"] == 28086
+    assert data["summary"]["by_asset"]["etf"] == 1683
     assert "刷新完成" in data["message"]

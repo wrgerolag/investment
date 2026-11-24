@@ -52,24 +52,6 @@ def test_moving_average_signal_fund_window():
     assert "数据不足" not in out["reason"]
 
 
-def test_generate_signals_includes_fund(monkeypatch, settings):
-    """generate_signals 现在把 watchlist.funds 纳入双均线/RSI 计划。"""
-    codes_seen: set[str] = set()
-
-    def fake_load_close_series(s, code, **kw):
-        # 任意代码都给一段上涨序列，确保能产生信号
-        return _series(list(np.linspace(1.0, 1.5, 200)))
-
-    monkeypatch.setattr(signals, "load_close_series", fake_load_close_series)
-    monkeypatch.setattr(
-        signals, "market_temperature_signals", lambda *a, **k: []
-    )
-    out = signals.generate_signals(settings, include_market=False, persist=False)
-    for sig in out:
-        codes_seen.add(sig.code)
-    assert "110022" in codes_seen, f"基金应被纳入信号计划，实际：{sorted(codes_seen)}"
-
-
 def test_position_levels_fund_uses_nav(monkeypatch, settings):
     """_position_levels 对基金 NAV 给出真实止损/止盈/建仓区（W1：锚定成本与峰值）。
 

@@ -908,16 +908,6 @@ def check_data_quality(
     )
     reports["缺失交易日"] = fetch_all(gap_sql, params, engine=eng)
 
-    nav_sql = text(
-        """
-        SELECT count(*) FILTER (WHERE unit_nav IS NULL OR unit_nav <= 0) AS bad_nav,
-               count(*) AS total,
-               max(nav_date) AS latest_nav_date
-        FROM fund_nav
-        """
-    )
-    reports["基金净值"] = fetch_one(nav_sql, {}, engine=eng)
-
     bar_sql = text(
         f"""
         SELECT count(*) AS total,

@@ -175,7 +175,7 @@ daily_bars = Table(
         "asset_type",
         String(16),
         nullable=False,
-        comment="行情归属：stock/etf/index（场外基金净值在 fund_nav）",
+        comment="行情归属：stock/etf/index",
     ),
     Column("source", String(32), nullable=True, comment="数据来源标识"),
     Column("updated_at", TIMESTAMP, server_default=func.now(), comment="更新时间"),
@@ -252,31 +252,13 @@ sync_state_none_archive = Table(
 )
 
 # ---------------------------------------------------------------------------
-# 基金净值
-# ---------------------------------------------------------------------------
-fund_nav = Table(
-    "fund_nav",
-    metadata,
-    Column("code", String(32), nullable=False, comment="基金代码"),
-    Column("nav_date", Date, nullable=False, comment="净值日期"),
-    Column("unit_nav", MONEY, nullable=True, comment="单位净值"),
-    Column("acc_nav", MONEY, nullable=True, comment="累计净值"),
-    Column("daily_return", RATIO, nullable=True, comment="日涨跌幅（%）"),
-    Column("source", String(32), nullable=True),
-    Column("updated_at", TIMESTAMP, server_default=func.now()),
-    UniqueConstraint("code", "nav_date", name="uq_fund_nav_code_date"),
-    Index("idx_fund_nav_code_date", "code", "nav_date"),
-    comment="场外基金净值表",
-)
-
-# ---------------------------------------------------------------------------
 # 同步状态（启动补全的核心）
 # ---------------------------------------------------------------------------
 sync_state = Table(
     "sync_state",
     metadata,
     Column("code", String(32), nullable=False),
-    Column("data_type", String(32), nullable=False, comment="stock_daily/etf_daily/index_daily/fund_nav"),
+    Column("data_type", String(32), nullable=False, comment="stock_daily/etf_daily/index_daily"),
     Column("adjust", String(8), nullable=False, server_default="qfq", comment="复权方式，保证不同 adjust 独立推进"),
     Column("last_date", Date, nullable=True, comment="已同步到的最新交易日"),
     Column("last_success_at", TIMESTAMP, nullable=True),
@@ -1006,80 +988,6 @@ news_factor = Table(
 )
 
 # ---------------------------------------------------------------------------
-# 基金资料核查（L2）
-#
-# 这张表只放**数据源给出的事实**（申购状态、规模、成立日、经理、持有期），
-# 不含任何模型推断——因为"今天是否限购"不是模型能知道的事。
-# 它只回答"这条建议能不能执行"，不参与排序与打分。
-# ---------------------------------------------------------------------------
-
-fund_profile = Table(
-    "fund_profile",
-    metadata,
-    Column("code", String(32), primary_key=True, comment="基金代码"),
-    Column("name", String(128), nullable=True),
-    Column("fund_type", String(64), nullable=True),
-    Column("company", String(128), nullable=True),
-    Column("manager", String(128), nullable=True),
-    Column("scale_cny", Numeric(20, 2), nullable=True, comment="规模（元）"),
-    Column("inception_date", Date, nullable=True),
-    Column("purchase_status", String(16), nullable=False, server_default="unknown"),
-    Column("redeem_status", String(16), nullable=True),
-    Column("daily_limit_cny", Numeric(24, 2), nullable=True, comment="日累计限定金额；NULL=不限"),
-    Column("min_purchase_cny", Numeric(20, 2), nullable=True),
-    Column("fee_rate", Numeric(12, 6), nullable=True),
-    Column("lock_days", Integer, nullable=False, server_default="0"),
-    Column("source", String(16), nullable=False, server_default="akshare"),
-    Column("fetched_at", TIMESTAMP, server_default=func.now()),
-    Column("raw_json", Text, nullable=True),
-    CheckConstraint(
-        "purchase_status IN ('open', 'limited', 'suspended', 'unknown')",
-        name="ck_fund_profile_status",
-    ),
-    CheckConstraint("source IN ('akshare', 'manual')", name="ck_fund_profile_source"),
-    Index("idx_fund_profile_status", "purchase_status"),
-    Index("idx_fund_profile_fetched", "fetched_at"),
-    comment="基金资料快照（执行可行性闸门用，非推荐依据）",
-)
-
-#: 基金「全市场同类排名」缓存（同花顺）。
-#:
-#: 存在的唯一理由：4433 法则要的"同类前 40%/33%"是**全市场同类**，
-#: 而自选池只有个位数基金，池内分位没有统计意义。
-#: 免费源给不出同类排名，所以这块数据必须来自付费/托管源；
-#: 但它是**可选的**：没有密钥时 `screen_funds` 退回池内口径并明确标注。
-fund_peer_rank = Table(
-    "fund_peer_rank",
-    metadata,
-    Column("code", String(32), primary_key=True, comment="基金代码（6 位裸代码）"),
-    Column("as_of", Date, nullable=False, comment="抓取日期；用于保鲜期审计"),
-    Column("data_as_of", Date, nullable=True, comment="排名数据的统计截止日；上游未给时回退 as_of"),
-    # 四个 4433 窗口：6 个月 / 1 年 / 2 年 / 3 年
-    Column("ret_6m", Numeric(12, 6), nullable=True),
-    Column("rank_6m", Integer, nullable=True, comment="同类排名，1 最好"),
-    Column("total_6m", Integer, nullable=True, comment="参与排名的基金总数（分位分母）"),
-    Column("peer_avg_6m", Numeric(12, 6), nullable=True),
-    Column("ret_1y", Numeric(12, 6), nullable=True),
-    Column("rank_1y", Integer, nullable=True),
-    Column("total_1y", Integer, nullable=True),
-    Column("peer_avg_1y", Numeric(12, 6), nullable=True),
-    Column("ret_2y", Numeric(12, 6), nullable=True),
-    Column("rank_2y", Integer, nullable=True),
-    Column("total_2y", Integer, nullable=True),
-    Column("peer_avg_2y", Numeric(12, 6), nullable=True),
-    Column("ret_3y", Numeric(12, 6), nullable=True),
-    Column("rank_3y", Integer, nullable=True),
-    Column("total_3y", Integer, nullable=True),
-    Column("peer_avg_3y", Numeric(12, 6), nullable=True),
-    Column("source", String(16), nullable=False, server_default="hithink"),
-    Column("fetched_at", TIMESTAMP, server_default=func.now()),
-    Column("raw_json", Text, nullable=True, comment="原始响应留档，含未落列的其他窗口"),
-    CheckConstraint("source IN ('hithink', 'manual')", name="ck_fund_peer_rank_source"),
-    Index("idx_fund_peer_rank_asof", "as_of"),
-    comment="基金全市场同类排名缓存（4433 判定用，非推荐依据）",
-)
-
-# ---------------------------------------------------------------------------
 # 便捷索引
 # ---------------------------------------------------------------------------
 
@@ -1095,7 +1003,6 @@ ALL_TABLES: dict[str, Table] = {
         daily_bars_nan_archive,
         daily_bars_none_archive,
         sync_state_none_archive,
-        fund_nav,
         sync_state,
         portfolio,
         trades,
@@ -1117,8 +1024,6 @@ ALL_TABLES: dict[str, Table] = {
         llm_cache,
         news_event,
         research_trial,
-        fund_profile,
-        fund_peer_rank,
         news_factor,
         position_adjustment,
     )
@@ -1129,7 +1034,6 @@ CONFLICT_KEYS: dict[str, list[str]] = {
     "instruments": ["code"],
     "trade_calendar": ["trade_date"],
     "daily_bars": ["code", "trade_date", "adjust"],
-    "fund_nav": ["code", "nav_date"],
     "sync_state": ["code", "data_type", "adjust"],
     "portfolio": ["code", "asset_type"],
     "signals": ["trade_date", "code", "signal_type", "strategy"],
@@ -1151,9 +1055,6 @@ CONFLICT_KEYS: dict[str, list[str]] = {
     # 同一新闻、同一提示词版本只抽一次；换版本 = 新的一行（只追加）
     "news_event": ["news_date", "source", "title_hash", "prompt_version"],
     # research_trial 只追加（试验登记不能被覆盖）
-    "fund_profile": ["code"],
-    # 一只基金一行缓存，最新一次取数覆盖旧值（排名是快照，不需要留历史）
-    "fund_peer_rank": ["code"],
     "news_factor": ["trade_date", "factor", "source_version"],
 }
 
@@ -1162,7 +1063,6 @@ IMMUTABLE_COLS: dict[str, set[str]] = {
     "instruments": {"code", "created_at"},
     "trade_calendar": {"trade_date"},
     "daily_bars": {"code", "trade_date", "adjust"},
-    "fund_nav": {"code", "nav_date"},
     "sync_state": {"code", "data_type", "adjust"},
     "portfolio": {"id", "code", "asset_type", "created_at"},
     "signals": {"id", "trade_date", "code", "signal_type", "strategy", "created_at"},
@@ -1178,8 +1078,6 @@ IMMUTABLE_COLS: dict[str, set[str]] = {
     "news_items": {"id", "created_at"},
     "llm_cache": {"cache_key", "created_at"},
     "news_event": {"id", "news_date", "source", "title_hash", "prompt_version", "extracted_at"},
-    "fund_profile": {"code"},
-    "fund_peer_rank": {"code"},
     "news_factor": {"trade_date", "factor", "source_version", "computed_at"},
 }
 
@@ -1202,7 +1100,6 @@ __all__ = [
     "daily_bars_nan_archive",
     "daily_bars_none_archive",
     "sync_state_none_archive",
-    "fund_nav",
     "sync_state",
     "portfolio",
     "trades",
@@ -1222,7 +1119,6 @@ __all__ = [
     "llm_cache",
     "news_event",
     "research_trial",
-    "fund_profile",
     "news_factor",
     "ALL_TABLES",
     "CONFLICT_KEYS",

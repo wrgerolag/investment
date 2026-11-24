@@ -321,7 +321,7 @@ def _bar_days(settings: Any, start: date, end: date) -> set[date]:
 def _settle_info(settings: Any, days: list[date]) -> dict[str, Any]:
     """这批交易日里，模拟仓最后能结算到哪一天（与推进引擎同一判据）。
 
-    只看"某天有任意行情"会高估可补日：一只场外基金净值滞后，整批都结不了。
+    只看"某天有任意行情"会高估可补日：只要有一只标的行情滞后，整批都结不了。
     """
     if not days:
         return {"horizon": None, "laggards": "", "source": "empty"}
@@ -802,45 +802,29 @@ def _order_forward_return(
     返回 ``(收益, 状态)``，状态区分：
     * ``ok``       —— 算出了收益；
     * ``pending``  —— 交易日存在，但后面还没攒够 horizon 个交易日；
-    * ``no_data``  —— 该标的/该类型在库里没有价格（例如基金缺净值），
+    * ``no_data``  —— 该标的/该类型在库里没有价格（例如缺该类型日线），
                       必须显式暴露，不能继续默默 pending。
 
-    **基金必须读 `fund_nav`**：`000411`/`000960`/`000016` 这类代码在
-    `daily_bars` 里是**同码股票**，按 `code + qfq` 取会算出股票的前向收益，
-    把基金订单判成"对/错"——错价比缺失更危险。
+    ETF-only 后价格统一来自 `daily_bars`（按资产类型复权）。
     """
     if not code:
         return None, "no_data"
     key = f"{asset_type}:{code}"
     if key not in cache:
-        if asset_type == "fund":
-            frame = read_df(
-                text(
-                    """
-                    SELECT nav_date AS trade_date, unit_nav AS close FROM fund_nav
-                    WHERE code = :code AND unit_nav IS NOT NULL
-                    ORDER BY nav_date
-                    """
-                ),
-                {"code": code},
-                engine=engine,
-                parse_dates=["trade_date"],
-            )
-        else:
-            adjust = adjust_for_asset(asset_type, "qfq")
-            frame = read_df(
-                text(
-                    """
-                    SELECT trade_date, close FROM daily_bars
-                    WHERE code = :code AND asset_type = :asset_type
-                      AND adjust = :adjust
-                    ORDER BY trade_date
-                    """
-                ),
-                {"code": code, "asset_type": asset_type, "adjust": adjust},
-                engine=engine,
-                parse_dates=["trade_date"],
-            )
+        adjust = adjust_for_asset(asset_type, "qfq")
+        frame = read_df(
+            text(
+                """
+                SELECT trade_date, close FROM daily_bars
+                WHERE code = :code AND asset_type = :asset_type
+                  AND adjust = :adjust
+                ORDER BY trade_date
+                """
+            ),
+            {"code": code, "asset_type": asset_type, "adjust": adjust},
+            engine=engine,
+            parse_dates=["trade_date"],
+        )
         cache[key] = {
             (r["trade_date"].date() if hasattr(r["trade_date"], "date") else r["trade_date"]): float(r["close"])
             for r in frame.to_dict("records")

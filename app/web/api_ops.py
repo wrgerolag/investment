@@ -153,21 +153,6 @@ def api_ops_data_status(request: Request) -> JSONResponse:
                 }
             )
 
-            nav_latest = scalar("select max(nav_date) from fund_nav")
-            nav_codes = scalar("select count(distinct code) from fund_nav where nav_date=:d", d=nav_latest) or 0
-            fund_active = scalar("select count(*) from instruments where asset_type='fund' and status='active'") or 0
-            rows.append(
-                {
-                    "key": "fund_nav",
-                    "label": "基金净值",
-                    "table": "fund_nav",
-                    "latest": str(nav_latest) if nav_latest else None,
-                    "lag": _lag_days(nav_latest, expected),
-                    "level": _level(_lag_days(nav_latest, expected)),
-                    "detail": f"{nav_codes} / {fund_active} 只有净值（QDII 当晚未披露属正常）",
-                }
-            )
-
             uni_latest = scalar(
                 "select max(returns_as_of) from universe where asset_type='stock' and status='active'"
             )
@@ -188,15 +173,6 @@ def api_ops_data_status(request: Request) -> JSONResponse:
                 }
             )
 
-            fund_snap = scalar("select max(returns_as_of) from universe where asset_type='fund'")
-            fund_snap_cov = (
-                scalar(
-                    "select count(*) from universe where asset_type='fund' and returns_as_of=:d",
-                    d=fund_snap,
-                )
-                or 0
-            )
-            fund_snap_total = scalar("select count(*) from universe where asset_type='fund'") or 0
             etf_snap = scalar("select max(returns_as_of) from universe where asset_type='etf'")
             etf_snap_cov = (
                 scalar(
@@ -206,19 +182,15 @@ def api_ops_data_status(request: Request) -> JSONResponse:
                 or 0
             )
             etf_snap_total = scalar("select count(*) from universe where asset_type='etf'") or 0
-            worst = min([d for d in (fund_snap, etf_snap) if d is not None], default=None)
             rows.append(
                 {
-                    "key": "universe.fund_etf",
-                    "label": "基金 / ETF 收益快照",
+                    "key": "universe.etf",
+                    "label": "ETF 收益快照",
                     "table": "universe",
-                    "latest": str(worst) if worst else None,
-                    "lag": _lag_days(worst, expected),
-                    "level": _level(_lag_days(worst, expected)),
-                    "detail": (
-                        f"基金 {fund_snap_cov:,}/{fund_snap_total:,}、"
-                        f"ETF {etf_snap_cov:,}/{etf_snap_total:,} 有快照"
-                    ),
+                    "latest": str(etf_snap) if etf_snap else None,
+                    "lag": _lag_days(etf_snap, expected),
+                    "level": _level(_lag_days(etf_snap, expected)),
+                    "detail": f"{etf_snap_cov:,} / {etf_snap_total:,} 有快照",
                 }
             )
 

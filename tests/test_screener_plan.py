@@ -33,9 +33,7 @@ from app.analysis.screener import (
 from app.data.universe import (
     CATEGORIES,
     classify,
-    is_index_fund,
     sanitize_return,
-    to_decimal,
 )
 from app.utils.numbers import finite, fmt, has_value
 
@@ -76,31 +74,6 @@ class TestReturnSanity:
     def test_unknown_field_is_not_gated(self) -> None:
         """没有配置上限的字段原样返回（避免误拦未来新增字段）。"""
         assert sanitize_return("ret_5y", 99.0) == (99.0, "")
-
-
-class TestToDecimal:
-    @pytest.mark.parametrize(
-        "raw,expected",
-        [
-            (221.78, 2.2178),
-            (-5.85, -0.0585),
-            ("12.5", 0.125),
-            ("---", None),
-            ("--", None),
-            ("暂无数据", None),
-            ("", None),
-            (None, None),
-            (0.0, 0.0),
-        ],
-    )
-    def test_conversion(self, raw, expected) -> None:
-        result = to_decimal(raw)
-        if expected is None:
-            assert result is None
-        else:
-            # -5.85/100 在浮点下是 -0.058499999999999996，
-            # 所以必须用 approx 而不是 ==（否则测的是浮点表示而不是逻辑）。
-            assert result == pytest.approx(expected)
 
 
 # ---------------------------------------------------------------------------
@@ -155,11 +128,6 @@ class TestClassify:
             ("", "随便什么"),
         ):
             assert classify(ftype, name) in CATEGORIES
-
-    def test_is_index_fund(self) -> None:
-        assert is_index_fund("指数型-股票", "沪深300指数A")
-        assert is_index_fund("", "创业板ETF联接")
-        assert not is_index_fund("混合型-灵活", "某某成长混合")
 
 
 class TestClassifyByAssetType:

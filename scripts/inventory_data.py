@@ -41,26 +41,9 @@ def main() -> int:
     print(bars.to_string(index=False))
 
     print()
-    print("== fund_nav（场外基金净值）==")
-    navs = read_df(
-        text(
-            """
-            SELECT n.code, i.name, count(*) AS n,
-                   min(n.nav_date) AS d0, max(n.nav_date) AS d1
-            FROM fund_nav n
-            LEFT JOIN instruments i ON i.code = n.code
-            GROUP BY n.code, i.name ORDER BY n.code
-            """
-        ),
-        engine=engine,
-    )
-    print(navs.to_string(index=False))
-
-    print()
     print("== 自选池 ==")
     print(f"  stocks : {settings.watchlist.stocks}")
     print(f"  etfs   : {settings.watchlist.etfs}")
-    print(f"  funds  : {settings.watchlist.funds}")
     print(f"  indices: {settings.watchlist.indices}")
 
     print()

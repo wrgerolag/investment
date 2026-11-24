@@ -7,7 +7,7 @@
 top_n，`trend_guard` 按趋势确认取前几名），缺的不是选股逻辑，而是
 「池子」——账户从来没拿到过全市场候选。这里把池子的构建从策略里拆出来：
 
-    universe 表（全市场清单） + daily_bars / fund_nav（行情）
+    universe 表（全市场清单） + daily_bars（行情）
         --按存续期、可交易性过滤（size=0 时不做流动性截断）--> 冻结的候选池
         --写进 sim_account.universe_json--> 引擎按它限制可交易集合
 
@@ -28,14 +28,10 @@ top_n，`trend_guard` 按趋势确认取前几名），缺的不是选股逻辑�
 --------
 * 股票池：``daily_bars.asset_type = 'stock'``；``size=0`` 时保留全部
   可交易标的（有行情、上市够久、最近 10 个交易日未停牌、非 ST/退）。
-* 基金池：场内 ETF（``asset_type = 'etf'``，有日线）在前；
-  场外基金（``asset_type = 'fund'``，走 ``fund_nav``）默认不占槽位，
-  需要时用 ``otc_slots`` 显式给名额——场外基金全库只有 67 只有净值序列。
-* **代码重码**：000016 / 000411 / 000960 同时是股票与场外基金代码，
-  引擎行情字典以 code 为键，无法同时装载两份，构建基金池时会把它们
-  从场外槽位剔除（``stats.otc_collisions``）。
+* 基金池：场内 ETF（``asset_type = 'etf'``，有日线）。场外基金已停用
+  （ETF-only），不再有净值槽位。
 * ``min_bars`` 用候选标的截至 as_of 的真实日线条数（不是 universe 的
-  ``bars_5y``：后者对 ETF/场外基金基本为空）。
+  ``bars_5y``：后者对 ETF 基本为空）。
 """
 
 from __future__ import annotations
@@ -58,8 +54,8 @@ POOL_SOURCES = ("stock", "fund", "mixed")
 #: 每种池子从 universe 里取哪些 asset_type
 _SOURCE_TYPES: dict[str, tuple[str, ...]] = {
     "stock": ("stock",),
-    "fund": ("etf", "fund"),
-    "mixed": ("stock", "etf", "fund"),
+    "fund": ("etf",),
+    "mixed": ("stock", "etf"),
 }
 
 #: 冻结前用多少个交易日判断「还在正常交易」（停牌过滤）
@@ -89,7 +85,7 @@ def _as_date(value: Any) -> date | None:
 class PoolSpec:
     """一次候选池的构建参数（会原样冻结进 universe_json，便于复现）。"""
 
-    #: stock（股票池）/ fund（基金池）/ mixed（股票+场内基金）
+    #: stock（股票池）/ fund（场内 ETF 池）/ mixed（股票+场内 ETF）
     source: str = "stock"
     #: 最终保留多少只；0 = 全市场（只做可交易性过滤，不按流动性截断）
     size: int = 40
@@ -99,7 +95,7 @@ class PoolSpec:
     min_bars: int = 250
     #: 上市/成立至少多少自然日（用首根日线近似，universe.listing_date 不可靠）
     min_listing_days: int = 365
-    #: 近 liquidity_window 日平均成交额下限（元；场外基金不适用）
+    #: 近 liquidity_window 日平均成交额下限（元）
     min_amount: float = 1e7
     #: 单一 category 最多留几只（0 = 不限）
     per_category_cap: int = 0
@@ -109,8 +105,6 @@ class PoolSpec:
     exclude_st: bool = True
     #: 流动性窗口（交易日）
     liquidity_window: int = 20
-    #: 场外基金槽位（仅 fund / mixed 生效；0 = 不要场外基金）
-    otc_slots: int = 0
 
     def __post_init__(self) -> None:
         self.source = str(self.source or "stock").strip().lower()
@@ -126,17 +120,18 @@ class PoolSpec:
         self.min_amount = max(0.0, float(self.min_amount))
         self.per_category_cap = max(0, int(self.per_category_cap))
         self.liquidity_window = max(1, int(self.liquidity_window))
-        self.otc_slots = max(0, int(self.otc_slots))
-        if self.otc_slots and self.source not in ("fund", "mixed"):
-            # 股票池里配场外基金槽位是配置错误，不要静默忽略
-            raise PoolError("otc_slots 只对 pool.source=fund/mixed 有意义")
         self.categories = tuple(str(c) for c in (self.categories or ()) if str(c))
         self.as_of = _as_date(self.as_of)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any] | None) -> PoolSpec:
-        """从 config.yaml 的 ``pool:`` 字典构造；未知字段直接报错（防拼写错误）。"""
+        """从 config.yaml 的 ``pool:`` 字典构造；未知字段直接报错（防拼写错误）。
+
+        ``otc_slots`` 是场外基金时代的遗留键（旧配置与已落库的池快照里都可能有），
+        槽位已随 ETF-only 删除，这里静默丢弃，避免读旧快照直接报错。
+        """
         raw = dict(data or {})
+        raw.pop("otc_slots", None)
         allowed = {
             "source",
             "size",
@@ -148,7 +143,6 @@ class PoolSpec:
             "categories",
             "exclude_st",
             "liquidity_window",
-            "otc_slots",
         }
         unknown = sorted(set(raw) - allowed)
         if unknown:
@@ -167,7 +161,6 @@ class PoolSpec:
             "categories": list(self.categories),
             "exclude_st": self.exclude_st,
             "liquidity_window": self.liquidity_window,
-            "otc_slots": self.otc_slots,
         }
 
     def resolve_as_of(self, settings: AppSettings | None = None) -> date:
@@ -200,7 +193,7 @@ class PoolMember:
     bars: int = 0
     first_date: date | None = None
     last_date: date | None = None
-    #: bars（交易所日线）/ nav（场外基金净值）
+    #: 行情来源：bars（交易所日线）
     source: str = "bars"
 
     def to_dict(self) -> dict[str, Any]:
@@ -364,10 +357,9 @@ def _load_liquidity(
 ) -> dict[tuple[str, str], dict[str, Any]]:
     """近 window_start..as_of 的日均成交额（股票/ETF）。
 
-    返回键是 **(code, asset_type)** 而不是 code：A 股与基金代码空间重码，
+    返回键是 **(code, asset_type)** 而不是 code：股票与 ETF 代码空间可能重码，
     同一个 6 位代码可能在 daily_bars 里同时是股票和 ETF；只有带上
-    asset_type 才能保证引擎按正确的表装载行情（engine.load_market_data
-    用 (code -> asset_type) 决定读 daily_bars 还是 fund_nav）。
+    asset_type 才能保证引擎按正确的类型装载行情。
     """
     stmt = text(
         """
@@ -421,69 +413,6 @@ def _load_bar_detail(engine: Any, codes: list[str], as_of: date) -> dict[tuple[s
     return out
 
 
-def _load_otc_funds(engine: Any, as_of: date, spec: PoolSpec) -> list[dict[str, Any]]:
-    """场外基金：按净值条数排序（没有成交额，用存续长度近似可投性）。"""
-    try:
-        frame = read_df(
-            text(
-                """
-                SELECT code, COUNT(*) AS bars, MIN(nav_date) AS first_date, MAX(nav_date) AS last_date
-                FROM fund_nav
-                WHERE nav_date <= :as_of AND unit_nav IS NOT NULL
-                GROUP BY code
-                """
-            ),
-            {"as_of": as_of},
-            engine=engine,
-        )
-    except Exception as exc:  # noqa: BLE001 - 没有场外净值时基金池只用 ETF
-        logger.warning(f"[标的池] 读取 fund_nav 失败，场外基金槽位留空：{exc}")
-        return []
-    rows = []
-    for row in frame.to_dict("records"):
-        bars = int(row.get("bars") or 0)
-        if bars < spec.min_bars:
-            continue
-        rows.append(
-            {
-                "code": normalize_code(row["code"]),
-                "bars": bars,
-                "first_date": _as_date(row.get("first_date")),
-                "last_date": _as_date(row.get("last_date")),
-            }
-        )
-    rows.sort(key=lambda r: (-r["bars"], r["code"]))
-    return rows
-
-
-def _stock_codes(engine: Any, codes: Iterable[str]) -> set[str]:
-    """这些代码里，哪些同时是股票（用于剔除场外基金与股票的重码）。
-
-    只查代码维度、不查价格：同一 6 位数字在 A 股基金/股票两个命名空间
-    同时存在是合法数据，但引擎的行情字典只有 code 一个键。
-    """
-    wanted = sorted({normalize_code(c) for c in codes if c})
-    if not wanted:
-        return set()
-    try:
-        frame = read_df(
-            text(
-                """
-                SELECT DISTINCT code FROM daily_bars
-                WHERE asset_type = 'stock' AND code = ANY(:codes)
-                """
-            ),
-            {"codes": wanted},
-            engine=engine,
-        )
-    except Exception as exc:  # noqa: BLE001 - 查不到就按「不重码」处理，不阻塞建池
-        logger.warning(f"[标的池] 检查股票代码重码失败（按不重码处理）：{exc}")
-        return set()
-    if frame.empty:
-        return set()
-    return {normalize_code(c) for c in frame["code"].tolist()}
-
-
 def _apply_category_cap(members: list[PoolMember], cap: int) -> list[PoolMember]:
     if cap <= 0:
         return members
@@ -533,21 +462,18 @@ def build_pool(
     liquidity = _load_liquidity(engine, as_of, window_start, bar_types) if bar_types else {}
 
     # universe 清单按 (code, asset_type) 索引；同时留一份 code 兜底。
-    # 生产里 universe 的 asset_type 偶有滞后（ETF 记成 fund），因此**以日线里
-    # 的 asset_type 为准**：引擎按它决定读 daily_bars 还是 fund_nav，
-    # 类型错了就一行行情都装不进来。
+    # 生产里 universe 的 asset_type 偶有滞后，因此**以日线里的 asset_type
+    # 为准**：引擎按它装载行情，类型错了就一行行情都装不进来。
     uni_by_pair = {(row["code"], row["asset_type"]): row for row in universe_rows}
     uni_by_code: dict[str, dict[str, Any]] = {}
     for row in universe_rows:
         uni_by_code.setdefault(row["code"], row)
 
     candidates: list[PoolMember] = []
-    bar_codes: set[str] = set()
     for (code, asset_type), liq in liquidity.items():
         uni = uni_by_pair.get((code, asset_type)) or uni_by_code.get(code)
         if uni is None:
             continue  # 不在 universe 清单里的行情（如基准指数）不进池
-        bar_codes.add(code)
         if liq["amount_avg"] < spec.min_amount:
             continue
         if liq["last_date"] is not None and liq["last_date"] < active_cutoff:
@@ -591,47 +517,8 @@ def build_pool(
             member.last_date = info["last_date"]
         selected.append(member)
 
-    # 场外基金槽位（默认 0）：只补「没有日线」的那批，避免和 ETF 重码
-    otc: list[PoolMember] = []
-    otc_collisions = 0
-    if spec.otc_slots and spec.source in ("fund", "mixed"):
-        otc_rows = _load_otc_funds(engine, as_of, spec)
-        # 基金与股票共用 6 位代码，而引擎行情以 code 为键：同一代码既当股票
-        # 又当基金会让两个账户读到同一份行情。股票代码已在场内池里的场外基金
-        # 必须让位（股票池账户先占位），否则基金账户会拿到股票价格。
-        stock_codes = _stock_codes(engine, [row["code"] for row in otc_rows])
-        for row in otc_rows:
-            if row["code"] in bar_codes or row["code"] in seen_codes:
-                continue
-            if row["code"] in stock_codes:
-                otc_collisions += 1
-                logger.warning(
-                    f"[标的池] 场外基金 {row['code']} 与股票代码重码，已从基金池剔除"
-                    "（引擎行情以 code 为键，无法同时装载两份）"
-                )
-                continue
-            uni = uni_by_pair.get((row["code"], "fund")) or uni_by_code.get(row["code"])
-            if uni is None:
-                continue
-            otc.append(
-                PoolMember(
-                    code=row["code"],
-                    name=uni["name"],
-                    asset_type="fund",
-                    category=uni["category"],
-                    amount_avg=0.0,
-                    bars=row["bars"],
-                    first_date=row["first_date"],
-                    last_date=row["last_date"],
-                    source="nav",
-                )
-            )
-            seen_codes.add(row["code"])
-            if len(otc) >= spec.otc_slots:
-                break
-
-    # 场内按流动性排序；场外名额追加在后面（额度本身就是上限）
-    chosen = selected + otc
+    # 按流动性排序（场外净值槽位已随 ETF-only 一起删除）
+    chosen = list(selected)
     chosen = _apply_category_cap(chosen, spec.per_category_cap)
     if spec.size > 0:
         chosen = chosen[: spec.size]
@@ -648,8 +535,6 @@ def build_pool(
         "after_amount_active": len(candidates),
         "probed": len(probe),
         "after_bars_listing": len(selected),
-        "otc": len(otc),
-        "otc_collisions": otc_collisions,
         "final": len(chosen),
         "size_cap": spec.size,
         "by_asset_type": {t: sum(1 for m in chosen if m.asset_type == t) for t in types},

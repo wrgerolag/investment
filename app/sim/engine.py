@@ -38,7 +38,7 @@ import pandas as pd
 from loguru import logger
 from sqlalchemy import bindparam, text
 
-from app.analysis.prices import detect_dividends, resolve_asset_type
+from app.analysis.prices import resolve_asset_type
 from app.config import AppSettings, adjust_for_asset, normalize_code
 from app.db import get_engine, read_df, transaction, upsert
 from app.models import sim_account, sim_decision, sim_equity, sim_position, sim_trade
@@ -114,7 +114,7 @@ class DayResult:
     drawdown: float
     notes: str = ""
     decision: StrategyDecision | None = None
-    #: 当日现金分红入账（仅场外基金；ETF 走前复权价不含此项）。
+    #: 当日现金分红入账（ETF 走前复权价不含此项）。
     #: 落进 `sim_equity.dividend_credited`，供 ADR-5 单位净值口径使用（020）。
     dividend_credited: float = 0.0
 
@@ -174,12 +174,6 @@ class MarketData:
         self.snapshots: dict[str, dict[date, MarketSnapshot]] = {}
         self.asset_types: dict[str, str] = {}
         self.names: dict[str, str] = {}
-        #: 每份分红（仅场外基金）：code -> {日期: 每份金额}。
-        #: 除息日净值会下跌，但那不是亏损——必须在结算时把分红计入现金，
-        #: 否则模拟仓会把分红当成亏损（实测 A 账户被低估约 2.29%）。
-        #: ETF / 交易所标的不在此列：其价格是 qfq 前复权（见 config.yaml
-        #: `strategy.adjust: "qfq"`），已含分红、无需现金入账（M-13/M-14）。
-        self.dividends: dict[str, dict[date, float]] = {}
         #: 数值因子：key -> {日期: 值}。**只在当天有值时才有条目**，
         #: 不做前值填充——用三天前的新闻去调今天的仓，就是新型的未来函数。
         self.factors: dict[str, dict[date, float]] = {}
@@ -204,34 +198,15 @@ class MarketData:
                 best = candidate
         return series[best] if best is not None else None
 
-    def dividend(self, code: str, day: date) -> float:
-        """取某标的在某天的**每份分红**（非除息日为 0）。"""
-        return self.dividends.get(code, {}).get(day, 0.0)
-
     def add(self, code: str, frame: pd.DataFrame, *, asset_type: str = "etf", name: str = "") -> None:
         if frame is None or frame.empty:
             return
         data = frame.copy()
-        dividends: dict[date, float] = {}
         if "trade_date" in data.columns:
-            data["trade_date"] = pd.to_datetime(data["trade_date"])
-            data = data.sort_values("trade_date").reset_index(drop=True)
-        elif "nav_date" in data.columns:
-            # 先算分红（需要原始 nav_date/unit_nav/daily_return 三列）
-            if asset_type == "fund":
-                series = detect_dividends(data)
-                dividends = {
-                    (idx.date() if hasattr(idx, "date") else idx): float(value)
-                    for idx, value in series.items()
-                    if value > 0
-                }
-            data = data.rename(columns={"nav_date": "trade_date", "unit_nav": "close"})
             data["trade_date"] = pd.to_datetime(data["trade_date"])
             data = data.sort_values("trade_date").reset_index(drop=True)
         self.bars[code] = data
         self.asset_types[code] = asset_type
-        if dividends:
-            self.dividends[code] = dividends
         if name:
             self.names[code] = name
 
@@ -294,7 +269,7 @@ def load_market_data(
     end: date,
     asset_types: dict[str, str] | None = None,
 ) -> MarketData:
-    """从库中装载行情（日线优先，场外基金用净值）。"""
+    """从库中装载行情（stock/etf/index 统一走日线）。"""
     engine = get_engine(settings)
     market = MarketData()
     types = dict(asset_types or {})
@@ -314,7 +289,7 @@ def load_market_data(
                 FROM instruments
                 WHERE code = ANY(:codes) AND name IS NOT NULL AND name <> ''
                 ORDER BY code,
-                         array_position(ARRAY['stock','etf','index','fund']::text[], asset_type)
+                         array_position(ARRAY['stock','etf','index']::text[], asset_type)
                 """
             ),
             {"codes": normalized},
@@ -331,41 +306,26 @@ def load_market_data(
         kind = types.get(code) or resolve_asset_type(settings, code)
         types[code] = kind
 
-        if kind == "fund":
-            frame = read_df(
-                text(
-                    """
-                    SELECT n.nav_date, n.unit_nav AS close, n.acc_nav, n.daily_return
-                    FROM fund_nav n
-                    WHERE n.code = :code AND n.nav_date BETWEEN :start AND :end
-                      AND n.unit_nav IS NOT NULL
-                    ORDER BY n.nav_date
-                    """
-                ),
-                {"code": code, "start": start, "end": end},
-                engine=engine,
-            )
-        else:
-            adjust = adjust_for_asset(kind, settings.strategy.adjust)
-            frame = read_df(
-                text(
-                    """
-                    SELECT b.trade_date, b.open, b.high, b.low, b.close, b.volume, b.amount
-                    FROM daily_bars b
-                    WHERE b.code = :code AND b.trade_date BETWEEN :start AND :end
-                      AND b.adjust = :adjust AND b.asset_type = :asset_type
-                    ORDER BY b.trade_date
-                    """
-                ),
-                {
-                    "code": code,
-                    "start": start,
-                    "end": end,
-                    "adjust": adjust,
-                    "asset_type": kind,
-                },
-                engine=engine,
-            )
+        adjust = adjust_for_asset(kind, settings.strategy.adjust)
+        frame = read_df(
+            text(
+                """
+                SELECT b.trade_date, b.open, b.high, b.low, b.close, b.volume, b.amount
+                FROM daily_bars b
+                WHERE b.code = :code AND b.trade_date BETWEEN :start AND :end
+                  AND b.adjust = :adjust AND b.asset_type = :asset_type
+                ORDER BY b.trade_date
+                """
+            ),
+            {
+                "code": code,
+                "start": start,
+                "end": end,
+                "adjust": adjust,
+                "asset_type": kind,
+            },
+            engine=engine,
+        )
         if frame.empty:
             logger.warning(f"[模拟仓] {code} 在 {start}~{end} 没有行情，已忽略")
             continue
@@ -770,12 +730,9 @@ class SimEngine:
         for pos in state.positions.values():
             pos.sellable = pos.shares
 
-        # 1.5) 分红入账。必须在**执行决策之前**——分红现金当天就可用，
-        #      而且要赶在按净值估值之前把"净值下跌"补回来，
-        #      否则除息日会被记成亏损并打进回撤。
-        #      金额要逐日落库（`sim_equity.dividend_credited`）：ADR-5 的
-        #      「单位净值口径」= 权益 − 累计分红，只有总数算不出回撤/夏普。
-        dividend_credited = self._credit_dividends(state, trade_date)
+        # 1.5) 现金分红入账：场外基金停用后不再有分红入账（ETF 走前复权价，
+        #      qfq 已含分红，再入账会重复计算）。`sim_equity.dividend_credited`
+        #      列与字段保留并恒写 0，供 ADR-5 单位净值口径兼容读取。
 
         # 1.6) 现金日度无风险收益（F12-3）。同样赶在执行决策 / 按净值估值
         #      之前计入 cash，才能反映到当日净值曲线与 metrics；默认 0.0
@@ -825,7 +782,7 @@ class SimEngine:
             drawdown=drawdown,
             notes=notes,
             decision=decision,
-            dividend_credited=dividend_credited,
+            dividend_credited=0.0,
         )
 
     def _build_context(
@@ -925,47 +882,6 @@ class SimEngine:
         assert self.market is not None
         prices = {code: self.market.price(code, trade_date) for code in state.positions}
         return total_equity(state.cash, state.positions.values(), prices)
-
-    def _credit_dividends(self, state: AccountState, trade_date: date) -> float:
-        """把当天的**现金分红**计入账户现金，返回入账金额。
-
-        为什么必须有这一步
-        ------------------
-        场外基金除息日 `unit_nav` 会下跌，但持有人的钱没少——那部分以现金
-        分红发了出去。模拟仓原来只用净值估值，于是**把分红当成了亏损**：
-        份额不变、净值下降、现金也不增加。
-
-        实测（A 账户持有 009267，2024-03-22 起 5107 份）：
-        持有期内 10 次分红、每份累计 0.0897 元，被当成亏损约 458 元
-        （占该账户初始资金 2.29%）。更严重的是这些假跌会打进
-        `peak_equity`/`drawdown`，**可能触发假止损**。
-
-        Note:
-            只对**场外基金**做（`dividends` 只在场外基金装载时构建）：
-            场外基金用**单位净值**（unit_nav）估值，除息日净值下跌但钱以
-            现金分红发了出去，必须补一笔现金才不被记成亏损。
-
-            ETF / 交易所标的**不需要**这笔现金入账（M-13/M-14 结论）：
-            `config.yaml` 的 `strategy.adjust: "qfq"`（前复权，`load_market_data`
-            经 `adjust_for_asset` 选口径）已把分红/除权调整进价格序列——
-            **qfq 价格已含分红**（其收益率即全收益），除息日不再有假跌，
-            持仓按 qfq 估值已经反映了分红再投资；若再单独入账现金会
-            **重复计算**分红。故这里只对场外基金入账，ETF 侧保持不计，
-            与 README / config.yaml 的 qfq 声明一致。
-        """
-        if not self.market.dividends:
-            return 0.0
-        credited = 0.0
-        for code, pos in state.positions.items():
-            per_share = self.market.dividend(code, trade_date)
-            if per_share <= 0 or pos.shares <= 0:
-                continue
-            amount = per_share * pos.shares
-            state.cash += amount
-            credited += amount
-        if credited > 0:
-            logger.debug(f"[模拟仓] {state.account_id} {trade_date} 分红入账 {credited:.2f} 元")
-        return credited
 
     def _credit_cash_yield(self, state: AccountState, trade_date: date) -> float:
         """按配置给**现金余额**计提日度无风险收益（F12-3）。
@@ -1091,7 +1007,7 @@ class SimEngine:
                 skipped.append(order)
                 continue
             # M-18：`_fill_buy` 可能在**成交阶段**才发现现金不足
-            # （预算按 commission_rate 预留、成交实收 fund_purchase_rate）。
+            # （预算按 commission_rate 预留、成交可能实收不同费率）。
             # 早先这里无条件 `executed.append(order)`，于是一笔 shares=0 的
             # "成交"落进 sim_trade，而 skipped_json 里没有——被拒订单从
             # 台账彻底消失，"被拒订单必须显式呈现"的主张在这条路径失效。
@@ -1359,14 +1275,13 @@ class SimEngine:
                 None = 当日收盘价，与历史行为逐位一致。
             costs: 成本模型覆盖（条件单用零滑点副本）。None = `self.costs`。
         """
-        from app.sim.broker import compute_fees, fund_share_class
+        from app.sim.broker import compute_fees
 
         costs = costs or self.costs
         reference = reference_price or (snap.close if snap and snap.close else order.price)
         fill_price, fee = compute_fees(
             side="buy", price=reference, shares=order.shares,
             asset_type=snap.asset_type if snap else "etf", costs=costs,
-            share_class=fund_share_class(snap.name if snap else code),
         )
         cost = fee.gross + fee.total
         if cost > state.cash + 1e-6:
@@ -1422,41 +1337,15 @@ class SimEngine:
 
         `reference_price` / `costs` 的含义同 `_fill_buy`；都不传时行为与历史逐位一致。
         """
-        from app.sim.broker import compute_fees, fund_share_class
+        from app.sim.broker import compute_fees
 
         costs = costs or self.costs
         snap = self.market.snapshot(pos.code, trade_date) if self.market else None
         reference = reference_price or (snap.close if snap and snap.close else order.price)
-        # 场外基金赎回费按**持有期**决定（持够久免费）。用建仓日算持有自然日数，
-        # 不做这一步就会一直按短期费率扣，把长期持有算得过贵。
-        holding_days: int | None = None
-        if pos.asset_type == "fund" and pos.open_date is not None:
-            holding_days = (trade_date - pos.open_date).days
-        if pos.asset_type == "fund" and pos.lots:
-            # L-6：按 FIFO 批次分别计算赎回费。早先统一用最早建仓日，
-            # 分批买入后新批次不足 30 天也被当成早已满期而免赎回费。
-            fill_price = reference
-            # gross 必须从 0 开始、由各批次累加。早先先赋了「全额」再累加
-            # 各批次（批次之和又等于全额）→ gross 翻倍、卖出回款近乎翻倍。
-            # ETF 没有 lots、不走本分支，所以只有场外基金账户暴露（2026-11-13 修）。
-            fee = FeeBreakdown()
-            for portion, days in pos.take_lots(order.shares, trade_date):
-                _, part = compute_fees(
-                    side="sell", price=reference, shares=portion,
-                    asset_type="fund", costs=costs,
-                    holding_days=days, share_class=fund_share_class(pos.name),
-                )
-                fee.gross += part.gross
-                fee.commission += part.commission
-                fee.stamp_tax += part.stamp_tax
-                fee.transfer_fee += part.transfer_fee
-                fee.slippage_cost += part.slippage_cost
-        else:
-            fill_price, fee = compute_fees(
-                side="sell", price=reference, shares=order.shares,
-                asset_type=pos.asset_type, costs=costs,
-                holding_days=holding_days, share_class=fund_share_class(pos.name),
-            )
+        fill_price, fee = compute_fees(
+            side="sell", price=reference, shares=order.shares,
+            asset_type=pos.asset_type, costs=costs,
+        )
         proceeds = fee.gross - fee.total
         pnl = (fill_price - pos.cost_price) * order.shares - fee.total
 

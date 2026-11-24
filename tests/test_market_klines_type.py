@@ -30,7 +30,8 @@ import pytest
 
 from app.config import AppSettings
 
-# 库内真实形状：518880 是 ETF、005827 只有净值、600011 是股票、000852 无数据
+# 库内真实形状：518880 是 ETF、600011 是股票、000852 无数据、005827 是场外基金
+# （场外基金已停用（ETF-only）：fund 代码现在只按日线查，查不到就是空图）。
 BARS = pd.DataFrame(
     {
         "trade_date": [date(2026, 11, 17), date(2026, 11, 14)],
@@ -41,17 +42,12 @@ BARS = pd.DataFrame(
         "volume": [420538800.0, 390000000.0],
     }
 )
-NAVS = pd.DataFrame(
-    {"nav_date": [date(2026, 11, 17), date(2026, 11, 14)], "unit_nav": [3.027, 3.019]}
-)
-
-
 @pytest.fixture
 def klines_client(monkeypatch, settings: AppSettings):
     """装一个「会回答问题」的离线客户端工厂：不连库、不联网。
 
     两个模块各有自己的 `read_df`，必须分别打桩：
-    * `app.analysis.prices` —— 资产类型探测（has_bars/has_nav）与 instruments 名片；
+    * `app.analysis.prices` —— 资产类型探测（只探测 has_bars）与 instruments 名片；
     * `app.web.api_pages`  —— K 线 / 净值序列与批量名称。
     """
     from app.analysis import prices
@@ -63,8 +59,8 @@ def klines_client(monkeypatch, settings: AppSettings):
             code = str((params or {}).get("code") or "")
             if "has_bars" in sql:
                 kind = data.get(code)
-                # 必须带列：真实库无数据时也返回一行 False/False
-                return pd.DataFrame({"has_bars": [kind == "bars"], "has_nav": [kind == "nav"]})
+                # 必须带列：真实库无数据时也返回一行 False
+                return pd.DataFrame({"has_bars": [kind == "bars"]})
             if "SELECT name" in sql:
                 return pd.DataFrame({"name": []})
             if "FROM instruments" in sql:
@@ -77,8 +73,6 @@ def klines_client(monkeypatch, settings: AppSettings):
             code = str((params or {}).get("code") or "")
             if "FROM daily_bars" in sql:
                 return BARS if data.get(code) == "bars" else BARS.iloc[0:0]
-            if "FROM fund_nav" in sql:
-                return NAVS if data.get(code) == "nav" else NAVS.iloc[0:0]
             return pd.DataFrame()
 
         monkeypatch.setattr(prices, "read_df", prices_read_df)
@@ -113,15 +107,22 @@ def test_off_watchlist_etf_is_etf_not_stock(klines_client) -> None:
     assert data["closes"][-1] == 7.897, "三位小数的收盘价必须原样返回，不能被后端提前抹掉"
 
 
-def test_off_watchlist_fund_uses_nav_mode(klines_client) -> None:
-    """只有净值的池外基金要走 nav 模式，而不是按股票去查日线得到空图。"""
-    client = klines_client(instruments={"005827": "fund"}, data={"005827": "nav"})
+def test_off_watchlist_fund_has_no_nav_mode_anymore(klines_client) -> None:
+    """场外基金已停用（ETF-only）：K 线不再有 nav/净值模式。
+
+    基金代码仍可被打开（类型来自 instruments 名片），但只按 daily_bars 查；
+    库里没有该基金类型的日线时返回空图，并在 qfq 取不到数据后按既有兜底
+    回落 adjust="none"——mode 始终是 "bar"。
+    """
+    client = klines_client(instruments={"005827": "fund"}, data={})
     data = _get(client, "005827")
     assert data["type"] == "fund"
-    assert data["mode"] == "nav"
-    assert data["adjust"] == "nav"
-    assert data["closes"][-1] == 3.027
-    assert data["candles"][-1] == [3.027] * 4
+    assert data["mode"] == "bar", "净值模式已随场外基金一起删除"
+    assert data["adjust"] == "none", "基金类型无日线时按既有兜底从 qfq 回落 none"
+    assert data["dates"] == []
+    assert data["closes"] == []
+    assert data["candles"] == []
+    assert data["volume"] == []
 
 
 def test_off_watchlist_index_is_none_adjust(klines_client) -> None:
@@ -154,16 +155,18 @@ def test_declared_stock_wins_over_db_index(klines_client) -> None:
     assert data["adjust"] == "qfq"
 
 
-def test_declared_fund_and_index_unchanged(klines_client) -> None:
-    """池内基金 / 指数的既有口径不受本次修复影响。"""
+def test_declared_fund_and_index_types_unchanged(klines_client) -> None:
+    """身份证类型判定不变；但场外基金不再有 nav 序列，指数口径仍为 none。"""
     client = klines_client(
         instruments={"110022": "fund", "000905": "index"},
-        data={"110022": "nav", "000905": "bars"},
+        data={"000905": "bars"},
     )
     fund = _get(client, "110022")
-    assert (fund["type"], fund["mode"], fund["adjust"]) == ("fund", "nav", "nav")
+    assert (fund["type"], fund["mode"], fund["adjust"]) == ("fund", "bar", "none")
+    assert fund["closes"] == [], "场外基金净值已停用，不再产出 nav 曲线"
     index = _get(client, "000905")
     assert (index["type"], index["adjust"]) == ("index", "none")
+    assert index["closes"][-1] == 7.897
 
 
 def test_default_code_still_first_watchlist_item(klines_client) -> None:

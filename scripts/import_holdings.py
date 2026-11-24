@@ -5,12 +5,15 @@
     （份额、市值、持有收益）。当你要把已有账户搬进来、或定期校准份额时，
     逐笔补录成本极高还容易算错。这个命令直接按快照覆盖持仓：
 
-        市值 ÷ 净值 = 份额          （净值取「快照日期」当天的）
+        市值 ÷ 收盘价 = 份额        （收盘价取「快照日期」当天或之前最近一天）
         市值 − 持有收益 = 成本金额
         成本金额 ÷ 份额 = 成本价
 
     这样录完之后，程序显示的市值与持有收益与你 App 上的一致，
-    之后的净值更新会自动带来正确的盈亏变化。
+    之后的行情更新会自动带来正确的盈亏变化。
+
+    ETF-only 后场外基金已停用：资产类型只解析为 stock / etf / index，
+    解析成 fund 或取不到日线收盘价的条目一律跳过（不再读 fund_nav）。
 
 用法::
 
@@ -21,8 +24,8 @@
 快照文件格式（最小字段：code / value；gain 可选，缺省视为 0）::
 
     [
-      {"code": "009267", "name": "广发双债添利债券E", "value": 101882.05, "gain": 731.63},
-      {"code": "018846", "name": "华泰保兴尊睿6个月持有债券发起A", "value": 12268.83, "gain": -7.50}
+      {"code": "510300", "name": "沪深300ETF", "value": 101882.05, "gain": 731.63},
+      {"code": "600519", "name": "贵州茅台", "value": 12268.83, "gain": -7.50}
     ]
 """
 
@@ -42,52 +45,61 @@ from app.db import get_engine, read_df, transaction, upsert  # noqa: E402
 from app.models import instruments, portfolio  # noqa: E402
 
 
-def nav_on(engine, code: str, day: date) -> tuple[float, date] | None:
-    """取某基金在指定日期（或之前最近一天）的单位净值。"""
+def close_on(
+    engine, code: str, day: date, asset_type: str
+) -> tuple[float, date] | None:
+    """取某标的在指定日期（或之前最近一天）的日线收盘价。
+
+    **必须带 asset_type 过滤**：同一代码可以是股票也可以是指数/ETF
+    （000905 的 none 是指数、qfq 是厦门港务股票），只按 code 取会把两套
+    价格混在一起。口径不限 adjust：快照期的任何复权价都能折算份额，
+    但同一代码不同 adjust 只取一条最新行。
+    """
     from sqlalchemy import text
 
     frame = read_df(
         text(
             """
-            SELECT unit_nav, nav_date FROM fund_nav
-            WHERE code = :code AND nav_date <= :day AND unit_nav IS NOT NULL
-            ORDER BY nav_date DESC LIMIT 1
+            SELECT close, trade_date FROM daily_bars
+            WHERE code = :code AND asset_type = :asset_type
+              AND trade_date <= :day AND close IS NOT NULL
+            ORDER BY trade_date DESC LIMIT 1
             """
         ),
-        {"code": code, "day": day},
+        {"code": code, "asset_type": asset_type, "day": day},
         engine=engine,
     )
     if frame.empty:
         return None
-    nav = float(frame.iloc[0]["unit_nav"])
-    nav_date = frame.iloc[0]["nav_date"]
-    if hasattr(nav_date, "date"):
-        nav_date = nav_date.date()
-    return nav, nav_date
+    price = float(frame.iloc[0]["close"])
+    trade_date = frame.iloc[0]["trade_date"]
+    if hasattr(trade_date, "date"):
+        trade_date = trade_date.date()
+    return price, trade_date
 
 
-def display_nav(engine, code: str, day: date) -> tuple[float, date] | None:
-    """取某基金最新净值（用于校验份额是否与实际相符）。"""
+def latest_close(engine, code: str, asset_type: str) -> tuple[float, date] | None:
+    """取某标的最新日线收盘价（用于校验份额是否与实际相符）。"""
     from sqlalchemy import text
 
     frame = read_df(
         text(
             """
-            SELECT unit_nav, nav_date FROM fund_nav
-            WHERE code = :code AND unit_nav IS NOT NULL
-            ORDER BY nav_date DESC LIMIT 1
+            SELECT close, trade_date FROM daily_bars
+            WHERE code = :code AND asset_type = :asset_type AND close IS NOT NULL
+            ORDER BY trade_date DESC LIMIT 1
             """
         ),
-        {"code": code},
+        {"code": code, "asset_type": asset_type},
         engine=engine,
     )
     if frame.empty:
         return None
-    nav = float(frame.iloc[0]["unit_nav"])
-    nav_date = frame.iloc[0]["nav_date"]
-    if hasattr(nav_date, "date"):
-        nav_date = nav_date.date()
-    return nav, nav_date
+    price = float(frame.iloc[0]["close"])
+    trade_date = frame.iloc[0]["trade_date"]
+    if hasattr(trade_date, "date"):
+        trade_date = trade_date.date()
+    return price, trade_date
 
 
 def market_of(code: str, asset_type: str) -> str:
@@ -110,7 +122,7 @@ def market_of(code: str, asset_type: str) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser(description="按持仓快照录入持仓")
     parser.add_argument("--snapshot", required=True, help="快照 JSON 文件路径")
-    parser.add_argument("--date", required=True, help="快照日期 YYYY-MM-DD（用该日净值折算份额）")
+    parser.add_argument("--date", required=True, help="快照日期 YYYY-MM-DD（用该日收盘价折算份额）")
     parser.add_argument("--target-weight", type=float, default=None, help="统一设置目标权重（可选）")
     parser.add_argument("--dry-run", action="store_true", help="只计算不写库")
     parser.add_argument(
@@ -130,7 +142,7 @@ def main() -> int:
     engine = get_engine(settings)
 
     print(f"快照日期：{snapshot_date}    条目数：{len(rows)}")
-    print(f"{'代码':8s} {'名称':26s} {'市值':>10s} {'净值日':11s} {'净值':>8s} {'份额':>12s} {'成本价':>8s} {'校验市值':>10s}")
+    print(f"{'代码':8s} {'名称':26s} {'市值':>10s} {'价格日':11s} {'收盘价':>8s} {'份额':>12s} {'成本价':>8s} {'校验市值':>10s}")
     print("-" * 116)
 
     payload: list[dict] = []
@@ -143,30 +155,36 @@ def main() -> int:
             print(f"  跳过无效条目：{item}")
             continue
 
-        # 资产类型用项目 canonical 解析器（instruments -> 数据落在哪张表 ->
-        # 指数名 -> config 自选池）。早先直接用 `asset_type_of`，它**查不到
-        # 就返回 "stock"**——不在 config 四张列表里的场外基金会被登记成股票，
-        # market 写错、之后按股票口径去同步日线，永远同步不到。
+        # 资产类型用项目 canonical 解析器（instruments -> daily_bars 探测 ->
+        # 指数名 -> config 自选池）。ETF-only 后解析器只认场内资产：场外基金
+        # （fund）已停用，直接跳过，不再读 fund_nav 折算份额。
         from app.analysis.prices import resolve_asset_type
 
         asset_type = resolve_asset_type(settings, code)
-        if asset_type not in ("fund", "etf", "stock", "index"):
-            asset_type = "fund"
-
-        found = nav_on(engine, code, snapshot_date)
-        if found is None:
-            print(f"{code:8s} {name[:24]:26s} 库里没有 {snapshot_date} 之前的净值，请先 sync 该基金")
+        if asset_type == "fund":
+            print(f"{code:8s} {name[:24]:26s} 场外基金已停用（ETF-only），跳过")
             continue
-        nav, nav_date = found
-        shares = value / nav
+        if asset_type not in ("etf", "stock", "index"):
+            print(f"{code:8s} {name[:24]:26s} 无法判定资产类型（{asset_type}），跳过")
+            continue
+
+        found = close_on(engine, code, snapshot_date, asset_type)
+        if found is None:
+            print(
+                f"{code:8s} {name[:24]:26s} 库里没有 {snapshot_date} 之前的日线收盘价"
+                f"（asset_type={asset_type}），请先 sync 该标的"
+            )
+            continue
+        price, price_date = found
+        shares = value / price
         cost_price = (value - gain) / shares if shares else 0.0
 
-        # 用当前最新净值反算市值，确认份额是否合理（帮用户发现抄错数字）
-        latest = display_nav(engine, code, snapshot_date)
+        # 用最新收盘价反算市值，确认份额是否合理（帮用户发现抄错数字）
+        latest = latest_close(engine, code, asset_type)
         check = shares * latest[0] if latest else 0.0
 
         print(
-            f"{code:8s} {name[:24]:26s} {value:10.2f} {str(nav_date):11s} {nav:8.4f} "
+            f"{code:8s} {name[:24]:26s} {value:10.2f} {str(price_date):11s} {price:8.4f} "
             f"{shares:12.2f} {cost_price:8.4f} {check:10.2f}"
         )
 

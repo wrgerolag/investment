@@ -8,7 +8,7 @@
 2. 用交易日历算出 `(last_date, today]` 里**缺的交易日**（只补缺口，不全量重拉）
 3. 按缺口区间向数据源请求 → 归一化 → `ON CONFLICT DO UPDATE` 幂等写入
 4. 写成功后把 `last_date` 推进到本次检查到的最新交易日
-5. 若区间内**确实没有数据**（停牌/未上市/基金未更新）：
+5. 若区间内**确实没有数据**（停牌/未上市/尚未披露）：
    久远缺口推进 `last_date` 并留原因；**最后一个交易日的披露延迟不推进**，
    水位停在它之前，靠 `last_attempt_at` 节流后重试，避免把该日永久跳过。
 6. 单个标的失败不影响其他标的；失败时 `retry_count += 1` 并保留水位
@@ -31,7 +31,7 @@ from app.data.calendar import TradingCalendar, get_calendar
 from app.data.sources import DailyBar, SourceRegistry, build_registry, data_type_of
 from app.data.tradable import is_bse_stock
 from app.db import get_engine, upsert
-from app.models import daily_bars, fund_nav, instruments, sync_state
+from app.models import daily_bars, instruments, sync_state
 
 #: `sync_state` 里没有记录时的默认最终确认点位（不要无限往前推）
 DEFAULT_WATERMARK = "qfq"
@@ -50,7 +50,6 @@ _DATA_TYPE_ASSET = {
     "etf_daily": "etf",
     "etf_deepen": "etf",
     "index_daily": "index",
-    "fund_nav": "fund",
 }
 
 #: instruments.asset_type -> sync_state.data_type（任务键与冷却快照对齐）
@@ -58,7 +57,6 @@ _ASSET_DATA_TYPE = {
     "stock": "stock_daily",
     "etf": "etf_daily",
     "index": "index_daily",
-    "fund": "fund_nav",
 }
 
 #: **连续失败多少次后先跳过该标的**（避免每天在永远拿不到数据的标的上白跑）。
@@ -459,7 +457,7 @@ class DataSynchronizer:
 
         Args:
             as_of: 模拟「今天」（测试用）。
-            only: 只同步某类资产 stock/etf/fund/index。
+            only: 只同步某类资产 stock/etf/index。
             codes: 只同步指定代码（与 only 共同过滤）。
             force: True 时忽略水位，从 start_date 重新拉取（修复历史数据用）。
             since: **历史起点下限**（None = 用配置的 `start_date`）。
@@ -476,8 +474,8 @@ class DataSynchronizer:
                 即可覆盖全部 A 股而不必把 5,500 个代码塞进 config.yaml。
             reset_backoff: 手动刷新时把「连续失败退避」清零。
                 `_sync_one` 对 retry_count >= 3 的标的直接 skipped；用户点
-                「立即刷新」不带 force 时会永远跳过（实测 8 只自选基金全部
-                skipped、fund_nav 停在 10-21）。force=True 会重拉全部历史，
+                「立即刷新」不带 force 时会永远跳过（实测 8 只标的全被
+                skipped、水位停在 10-21）。force=True 会重拉全部历史，
                 代价太大；这里只清退避计数，仍按水位增量。
         """
         if since is not None and since > self.settings.start:
@@ -489,13 +487,18 @@ class DataSynchronizer:
 
         target = self.target_date(as_of)
         report = SyncReport(target_date=target)
+        if only == "fund":
+            # 场外基金已停用（ETF-only）：上层若仍点名同步 fund（如
+            # 分析层的历史调用），直接返回空简报，不当成错误。
+            logger.warning("场外基金已停用（ETF-only），跳过 only=fund 的同步请求")
+            return report
         logger.info(
             f"开始增量同步：目标交易日 {target}，数据源优先级 {[s.name for s in self.registry.sources]}"
         )
 
         jobs = self._build_jobs(only=only, codes=codes, include_instruments=all_instruments)
         if not jobs:
-            logger.warning("自选池为空，没有需要同步的标的。请先执行 add-stock / add-fund 或编辑 config.yaml")
+            logger.warning("自选池为空，没有需要同步的标的。请先执行 add-stock / add-etf 或编辑 config.yaml")
             return report
 
         if reset_backoff:
@@ -633,23 +636,17 @@ class DataSynchronizer:
 
         # 请求区间：从第一个缺口到目标日（一次请求覆盖整段，避免逐日拉取）
         fetch_start, fetch_end = missing[0], missing[-1]
-        if asset_type == "fund":
-            fetch_result = self.registry.fetch_fund_nav(code, fetch_start, fetch_end)
-            rows: list[dict[str, Any]] = [nav.to_row() for nav in fetch_result.navs]
-            table = fund_nav
-            conflict = ["code", "nav_date"]
-        else:
-            source_symbol = self._source_symbol(code, asset_type)
-            fetch_result = self.registry.fetch_daily_bars(
-                source_symbol or code, fetch_start, fetch_end, asset_type=asset_type, adjust=adjust
-            )
-            if source_symbol:
-                # 源按 sh000016 取数，落库仍用内部代码 1B0016，避免与股票/基金 000016 混行
-                for bar in fetch_result.bars:
-                    bar.code = code
-            rows = self._bar_rows(fetch_result.bars, adjust, asset_type)
-            table = daily_bars
-            conflict = ["code", "trade_date", "adjust"]
+        source_symbol = self._source_symbol(code, asset_type)
+        fetch_result = self.registry.fetch_daily_bars(
+            source_symbol or code, fetch_start, fetch_end, asset_type=asset_type, adjust=adjust
+        )
+        if source_symbol:
+            # 源按 sh000016 取数，落库仍用内部代码 1B0016，避免与其它标的 000016 混行
+            for bar in fetch_result.bars:
+                bar.code = code
+        rows = self._bar_rows(fetch_result.bars, adjust, asset_type)
+        table = daily_bars
+        conflict = ["code", "trade_date", "adjust"]
 
         result.fetched = len(rows)
         result.source = fetch_result.source
@@ -673,7 +670,7 @@ class DataSynchronizer:
             # 回填历史日期时，as_of 在过去，但缺口本身依然可能很新。
             #
             # a) 缺口里有**最近**（NO_DATA_RECENT_DAYS 天内）的交易日 -> 极可能是
-            #    「数据源尚未披露」（例如基金当日净值要到晚上才更新）。这时水位只推进到
+            #    「数据源尚未披露」（例如当日行情要到收盘后才更新）。这时水位只推进到
             #    缺口前一天，下次运行会自然重试；代价是连续几天拉不到时重复请求这 1 天，
             #    成本极低，却能保证不漏数据。
             # b) 缺口全是**较早**的交易日 -> 判定为停牌/退市/未上市，推进水位并留痕，
@@ -683,7 +680,7 @@ class DataSynchronizer:
             result.status = "no_data"
             reason = (
                 fetch_result.error_summary()
-                or f"{fetch_start} ~ {fetch_end} 区间内数据源无该标的记录（停牌/未上市/基金未更新）"
+                or f"{fetch_start} ~ {fetch_end} 区间内数据源无该标的记录（停牌/未上市/尚未披露）"
             )
             result.error = reason
 
@@ -697,7 +694,7 @@ class DataSynchronizer:
                     watermark = stored_max
                 note = f"无数据：{reason}；缺口含最近交易日 {recent_gap[-1]}，水位保持在 {watermark} 以便下次重试"
                 # 这是「主动保持水位等披露」，不是失败：用 note 留痕但不累加退避计数，
-                # 否则基金净值连续延迟 3 天就被退避闸门永久跳过（实测 000411）。
+                # 否则当日行情连续延迟 3 天就被退避闸门永久跳过（实测 000411）。
                 self._advance_watermark(code, data_type, adjust, watermark, error=None, note=note, no_data=True)
                 result.watermark = watermark
                 result.watermark_advanced = False
@@ -734,11 +731,8 @@ class DataSynchronizer:
         #   * 只差最后一个交易日（数据源当日披露延迟）-> **不推进**，水位停在它之前
         #   * 缺尾多天 -> 水位只推进到真正有数据的地方，下次继续补，避免中间被跳过
         # ------------------------------------------------------------------
-        date_key = "nav_date" if asset_type == "fund" else "trade_date"
-        fetched_dates = {row[date_key] for row in rows if isinstance(row.get(date_key), date)}
-        covered = set(fetched_dates) | self._existing_dates(
-            table, code, date_key, adjust if table is daily_bars else None, missing
-        )
+        fetched_dates = {row["trade_date"] for row in rows if isinstance(row.get("trade_date"), date)}
+        covered = set(fetched_dates) | self._existing_dates(table, code, "trade_date", adjust, missing)
         tail_missing = [d for d in missing if d not in covered]
         latest_in_data = max(fetched_dates) if fetched_dates else None
 
@@ -751,18 +745,14 @@ class DataSynchronizer:
             gap_start, gap_end = min(interior), max(interior)
             patch_rows: list[dict[str, Any]] = []
             try:
-                if asset_type == "fund":
-                    patch = self.registry.fetch_fund_nav(code, gap_start, gap_end)
-                    patch_rows = [nav.to_row() for nav in patch.navs]
-                else:
-                    patch_symbol = self._source_symbol(code, asset_type)
-                    patch = self.registry.fetch_daily_bars(
-                        patch_symbol or code, gap_start, gap_end, asset_type=asset_type, adjust=adjust
-                    )
-                    if patch_symbol:
-                        for bar in patch.bars:
-                            bar.code = code
-                    patch_rows = self._bar_rows(patch.bars, adjust, asset_type)
+                patch_symbol = self._source_symbol(code, asset_type)
+                patch = self.registry.fetch_daily_bars(
+                    patch_symbol or code, gap_start, gap_end, asset_type=asset_type, adjust=adjust
+                )
+                if patch_symbol:
+                    for bar in patch.bars:
+                        bar.code = code
+                patch_rows = self._bar_rows(patch.bars, adjust, asset_type)
             except Exception as exc:  # noqa: BLE001 - 补拉失败不能当作「源确实没有」
                 logger.warning(f"{code} 内部缺口 {gap_start}~{gap_end} 定向补拉失败：{exc}")
             else:
@@ -779,7 +769,7 @@ class DataSynchronizer:
                 result.written = written
                 result.fetched += len(patch_rows)
                 fetched_dates |= {
-                    row[date_key] for row in patch_rows if isinstance(row.get(date_key), date)
+                    row["trade_date"] for row in patch_rows if isinstance(row.get("trade_date"), date)
                 }
                 covered |= fetched_dates
                 logger.info(f"{code} 内部缺口 {gap_start}~{gap_end} 定向补拉命中 {len(patch_rows)} 行")
@@ -803,8 +793,8 @@ class DataSynchronizer:
             if hole_note:
                 logger.warning(f"{code} {hole_note}；水位推进到 {target}")
         elif len(blocking) == 1 and blocking[0] == missing[-1]:
-            # 只差**最后一个**交易日：这是数据源正常的披露延迟（例如基金当日净值
-            # 要到晚上才更新）。**水位必须停在它之前**：一旦推进到 target，这一天
+            # 只差**最后一个**交易日：这是数据源正常的披露延迟（例如当日行情
+            # 要到收盘后才更新）。**水位必须停在它之前**：一旦推进到 target，这一天
             # 就再也不会被增量请求，后续交易日入库后会变成永久内部空洞。
             # 用 `last_attempt_at` 做节流，避免同一天内重复请求同一个未披露日。
             watermark = self.calendar.latest_open_on_or_before(
@@ -946,19 +936,14 @@ class DataSynchronizer:
     # -- sync_state 维护 ----------------------------------------------------
 
     def _stored_max_date(self, code: str, data_type: str, adjust: str | None) -> date | None:
-        """库内该标的已存行情/净值的最大日期（用于禁止水位写回起始日）。"""
+        """库内该标的已存行情的最大日期（用于禁止水位写回起始日）。"""
         with self.engine.connect() as conn:
-            if data_type == "fund_nav":
-                value = conn.execute(
-                    select(func.max(fund_nav.c.nav_date)).where(fund_nav.c.code == code)
-                ).scalar()
-            else:
-                value = conn.execute(
-                    select(func.max(daily_bars.c.trade_date)).where(
-                        daily_bars.c.code == code,
-                        daily_bars.c.adjust == (adjust or "qfq"),
-                    )
-                ).scalar()
+            value = conn.execute(
+                select(func.max(daily_bars.c.trade_date)).where(
+                    daily_bars.c.code == code,
+                    daily_bars.c.adjust == (adjust or "qfq"),
+                )
+            ).scalar()
         return value if isinstance(value, date) else None
 
     def _should_throttle_disclosure(
@@ -1016,7 +1001,7 @@ class DataSynchronizer:
 
         ⚠️ 反过来，**成功路径也不能累加**。早先「披露延迟」等分支把说明
         当 `error` 传进来，于是天天成功的标的 `retry_count` 一路涨到 3 被
-        退避闸门永久跳过（实测 000411 净值卡在 11-13）。
+        退避闸门永久跳过（实测 000411 日线卡在 11-13）。
         """
         from sqlalchemy.dialects.postgresql import insert as pg_insert
 
@@ -1197,6 +1182,11 @@ class DataSynchronizer:
 
         return adjust_for_asset(asset_type, self.settings.strategy.adjust)
 
+    #: 可同步的资产类型（ETF-only 后场外基金已停用）。
+    #: `instruments` 若残留 fund 行，`data_type_of("fund")` 会直接 raise，
+    #: 所以任务组装阶段就要按白名单过滤，而不是等执行时炸。
+    _SYNC_ASSET_TYPES = frozenset({"stock", "etf", "index"})
+
     def _build_jobs(
         self,
         *,
@@ -1224,7 +1214,6 @@ class DataSynchronizer:
         groups = {
             "stock": watch.stocks,
             "etf": watch.etfs,
-            "fund": watch.funds,
             "index": watch.indices,
         }
         wanted = {normalize_code(c) for c in codes} if codes else None
@@ -1264,6 +1253,8 @@ class DataSynchronizer:
                     ).all()
                 for code_raw, asset_type_raw in rows:
                     asset_type = str(asset_type_raw)
+                    if asset_type not in self._SYNC_ASSET_TYPES:
+                        continue
                     if only and asset_type != only:
                         continue
                     key = (normalize_code(str(code_raw)), asset_type)
@@ -1284,6 +1275,8 @@ class DataSynchronizer:
                 ).all()
             for code_raw, asset_type_raw in rows:
                 asset_type = str(asset_type_raw)
+                if asset_type not in self._SYNC_ASSET_TYPES:
+                    continue
                 if only and asset_type != only:
                     continue
                 code = normalize_code(str(code_raw))
@@ -1406,7 +1399,7 @@ class DataSynchronizer:
         Args:
             fetch_names: 是否联网补全中文名。默认 False —— 名称查询要走数据源、
                 慢且可能在东财接口不可用时反复重试，**不应该拖慢每次同步**。
-                名称通常由 `add-stock` / `add-fund` 时补一次即可；
+                名称通常由 `add-stock` / `add-etf` 时补一次即可；
                 已有记录的名称不会被空值覆盖。
             names: 调用方**已经拉好**的 `代码 -> 名称` 映射（优先于前两者）。
 
@@ -1418,18 +1411,16 @@ class DataSynchronizer:
             names_by_type: **按资产类型分开**的名称映射 `{asset_type: {code: name}}`。
 
                 ⚠️ 优先用这个参数而不是 `names`。原因是**代码空间会冲突**：
-                A 股代码是 6 位数字，基金代码也是 6 位数字——
-                `000001` 既是"平安银行"（股票）也是"华夏成长混合"（基金）。
-                把三类名录合并成一个 dict 时，后拉的那类会覆盖前一类，
-                于是 `instruments` 里股票的名字被基金名字污染。实测踩到过：
-                平安银行被写成了华夏成长混合。
+                A 股、ETF 与指数的代码都是 6 位数字——
+                `000001` 既是"平安银行"（股票）也是"上证指数"（指数）。
+                把多类名录合并成一个 dict 时，后写的类型会覆盖前一类，
+                于是 `instruments` 里的名字可能被另一类污染。
         """
         rows: list[dict[str, Any]] = []
         watch = self.settings.watchlist
         groups = {
             "stock": watch.stocks,
             "etf": watch.etfs,
-            "fund": watch.funds,
             "index": watch.indices,
         }
         provided_flat = dict(names or {})
@@ -1494,7 +1485,7 @@ class DataSynchronizer:
     def _known_names(self) -> dict[tuple[str, str], str]:
         """读取库里已有的名称，**按 (asset_type, code) 区分**。
 
-        为什么不能只按 code：A 股 / 基金 / 指数共用 6 位代码空间，
+        为什么不能只按 code：A 股 / ETF / 指数共用 6 位代码空间，
         `000905` 既是"中证500"（指数）也是"厦门港务"（股票）。
         早先返回扁平 dict，最后一次写入的名字会覆盖其它类型——
         实测指数行被写成"厦门港务"，行情页下拉框与标题都显示错误名称。
@@ -1554,8 +1545,6 @@ class DataSynchronizer:
 
     @staticmethod
     def _market_of(code: str, asset_type: str) -> str:
-        if asset_type == "fund":
-            return "OF"
         if asset_type == "index":
             return "SH" if code.startswith("000") else "SZ"
         if asset_type == "etf":
@@ -1649,7 +1638,7 @@ def _chunks(rows: Sequence[dict[str, Any]], size: int) -> Iterable[list[dict[str
 def execution_layer_codes(engine: Engine) -> list[tuple[str, str]]:
     """执行层标的：持仓 ∪ 在途条件单 ∪ 模拟仓持仓 ∪ 模拟仓在途条件单。
 
-    这些标的的**最新日线/净值直接决定触发价、止损、止盈与数量**，
+    这些标的的**最新日线直接决定触发价、止损、止盈与数量**，
     不能依赖「用户恰好把它加进 watchlist」。新鲜度硬闸与每日同步范围共用这一份名单，
     避免两处各抄一套口径。查不到就返回空（不阻断同步、不让横幅 500）。
     """
@@ -1671,7 +1660,7 @@ def execution_layer_codes(engine: Engine) -> list[tuple[str, str]]:
                 for code_raw, asset_type_raw in conn.execute(stmt).all():
                     code = normalize_code(str(code_raw or ""))
                     asset_type = str(asset_type_raw or "stock")
-                    if not code or asset_type not in ("stock", "etf", "fund", "index"):
+                    if not code or asset_type not in ("stock", "etf", "index"):
                         continue
                     key = (code, asset_type)
                     if key in seen:

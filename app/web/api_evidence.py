@@ -447,30 +447,17 @@ def _positions_with_prices(settings: Any, positions: list[dict[str, Any]]) -> li
             continue
         params = {f"c{i}": code for i, code in enumerate(codes)}
         names = ", ".join(f":{key}" for key in params)
-        if kind == "fund":
-            frame = read_df(
-                text(
-                    f"""
-                    SELECT DISTINCT ON (code) code, unit_nav AS price, nav_date AS price_date
-                    FROM fund_nav WHERE code IN ({names})
-                    ORDER BY code, nav_date DESC
-                    """  # noqa: S608 - 占位符由本函数生成，值全部走参数
-                ),
-                params,
-                engine=engine,
-            )
-        else:
-            frame = read_df(
-                text(
-                    f"""
-                    SELECT DISTINCT ON (code) code, close AS price, trade_date AS price_date
-                    FROM daily_bars WHERE asset_type = :kind AND code IN ({names})
-                    ORDER BY code, trade_date DESC
-                    """  # noqa: S608 - 同上
-                ),
-                {**params, "kind": kind},
-                engine=engine,
-            )
+        frame = read_df(
+            text(
+                f"""
+                SELECT DISTINCT ON (code) code, close AS price, trade_date AS price_date
+                FROM daily_bars WHERE asset_type = :kind AND code IN ({names})
+                ORDER BY code, trade_date DESC
+                """  # noqa: S608 - 占位符由本函数生成，值全部走参数
+            ),
+            {**params, "kind": kind},
+            engine=engine,
+        )
         for record in frame.to_dict("records"):
             prices[(str(record["code"]), kind)] = {
                 "price": float(record["price"]),
@@ -514,7 +501,7 @@ def _universe_members(settings: Any, codes: list[str]) -> list[dict[str, Any]]:
             f"""
             SELECT DISTINCT ON (code) code, name, asset_type, category
             FROM universe WHERE code IN ({names})
-            ORDER BY code, array_position(ARRAY['stock','etf','index','fund'], asset_type)
+            ORDER BY code, array_position(ARRAY['stock','etf','index'], asset_type)
             """  # noqa: S608 - 占位符由本函数生成，值全部走参数
         ),
         params,

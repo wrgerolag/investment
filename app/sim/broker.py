@@ -38,21 +38,13 @@ from app.data.risk_names import is_delisting_name
 
 
 def fund_share_class(name: str | None) -> str:
-    """从基金名称末尾识别份额类别（A/C/E），识别不到按 A 类处理（L-5）。
+    """**已停用（ETF-only）**：保留空实现，仅为兼容旧调用方。
 
-    例子：
-        南方标普红利低波50ETF联接A -> A
-        广发双债添利债券E         -> E
-        某某成长混合C类           -> C
-        某某纯债基金              -> A（保守按有申购费的 A 类）
+    app.analysis.plan_tracking 仍从这里导入并把结果传给 compute_fees 的
+    share_class=；场外申购费分支删除后该参数不再参与计算，所以恒返回空串。
+    P5 清理调用方后可整函数删除。
     """
-    if not name:
-        return "A"
-    text = str(name).strip().replace("（", "(").replace("）", ")").replace(" ", "").upper()
-    if text.endswith("类") and len(text) >= 2:
-        text = text[:-1]
-    last = text[-1:] if text else ""
-    return last if last in ("A", "C", "E") else "A"
+    return ""
 
 
 @dataclass
@@ -62,53 +54,41 @@ class TradingCostSettings:
     Attributes:
         stock_commission_rate: 股票佣金费率。用户提供 0.000085540。
         etf_commission_rate: ETF 佣金费率。用户提供 0.0001。
-        stock_min_commission / etf_min_commission / fund_min_commission:
+        stock_min_commission / etf_min_commission:
             最低佣金**按资产类型分开**，因为券商规则不同（用户口径）：
-              * 场外基金 —— **免五**（申购/赎回按比例收费，无最低佣金）
               * 股票 —— **不免五**，单笔不足 5 元按 5 元收
               * ETF —— 默认按**免五**处理（`etf_min_commission=0.0`）；
                 若你的券商对 ETF 也不免五，把它调成 5.0 即可
             用单一 min_commission 表达不了这个差别会算错成本。
         min_commission: 兜底值（资产类型未单独指定时使用）。
         stamp_tax_rate: 印花税，**仅卖出**收取。默认 0.0005
-            （2023-08-28 起由 0.001 减半为 0.0005）。ETF 与基金**免征**。
+            （2023-08-28 起由 0.001 减半为 0.0005）。ETF **免征**。
         transfer_fee_rate: 过户费，双边收取，默认 0.00001。仅股票收取。
         slippage_rate: 滑点，买入按 `价格*(1+滑点)`、卖出按 `价格*(1-滑点)`。
             默认 0.0005（5 个基点），保守估计。
-        fund_purchase_rate: 场外基金 A 类/未标注类别的申购费（买入即收）。
-        fund_purchase_rate_c / fund_purchase_rate_e: C/E 类申购费（L-5）。
-            份额类别从基金名称末尾识别；C/E 类通常不收申购费、改收销售服务费，
-            继续用 A 类 0.15% 会系统性高估成本。
-        fund_redemption_rate: **短期**赎回费率（持有不足 free_after_days 天时）。
-        fund_redemption_free_days: 持有满这么多**自然日**后赎回免费。
-            用户口径："卖岀的话是持有一段时间就可以不用手续费了"。
-            A 股场外基金普遍是"持有满 7 天费率降到 0.5%、满 30 天降到 0.1%、
-            满 1~2 年免赎回费"，各家不同，所以做成配置项而不是写死。
-            保守默认 30 天（宁可高估成本）。
+        （场外基金申赎费 fund_purchase_rate* / fund_redemption_* 已停用：
+        仅为 app/config.py 旧配置与 to_cost_settings() 兼容保留字段，
+        不再参与任何费用计算。）
     """
 
     stock_commission_rate: float = 0.000085540
     etf_commission_rate: float = 0.0001
     min_commission: float = 0.0
-    #: 分资产类型的最低佣金（用户口径：**基金与 ETF 都免五**、股票不免五）
+    #: 分资产类型的最低佣金（用户口径：**ETF 免五**、股票不免五）
     stock_min_commission: float = 5.0
     etf_min_commission: float = 0.0
-    fund_min_commission: float = 0.0
+    fund_min_commission: float = 0.0  # 场外基金已停用，仅 config.py 兼容
     stamp_tax_rate: float = 0.0005
     transfer_fee_rate: float = 0.00001
     slippage_rate: float = 0.0005
-    #: 场外基金的申购/赎回费（按持有期分档太复杂，这里用一个固定上限估计）
-    fund_purchase_rate: float = 0.0015  # A 类/未标注
-    fund_purchase_rate_c: float = 0.0  # C 类通常免申购费
-    fund_purchase_rate_e: float = 0.0  # E 类（平台份额）通常免申购费
+    # ---- 场外基金申赎费参数：已停用（ETF-only），仅为旧配置兼容保留 ----
+    fund_purchase_rate: float = 0.0015
+    fund_purchase_rate_c: float = 0.0
+    fund_purchase_rate_e: float = 0.0
     fund_redemption_rate: float = 0.005
-    #: 持有满这么多自然日后赎回免费（用户口径：持有一段时间就不用手续费）
     fund_redemption_free_days: int = 30
-    #: 持有不足这么多自然日收惩罚性赎回费（监管要求 <7 天 ≥1.5%）
     fund_redemption_punitive_days: int = 7
-    #: 惩罚性赎回费率（短期频繁申赎的真实成本）
     fund_redemption_punitive_rate: float = 0.015
-    #: 场外基金是否有"最低佣金"（用户口径：免五 -> False）
     fund_has_min_commission: bool = False
     #: 单日成交额参与率上限（0.10 = 最多吃掉当日成交额的 10%）。
     #
@@ -120,52 +100,29 @@ class TradingCostSettings:
 
     def commission_rate(self, asset_type: str) -> float:
         """按资产类型取佣金费率。"""
-        if asset_type in ("etf", "fund", "index"):
+        if asset_type in ("etf", "index"):
             return self.etf_commission_rate
         return self.stock_commission_rate
 
     def min_commission_for(self, asset_type: str) -> float:
-        """按资产类型取最低佣金（用户口径：基金与 ETF 默认免五；股票不免五）。"""
-        if asset_type == "fund":
-            return 0.0 if not self.fund_has_min_commission else self.fund_min_commission
+        """按资产类型取最低佣金（用户口径：ETF 默认免五；股票不免五）。"""
         if asset_type == "etf":
             return self.etf_min_commission
         if asset_type == "stock":
             return self.stock_min_commission
         return self.min_commission
 
-    def fund_purchase_rate_for(self, share_class: str = "") -> float:
-        """按份额类别取申购费率（L-5）。未识别/未知类别按 A 类保守处理。"""
-        cls = str(share_class or "").strip().upper()
-        if cls == "C":
-            return self.fund_purchase_rate_c
-        if cls == "E":
-            return self.fund_purchase_rate_e
-        return self.fund_purchase_rate
-
     def fund_redemption_rate_for(self, holding_days: int | None) -> float:
-        """按持有天数取赎回费率（三档：惩罚 / 短期 / 免费）。
+        """**已停用（ETF-only）**：场外赎回费已随迁移删除，调用即报错。
 
-        为什么必须看持有期：一直按 0.5% 收会**严重高估长持成本**。
-        用户持仓里 009267 已持有数年，实盘赎回很可能免费，
-        而模型一直按 0.5% 扣——这会让"长期持有"看起来比实际贵得多。
-
-        反过来，持有 <7 天的惩罚性赎回费（监管要求 ≥1.5%）也不能漏：
-        漏掉它会**低估短期换手成本**，让频繁申赎的策略期望虚高。
-
-        Args:
-            holding_days: 持有自然日数；None 表示未知（按短期费率，保守）。
+        app/analysis/backtest.py 的场外 IRR 死分支仍引用本方法，保留函数名
+        只为旧代码在 import 期不报 AttributeError；P5 清理调用方后删除。
         """
-        if holding_days is not None:
-            if holding_days < self.fund_redemption_punitive_days:
-                return self.fund_redemption_punitive_rate
-            if holding_days >= self.fund_redemption_free_days:
-                return 0.0
-        return self.fund_redemption_rate
+        raise RuntimeError("场外基金已停用（ETF-only）")
 
     def is_stamp_tax_exempt(self, asset_type: str) -> bool:
-        """ETF 与场外基金免征印花税。"""
-        return asset_type in ("etf", "fund", "index")
+        """ETF 免征印花税。"""
+        return asset_type in ("etf", "index")
 
 
 @dataclass
@@ -209,40 +166,18 @@ def compute_fees(
         side: buy / sell。
         price: 参考价（通常用收盘价）。
         shares: 份数。
-        asset_type: stock / etf / fund / index。
-        holding_days: **场外基金专用**——持有自然日数。
-            赎回费按它决定（持够 `fund_redemption_free_days` 天则免费）。
-            其它资产类型忽略此参数。
-        share_class: 场外基金份额类别（A/C/E），决定申购费率；其它类型忽略。
+        asset_type: stock / etf / index。
+        holding_days / share_class: **已停用（ETF-only）**——场外基金申赎费
+            删除后不再参与计算，仅为 app/analysis 侧旧调用保留形参。
 
     Returns:
         (含滑点的实际成交价, 费用明细)。
     """
     slip = costs.slippage_rate * price
-    # 场外基金按**未知价法**成交（当日净值），没有买卖价差——
-    # 对它套 5bp 滑点是无依据的人为缓冲（L-5），会让长期定投的
-    # 成本被系统性高估。
-    if asset_type == "fund":
-        slip = 0.0
     fill_price = price + slip if side == "buy" else price - slip
 
     gross = fill_price * shares
     fee = FeeBreakdown(gross=gross, slippage_cost=abs(slip * shares))
-
-    if asset_type == "fund":
-        # 场外基金不是"佣金"，是申购费/赎回费，且**免五**（按比例收）。
-        # 赎回费按持有期：持够久免费——一直按 0.5% 收会严重高估长持成本。
-        if side == "buy":
-            # L-5：按 A/C/E 份额类别取申购费率；C/E 类通常免申购费。
-            # 口径：gross = 净值×份额 = **净申购额**，申购费 = 净额×费率。
-            # `plan_buy` 已按 (1+费率) 折算份数，所以从总预算看实际费率是
-            # r/(1+r)，与"总申购金额含费"的场外基金口径一致，不存在重复高估。
-            fee.commission = gross * costs.fund_purchase_rate_for(share_class)
-        else:
-            rate_fund = costs.fund_redemption_rate_for(holding_days)
-            fee.commission = gross * rate_fund
-        fee.transfer_fee = 0.0
-        return fill_price, fee
 
     rate = costs.commission_rate(asset_type)
     fee.commission = max(costs.min_commission_for(asset_type), gross * rate)
@@ -314,10 +249,9 @@ class MarketSnapshot:
         涨跌停价」的 K 线——这是收紧。反之，收盘未封在极值（如盘中触及涨停
         后回落、收盘价低于当日最高）说明当日有对手盘成交，不按封板拒单。
 
-        L-4：阈值按板块取 `price_limit_pct`；场外基金/指数按净值申赎，
-        不套涨跌停（早先对基金套 10% 一字板会错误拒绝申赎）。
+        L-4：阈值按板块取 `price_limit_pct`；指数不套涨跌停。
         """
-        if self.asset_type in ("fund", "index"):
+        if self.asset_type == "index":
             return 0
         if self.prev_close is None or not self.close or not self.high or not self.low:
             return 0
@@ -404,9 +338,7 @@ class OrderGuard:
             side: buy / sell。
             sellable: **卖出专用**——当前可卖总份额。
                 用于判断这次是不是"清仓"。
-            asset_type: 资产类型。**场外基金不受整手约束**（H-8）——
-                按份额申赎，可以买/卖 3.7 份，精度到 0.01。
-                交易所规则（整手、tick）只套交易所标的。
+            asset_type: 资产类型。整手、tick 规则只套交易所标的。
 
         规则（A 股）：
             * 买入：向下取整到 100 的整数倍（不能超买，也不能买零股）
@@ -422,12 +354,6 @@ class OrderGuard:
         """
         if shares <= 0:
             return 0.0
-        if asset_type == "fund":
-            # 场外基金：按 0.01 份取整（与 plan_sell 的基金豁免对称）。
-            # 早先只有卖出侧豁免，买入侧照样 round_lot(100)——
-            # 2 万账户 5% 权重应申购 958.14 份，实买 900 份，
-            # 权重越小相对偏差越大，且"卖掉 3.7 份后永远买不回 3.7 份"。
-            return float(math.floor(shares * 100.0) / 100.0)
         if side == "sell":
             # 清仓：允许一次把零股卖完
             if sellable is not None and sellable > 0 and shares >= sellable - 1e-9:
@@ -486,21 +412,13 @@ class OrderGuard:
             return PlannedOrder(code=code, side="buy", shares=0.0, price=0.0, amount=0.0,
                                 reason=reason, rejected_reason=why)
         price = float(reference_price) if reference_price else float(snapshot.price)  # type: ignore[union-attr]
-        share_class = fund_share_class(snapshot.name)  # type: ignore[union-attr]
         fill_price, _ = compute_fees(
             side="buy", price=price, shares=1.0, asset_type=snapshot.asset_type,  # type: ignore[union-attr]
-            costs=self.costs, share_class=share_class,
+            costs=self.costs,
         )
         asset_type = snapshot.asset_type  # type: ignore[union-attr]
         # 预算 = 目标金额，但要留出费用空间：按**真实费率**折算可买份数。
-        # 早先对所有资产类型都用 commission_rate（基金走 0.01%），而成交阶段
-        # 实收 fund_purchase_rate（0.15%）——现金恰好等于目标金额时，
-        # 基金买单会以"现金不足"被丢弃，报错误导（H-8）。
-        # L-5：份额类别费率也必须参与预算，否则 C/E 类会被过度预留。
-        if asset_type == "fund":
-            cost_rate = 1.0 + self.costs.fund_purchase_rate_for(share_class)
-        else:
-            cost_rate = 1.0 + self.costs.commission_rate(asset_type)
+        cost_rate = 1.0 + self.costs.commission_rate(asset_type)
         budget = min(target_amount, cash)
         if budget < MIN_TRADE_AMOUNT:
             # 区分两种"钱不够"：账户现金本身就少，还是本次要买的份额太小。
@@ -514,7 +432,7 @@ class OrderGuard:
                                 ))
         shares = self.round_lot(budget / (fill_price * cost_rate), side="buy", asset_type=asset_type)
         if shares <= 0:
-            hint = f"不足 1 手（{LOT_SIZE} 份）" if asset_type != "fund" else "不足 0.01 份"
+            hint = f"不足 1 手（{LOT_SIZE} 份）"
             return PlannedOrder(code=code, side="buy", shares=0.0, price=fill_price, amount=0.0,
                                 reason=reason, rejected_reason=hint)
         # 流动性上限：最多吃掉当日成交额的固定比例，超出部分不成交。
@@ -561,28 +479,17 @@ class OrderGuard:
         price = float(reference_price) if reference_price else float(snapshot.price)  # type: ignore[union-attr]
         fill_price, _ = compute_fees(
             side="sell", price=price, shares=1.0, asset_type=snapshot.asset_type,  # type: ignore[union-attr]
-            costs=self.costs, share_class=fund_share_class(snapshot.name),  # type: ignore[union-attr]
+            costs=self.costs,
         )
-        asset_type = snapshot.asset_type  # type: ignore[union-attr]
-        if asset_type == "fund":
-            # **场外基金不受整手约束**：按份额申赎，可以卖 3.7 份。
-            # 对它套用 A 股整手规则会凭空拒掉大量合法赎回。
-            # 精度与买入侧统一到 0.01 份（H-8）。
-            shares = min(float(shares_wanted), sellable)
-            shares = math.floor(shares * 100.0) / 100.0
-        else:
-            # 交易所标的：卖出须整手，只有清仓才允许卖零股。
-            shares = min(self.round_lot(shares_wanted, side="sell", sellable=sellable), sellable)
+        # 卖出须整手，只有清仓才允许卖零股。
+        shares = min(self.round_lot(shares_wanted, side="sell", sellable=sellable), sellable)
         if shares <= 0:
             return PlannedOrder(code=code, side="sell", shares=0.0, price=fill_price, amount=0.0,
                                 reason=reason, rejected_reason="可卖份数为 0")
         # 流动性上限：卖出同样不能超过当日成交额的固定比例。
         cap = snapshot.liquidity_cap(fill_price, self.costs.max_participation_rate)
         if cap is not None and shares > cap:
-            if asset_type == "fund":
-                shares = math.floor(cap * 100.0) / 100.0
-            else:
-                shares = self.round_lot(min(cap, sellable), side="sell", sellable=sellable)
+            shares = self.round_lot(min(cap, sellable), side="sell", sellable=sellable)
             if shares <= 0:
                 return PlannedOrder(
                     code=code, side="sell", shares=0.0, price=fill_price, amount=0.0, reason=reason,
@@ -615,33 +522,8 @@ class SimPositionState:
     cost_price: float = 0.0
     open_date: date | None = None
     highest_price: float | None = None
-    #: 买入批次 [(日期, 份数), ...]，用于按批次计算赎回费（L-6）。
-    #: 历史持仓可能为空，此时退化为用 open_date 的最早建仓日。
+    #: 买入批次 [(日期, 份数), ...]，随持仓落库（sim_position.lots_json）。
     lots: list[tuple[date, float]] = field(default_factory=list)
-
-    def take_lots(self, shares: float, as_of: date) -> list[tuple[float, int | None]]:
-        """FIFO 消耗卖出份额，返回 [(份数, 持有天数)]（L-6）。
-
-        批次不足（历史持仓没有 lots_json）时，剩余部分用 `open_date` 兜底；
-        连 open_date 都没有就返回 None，让费用层按短期费率保守处理。
-        """
-        remaining = max(0.0, float(shares))
-        portions: list[tuple[float, int | None]] = []
-        kept: list[tuple[date, float]] = []
-        for bought, lot_shares in self.lots:
-            if remaining <= 1e-9:
-                kept.append((bought, lot_shares))
-                continue
-            take = min(lot_shares, remaining)
-            portions.append((take, max(0, (as_of - bought).days)))
-            remaining -= take
-            if lot_shares - take > 1e-9:
-                kept.append((bought, lot_shares - take))
-        if remaining > 1e-9:
-            days = max(0, (as_of - self.open_date).days) if self.open_date else None
-            portions.append((remaining, days))
-        self.lots = kept
-        return portions
 
     def market_value(self, price: float | None) -> float:
         return self.shares * (price if price else self.cost_price)
@@ -713,7 +595,6 @@ __all__ = [
     "SimPositionState",
     "lots_to_json",
     "lots_from_json",
-    "fund_share_class",
     "total_equity",
     "LOT_SIZE",
     "MIN_TRADE_AMOUNT",

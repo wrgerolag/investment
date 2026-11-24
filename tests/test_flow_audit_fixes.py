@@ -2,8 +2,7 @@
 
 每条对应审查清单里的一个字母，测的都是**修复前会失败**的行为：
 
-* F 基金信号读不到价（只查 daily_bars，永远空帧 → 静默「数据不足」）
-* G 分红被当成亏损（波动/峰值用单位净值 → 除息日算成暴跌）
+* G 分红被当成亏损（保留的净值口径逻辑：波动/峰值用累计净值，展示价用单位净值）
 * I 未平仓市值取最早成交价（注释写「最近成交价」，实际取 rows[0]）
 * M 模拟仓快照 name 恒空（名称在装载之后才补）
 * N 次日跌停锚取 T-1 收盘价（涨跌停整体错开一天）
@@ -25,39 +24,12 @@ from app.analysis import prices as prices_mod
 from app.config import AppSettings
 
 # ---------------------------------------------------------------------------
-# F：基金信号必须走 fund_nav，且用累计净值口径
+# 信号价格源：load_close_series 只剩 daily_bars 一条路径（场外基金已停用）
 # ---------------------------------------------------------------------------
 
 
-def test_fund_signal_reads_nav_not_daily_bars(monkeypatch, settings: AppSettings) -> None:
-    """基金代码过去被送进只查 daily_bars 的 _load_bars，永远返回空帧。"""
-    from app.analysis import market_score
-
-    seen: dict[str, Any] = {}
-    idx = pd.date_range("2024-01-01", periods=200, freq="B")
-    frame = pd.DataFrame({"trade_date": idx, "close": np.linspace(1.0, 1.5, 200)})
-
-    def fake_load_price_frame(s, code, **kw):
-        seen["code"] = code
-        seen["nav"] = kw.get("nav")
-        return frame
-
-    def never_bars(*a, **k):  # pragma: no cover - 走到这里就是回归
-        raise AssertionError("基金不该再走 daily_bars")
-
-    monkeypatch.setattr(prices_mod, "resolve_asset_type", lambda s, c: "fund")
-    monkeypatch.setattr(prices_mod, "load_price_frame", fake_load_price_frame)
-    monkeypatch.setattr(market_score, "_load_bars", never_bars)
-
-    series = signals.load_close_series(settings, "110022")
-
-    assert seen["code"] == "110022"
-    assert seen["nav"] == "acc", "基金择时必须用全收益口径，否则除息日被当成暴跌"
-    assert len(series) == 200
-
-
 def test_stock_signal_still_uses_daily_bars(monkeypatch, settings: AppSettings) -> None:
-    """个股/ETF 路径不变：仍走 _load_bars，不被基金分支误伤。"""
+    """个股/ETF 信号走日线：load_close_series 现在只有这一条取价路径。"""
     from app.analysis import market_score
 
     idx = pd.date_range("2024-01-01", periods=150, freq="B")
@@ -121,22 +93,6 @@ def test_position_levels_peak_not_inflated_by_acc_scale(monkeypatch, settings: A
     assert lvl["peak_price"] == pytest.approx(lvl["price"] * acc_peak_ratio, abs=1e-4)
     # 关键：峰值仍在单位净值量级，不是 acc 量级的虚高值
     assert lvl["peak_price"] < float(frame["close"].iloc[-1])
-
-
-def test_asset_daily_vol_requests_acc(monkeypatch, settings: AppSettings) -> None:
-    from app.analysis import portfolio
-
-    seen: dict[str, Any] = {}
-
-    def fake(s, code, **kw):
-        seen["nav"] = kw.get("nav")
-        return _dividend_frame()
-
-    monkeypatch.setattr(portfolio, "load_price_frame", fake)
-    vol = portfolio._asset_daily_vol(settings, "110022")
-
-    assert seen["nav"] == "acc"
-    assert vol is not None and vol < 0.002, "分红跳跌不该被算进波动"
 
 
 # ---------------------------------------------------------------------------
@@ -361,22 +317,23 @@ def _days(start: date, end: date) -> list[date]:
     return out
 
 
-def test_settle_horizon_dragged_by_lagging_fund(monkeypatch) -> None:
-    """基金净值滞后、其余标的照常前进时，horizon 必须停在基金那一天。
+def test_settle_horizon_dragged_by_lagging_etf(monkeypatch) -> None:
+    """有标的行情滞后、其余照常前进时，horizon 必须停在滞后的那一天。
 
-    修复前判据是「任一标的有行情」→ 返回 11-16，模拟仓给 009267 按成本价
-    估值推进一个月，last_settle_date 越过缺口后永不重算。
+    场外基金已停用（ETF-only），这里用同类的场内 ETF 复现同一机制：
+    修复前判据是「任一标的有行情」→ 返回 11-16，模拟仓会给滞后的 159915
+    按成本价估值推进一个月，last_settle_date 越过缺口后永不重算。
     """
     from datetime import date as d
 
     lag = [(d(2026, 10, 20), 1.21), (d(2026, 10, 21), 1.2169)]
     fresh = [(d(2026, 10, 21), 4.18), (d(2026, 11, 16), 4.05)]
-    market = _horizon_market({"009267": lag, "510300": fresh}, {"009267": "fund", "510300": "etf"})
+    market = _horizon_market({"159915": lag, "510300": fresh}, {"159915": "etf", "510300": "etf"})
     runner, engine = _horizon_runner(
         monkeypatch,
         market,
         [
-            {"code": "009267", "data_type": "fund_nav", "adjust": "qfq", "last_date": d(2026, 10, 21)},
+            {"code": "159915", "data_type": "etf_daily", "adjust": "qfq", "last_date": d(2026, 10, 21)},
             {"code": "510300", "data_type": "etf_daily", "adjust": "qfq", "last_date": d(2026, 11, 16)},
         ],
     )
@@ -449,17 +406,20 @@ def test_sync_watermark_uses_exact_adjust_key(monkeypatch) -> None:
 
 
 def test_settle_horizon_not_dragged_by_late_listing(monkeypatch) -> None:
-    """晚成立的基金只看它自己的最后行情日，早年「未上市」不拖 horizon。"""
+    """晚上市的场内标的只看它自己的最后行情日，早年「未上市」不拖 horizon。
+
+    场外基金已停用，载体换成 2020 年才上市的 ETF，机制不变。
+    """
     from datetime import date as d
 
     late = [(d(2020, 4, 10), 1.0), (d(2026, 11, 16), 1.2)]
     index = [(d(2020, 1, 2), 4000.0), (d(2026, 11, 17), 3976.0)]
-    market = _horizon_market({"009267": late, "000300": index}, {"009267": "fund", "000300": "index"})
+    market = _horizon_market({"159915": late, "000300": index}, {"159915": "etf", "000300": "index"})
     runner, engine = _horizon_runner(
         monkeypatch,
         market,
         [
-            {"code": "009267", "data_type": "fund_nav", "adjust": "qfq", "last_date": d(2026, 11, 16)},
+            {"code": "159915", "data_type": "etf_daily", "adjust": "qfq", "last_date": d(2026, 11, 16)},
             {"code": "000300", "data_type": "index_daily", "adjust": "none", "last_date": d(2026, 11, 17)},
         ],
     )
@@ -468,22 +428,22 @@ def test_settle_horizon_not_dragged_by_late_listing(monkeypatch) -> None:
     assert runner._settle_horizon(engine, days) == d(2026, 11, 16)
 
 
-def test_settle_horizon_waits_for_fund_t1_nav(monkeypatch) -> None:
-    """基金净值 T-1（水位已推进到当日、源尚未披露）只落后 1 个交易日：必须等，不豁免。
+def test_settle_horizon_waits_for_one_lagging_etf_bar(monkeypatch) -> None:
+    """水位已推进到当日、源尚未产出当天 bar（只落后 1 个交易日）：必须等，不豁免。
 
-    豁免它是为了让长期停牌不冻住整个模拟仓；一天内的正常时滞不适用，
-    否则当天权益又会按成本价估——正是本条缺陷的轻量版。
+    场外基金已停用，载体换成 ETF；豁免逻辑针对的是源确认停牌/退市，
+    一天内的正常时滞不适用，否则当天权益又会按成本价估——正是本条缺陷的轻量版。
     """
     from datetime import date as d
 
-    fund = [(d(2026, 11, 16), 1.2075)]
-    stock = [(d(2026, 11, 16), 4.05), (d(2026, 11, 17), 4.04)]
-    market = _horizon_market({"009267": fund, "510300": stock}, {"009267": "fund", "510300": "etf"})
+    lagging = [(d(2026, 11, 16), 1.2075)]
+    fresh = [(d(2026, 11, 16), 4.05), (d(2026, 11, 17), 4.04)]
+    market = _horizon_market({"159915": lagging, "510300": fresh}, {"159915": "etf", "510300": "etf"})
     runner, engine = _horizon_runner(
         monkeypatch,
         market,
         [
-            {"code": "009267", "data_type": "fund_nav", "adjust": "qfq", "last_date": d(2026, 11, 17)},
+            {"code": "159915", "data_type": "etf_daily", "adjust": "qfq", "last_date": d(2026, 11, 17)},
             {"code": "510300", "data_type": "etf_daily", "adjust": "qfq", "last_date": d(2026, 11, 17)},
         ],
     )

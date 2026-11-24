@@ -3,9 +3,11 @@
 为什么必须测
 ============
 审查实测：`daily_bars` 到 2026-11-13，但 `universe.ret_*` 快照停在
-2026-10-20、`fund_nav` 停在 10-21、`fund_peer_rank` 停在 11-04。
-旧 `check_freshness()` 只查 daily_bars，返回 `lag=0, level=ok`，
-而选股/选基页的评分全部基于 24 天前的快照——横幅说了假话。
+2026-10-20。旧 `check_freshness()` 只查 daily_bars，返回 `lag=0, level=ok`，
+而选股页的评分全部基于 24 天前的快照——横幅说了假话。
+
+场外基金已停用（ETF-only）：`fund_nav` / `fund_peer_rank` 两个增量源已随
+P3 从 `app.data.freshness` 删除，本文件只覆盖现存的**行情 + 收益快照**两源。
 
 这里用**内存 SQLite 镜像**（可缺列/缺表）验证：多源取最差、逐源降级、
 message 点名落后源、stale 含固定声明句，以及 `save_universe` 写
@@ -37,7 +39,6 @@ from app.data.calendar import TradingCalendar
 from app.data.freshness import (
     RANKING_STALE_DISCLAIMER,
     DataFreshness,
-    check_execution_freshness,
     check_freshness,
     execution_payload,
 )
@@ -76,13 +77,12 @@ def _mk_engine(
     bars_date: date = date(2026, 11, 13),
     universe_rao: date | None = date(2026, 10, 20),
     universe_has_rao_col: bool = True,
-    nav_date: date | None = date(2026, 10, 21),
-    nav_table: bool = True,
-    peer_date: date | None = date(2026, 11, 4),
-    peer_table: bool = True,
-    peer_has_data_as_of: bool = True,
 ) -> Any:
-    """造一份 SQLite 内存镜像；可按需去掉新列/整表来模拟旧库/测试镜像。"""
+    """造一份 SQLite 内存镜像；可按需去掉新列来模拟旧库/测试镜像。
+
+    只建 `instruments` / `daily_bars` / `universe`：`fund_nav` 与
+    `fund_peer_rank` 已不是新鲜度来源（场外基金停用，ETF-only）。
+    """
     meta = MetaData()
     instruments = Table(
         "instruments", meta,
@@ -103,24 +103,9 @@ def _mk_engine(
     if universe_has_rao_col:
         universe_cols.append(Column("returns_as_of", Date))
     universe = Table("universe", meta, *universe_cols)
-    fund_nav = Table(
-        "fund_nav", meta,
-        Column("code", String(32)),
-        Column("nav_date", Date),
-    )
-    peer_cols = [Column("code", String(32)), Column("as_of", Date)]
-    if peer_has_data_as_of:
-        peer_cols.append(Column("data_as_of", Date))
-    fund_peer_rank = Table("fund_peer_rank", meta, *peer_cols)
-
-    tables = [instruments, daily_bars, universe]
-    if nav_table:
-        tables.append(fund_nav)
-    if peer_table:
-        tables.append(fund_peer_rank)
 
     engine = create_engine("sqlite://")
-    meta.create_all(engine, tables=tables)
+    meta.create_all(engine, tables=[instruments, daily_bars, universe])
     with engine.begin() as conn:
         conn.execute(instruments.insert(), [{"code": "000001", "asset_type": "stock"}])
         conn.execute(
@@ -134,13 +119,6 @@ def _mk_engine(
         if universe_has_rao_col:
             urow["returns_as_of"] = universe_rao
         conn.execute(universe.insert(), [urow])
-        if nav_table and nav_date is not None:
-            conn.execute(fund_nav.insert(), [{"code": "110022", "nav_date": nav_date}])
-        if peer_table and peer_date is not None:
-            prow: dict[str, Any] = {"code": "110022", "as_of": peer_date}
-            if peer_has_data_as_of:
-                prow["data_as_of"] = peer_date
-            conn.execute(fund_peer_rank.insert(), [prow])
     return engine
 
 
@@ -165,9 +143,9 @@ class TestFreshnessMultiSource:
         assert "所有信号与交易计划都建立在这批旧数据上" not in d["message"]
         assert "执行层硬闸" in d["message"]
         assert "收益快照" in d["message"], "必须点名落后的是哪一源"
-        assert "2026-10-20" in d["message"], "必须说明各自截至哪天"
-        assert "基金净值" in d["message"] and "2026-10-21" in d["message"]
-        assert "同类排名" in d["message"] and "2026-11-04" in d["message"]
+        assert "2026-10-20" in d["message"], "必须说明截至哪天"
+        # fund_nav / fund_peer_rank 源已随场外基金停用而删除，不再点名
+        assert "基金净值" not in d["message"] and "同类排名" not in d["message"]
 
         # 行情这一源本身新鲜，6 键语义不变（仍描述 daily_bars）
         assert d["sources"]["行情"]["level"] == "ok"
@@ -177,12 +155,8 @@ class TestFreshnessMultiSource:
         assert d["lag_trading_days"] == 0
 
     def test_all_sources_fresh_is_ok(self, settings, monkeypatch) -> None:
-        """四源都同步到同一交易日 -> 退回原来的 ok 文案。"""
-        engine = _mk_engine(
-            universe_rao=date(2026, 11, 13),
-            nav_date=date(2026, 11, 13),
-            peer_date=date(2026, 11, 13),
-        )
+        """两源都同步到同一交易日 -> 退回原来的 ok 文案。"""
+        engine = _mk_engine(universe_rao=date(2026, 11, 13))
         d = _check(settings, engine, monkeypatch).to_dict()
         assert d["level"] == "ok"
         assert d["is_stale"] is False
@@ -190,26 +164,14 @@ class TestFreshnessMultiSource:
         assert all(s["level"] == "ok" for s in d["sources"].values())
 
     def test_missing_sources_degrade_to_unknown_not_crash(self, settings, monkeypatch) -> None:
-        """缺列/缺表：逐源标 unknown 并在 message 说明「未取到」，横幅不 500。"""
-        engine = _mk_engine(
-            universe_has_rao_col=False, nav_table=False, peer_table=False
-        )
+        """缺列：逐源标 unknown 并在 message 说明「未取到」，横幅不 500。"""
+        engine = _mk_engine(universe_has_rao_col=False)
         d = _check(settings, engine, monkeypatch).to_dict()
         assert d["level"] == "unknown"
         assert d["is_stale"] is False
         assert "未取到" in d["message"]
-        for name in ("收益快照", "基金净值", "同类排名"):
-            assert d["sources"][name]["level"] == "unknown"
-            assert d["sources"][name]["date"] is None
-
-    def test_peer_rank_falls_back_to_as_of(self, settings, monkeypatch) -> None:
-        """fund_peer_rank 没有 data_as_of 列时回退 max(as_of)，不误标 unknown。"""
-        engine = _mk_engine(peer_has_data_as_of=False)
-        d = _check(settings, engine, monkeypatch).to_dict()
-        peer = d["sources"]["同类排名"]
-        assert peer["date"] == "2026-11-04"
-        assert peer["level"] != "unknown"
-        assert peer["lag"] >= 1
+        assert d["sources"]["收益快照"]["level"] == "unknown"
+        assert d["sources"]["收益快照"]["date"] is None
 
     def test_multi_source_false_keeps_legacy_bars_only(self, settings, monkeypatch) -> None:
         """可选开关 multi_source=False 完全退回「只看行情」的旧口径。"""
@@ -464,66 +426,3 @@ class TestFreshnessTransportShape:
         assert _REQUIRED_KEYS <= set(rest["execution"])
 
 
-class TestExecutionRequiredDayPerAssetType:
-    """P1-O：执行层的「要求日」必须按资产类型分（场内 T 日 / 场外基金 T-1）。
-
-    为什么必须测：`_refresh_candidates` 早就按 T-1 要求基金净值，而
-    `check_execution_freshness` 曾对两类资产传同一个 T 日。后果有两个方向：
-    净值按时到位也被判落后 1 天（执行层含场外基金就永久 warn），
-    而基金真落后 1 天时被算成落后 2 天 -> stale -> 硬闸冻结本不该冻结的计划。
-    """
-
-    @staticmethod
-    def _check(settings, monkeypatch, *, bars_date: date, nav_date: date) -> dict[str, Any]:
-        engine = _mk_engine(bars_date=bars_date, nav_date=nav_date)
-        monkeypatch.setattr("app.db.get_engine", lambda *a, **k: engine)
-        monkeypatch.setattr(
-            "app.data.sync.execution_layer_codes",
-            lambda eng: [("000001", "stock"), ("110022", "fund")],
-        )
-        snap = check_execution_freshness(settings, now=_NOW, calendar=_CALENDAR)
-        return snap.to_dict()
-
-    def test_fund_nav_at_t_minus_1_is_on_time(self, settings, monkeypatch) -> None:
-        """行情到 T 日、净值到 T-1：两类都按时 -> ok，不是永久 warn。"""
-        d = self._check(
-            settings, monkeypatch, bars_date=date(2026, 11, 13), nav_date=date(2026, 11, 12)
-        )
-        assert d["level"] == "ok"
-        assert d["lag_trading_days"] == 0
-        assert d["sources"]["执行层净值"]["lag"] == 0
-        assert d["sources"]["执行层净值"]["expected"] == "2026-11-12"
-        assert d["sources"]["执行层行情"]["expected"] == _EXPECTED
-        assert "T-1" in d["message"], "必须说明净值按 T-1 口径，否则 lag=0 与日期看起来矛盾"
-
-    def test_fund_nav_one_day_behind_own_schedule_is_warn_not_stale(
-        self, settings, monkeypatch
-    ) -> None:
-        """净值落后自己的要求日 1 天 -> warn（旧口径会算成 2 天而误冻结）。"""
-        d = self._check(
-            settings, monkeypatch, bars_date=date(2026, 11, 13), nav_date=date(2026, 11, 11)
-        )
-        assert d["sources"]["执行层净值"]["lag"] == 1
-        assert d["level"] == "warn"
-        assert d["is_stale"] is False
-
-    def test_fund_nav_two_days_behind_own_schedule_is_stale(
-        self, settings, monkeypatch
-    ) -> None:
-        """真落后 2 天仍然硬闸冻结——放宽口径不等于取消闸门。"""
-        d = self._check(
-            settings, monkeypatch, bars_date=date(2026, 11, 13), nav_date=date(2026, 11, 10)
-        )
-        assert d["sources"]["执行层净值"]["lag"] == 2
-        assert d["level"] == "stale"
-        assert d["is_stale"] is True
-
-    def test_bars_still_judged_against_t_day(self, settings, monkeypatch) -> None:
-        """净值按时不能掩盖行情落后：场内仍按 T 日判，整体取最差。"""
-        d = self._check(
-            settings, monkeypatch, bars_date=date(2026, 11, 12), nav_date=date(2026, 11, 12)
-        )
-        assert d["sources"]["执行层行情"]["lag"] == 1
-        assert d["sources"]["执行层净值"]["lag"] == 0
-        assert d["level"] == "warn"
-        assert d["lag_trading_days"] == 1

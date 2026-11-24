@@ -1,31 +1,30 @@
-"""一键刷新**全部四类数据源**（新鲜度横幅的分源按钮共用）。
+"""一键刷新**三类数据源**（新鲜度横幅的分源按钮共用）。
 
 为什么需要它
 ============
-新鲜度横幅会分别检查四个源：行情 / 收益快照 / 基金净值 / 同类排名。
+新鲜度横幅会分别检查三个源：行情 / 股票收益快照 / ETF 历史。
 但旧版横幅只有一个「立即刷新数据」按钮，它只调 `/api/sync`（行情），
 于是出现用户实际遇到的情况：
 
-    点了「立即刷新」→ 行情早就是最新 → 横幅里另外三个源仍然落后
+    点了「立即刷新」→ 行情早就是最新 → 横幅里另外两个源仍然落后
     → 用户以为按钮坏了。
 
-真相不是按钮坏了，是**一个按钮只覆盖了一个源**。本模块把四步编排成
+真相不是按钮坏了，是**一个按钮只覆盖了一个源**。本模块把三步编排成
 一个可观察的任务，同时前端保留分源按钮，用户既能一键全刷，也能只补
 某一个源。
 
-四个源与对应动作
+三个源与对应动作
 ================
 1. 行情（K 线 / 均线 / ATR / 买卖点）
    `sync_watchlist(register=True, reset_backoff=True)`
-   —— reset_backoff 修的是「自选基金连续失败 3 次后被永久跳过」：
-      实测 8 只基金全部 skipped、fund_nav 停在 10-21，点多少次都不动。
+   —— reset_backoff 修的是「自选连续失败 3 次后被永久跳过」：
+      被跳过后行情与快照都停在旧日期，点多少次都不动。
 2. 股票收益快照（选股页的候选排序与反追高）
    `sync_stock_universe_from_bars()`：从本地日线算，零网络、秒级。
-3. 基金 / ETF 收益快照（选基页的候选排序）
-   `build_universe(include_stocks=False)` + `backfill_etf_returns(only_missing=False)`：
-   联网抓排行，再用本地日线重算 ETF 收益，分钟级。
-4. 同类排名（4433 判定）
-   `refresh_fund_ranks()`：无密钥/缓存过期时明确标 skipped，不伪装成功。
+3. ETF 历史补数（ETF 收益覆盖率，联网，仅手动触发）
+   `backfill_etf_history(...)`：给 universe 里缺 ret_1y 的 ETF 补日线与收益。
+
+注：场外基金收益快照与同类排名两步已随 ETF-only 一起删除。
 
 互斥
 ====
@@ -34,7 +33,7 @@
 停止
 ====
 * 行情步骤逐只检查 `should_stop`，当前标的下完成后停止；
-* `universe_stock` / `universe_fund` 底层没有逐批回调，**无法中途停止**，
+* `universe_stock` 底层没有逐批回调，**无法中途停止**，
   只会在该步骤结束后响应。取消时如实标注，不假装进度可停。
 """
 
@@ -58,16 +57,13 @@ def _now() -> str:
 #: 步骤键 -> 给用户看的名字与「它影响什么」
 STEP_LABELS: dict[str, tuple[str, str]] = {
     "market": ("行情", "K 线、均线、ATR、买卖点"),
-    "universe_stock": ("股票收益快照", "选股页的候选排序与反追高"),
-    "universe_fund": ("基金/ETF 收益快照", "选基页的候选排序"),
+    "universe_stock": ("收益快照（股票+ETF）", "选股 / 选 ETF 的候选排序与反追高"),
     "etf_history": ("ETF 历史补数", "ETF 收益覆盖率（联网，仅手动触发）"),
-    "peer_rank": ("同类排名", "4433 判定"),
 }
 
 
-#: 默认四步。`etf_history` 是联网重活，只有显式传入 steps 时才执行。
-# 2026-11-23 ETF-only：universe_fund / peer_rank 只服务场外基金，已从默认步骤移除。
-# 定义仍留在文件里（历史日志/状态接口可能引用名称），但不再被默认执行。
+#: 默认步骤。`etf_history` 是联网重活，只有显式传入 steps 时才执行。
+# 2026-11-23 ETF-only：场外基金收益快照 / 同类排名两步（universe_fund / peer_rank）已删除。
 DEFAULT_STEPS = ("market", "universe_stock", "etf_history")
 
 
@@ -122,7 +118,7 @@ class RefreshAllManager:
         self._lock = threading.Lock()
         self._thread: threading.Thread | None = None
         self._state = RefreshAllStatus()
-        #: 取消信号。行情步骤逐只检查；基金/ETF 快照步骤无法中途停止，
+        #: 取消信号。行情步骤逐只检查；股票收益快照 / ETF 历史步骤无法中途停止，
         #: 只会在该步骤结束后响应。
         self._cancel = threading.Event()
 
@@ -225,14 +221,14 @@ class RefreshAllManager:
         return self._state
 
     def cancel(self) -> tuple[bool, str]:
-        """请求停止。行情逐只检查；基金/ETF 快照步骤无法中途停止。"""
+        """请求停止。行情逐只检查；其余步骤无法中途停止。"""
         if not self.is_running():
             return False, "当前没有可停止的补齐任务。"
         self._cancel.set()
         self._state.cancelling = True
         message = (
             "已请求停止：行情会在当前标的下完成后停止；"
-            "基金/ETF 快照步骤无法中途停止，会在该步骤结束后停止。"
+            "其余步骤无法中途停止，会在该步骤结束后停止。"
         )
         self._state.action_message = message
         return True, message
@@ -297,30 +293,17 @@ class RefreshAllManager:
         )
 
     def _step_universe_stock(self, settings: AppSettings) -> str:
+        from app.data.etf_backfill import backfill_etf_returns
         from app.data.universe import sync_stock_universe_from_bars
 
         rows = sync_stock_universe_from_bars(settings)
-        return f"从本地日线写回 {rows} 只股票的收益快照"
-
-    def _step_universe_fund(self, settings: AppSettings) -> str:
-        from app.data.etf_backfill import backfill_etf_returns
-        from app.data.universe import build_universe, sync_fund_universe_from_nav
-
-        report = build_universe(settings, include_stocks=False)
-        # ETF 快照本身不带区间收益；重建后必须用本地日线重算，
-        # 否则 ETF 的 returns_as_of 会停在旧日期，闸门反复要求补齐。
         etf = backfill_etf_returns(settings, only_missing=False)
-        # 基金排行来自东财；东财被限流时排行不可用。本地已有净值的基金
-        # 直接用净值算收益，保证基金池不会因为一个源被限流而整体停在旧日期。
-        fund_rows = sync_fund_universe_from_nav(settings)
-        by_asset = dict(getattr(report, "by_asset", {}) or {})
         return (
-            f"基金 {int(by_asset.get('fund', 0) or 0):,} 只、"
-            f"ETF {int(by_asset.get('etf', 0) or 0):,} 只；"
+            f"从本地日线写回 {rows} 只股票收益快照；"
             f"ETF 收益回填 {int(etf.get('updated', 0) or 0):,} 只"
-            f"（失败 {int(etf.get('failed', 0) or 0):,} 只）；"
-            f"基金净值回填 {fund_rows:,} 只"
+            f"（失败 {int(etf.get('failed', 0) or 0):,} 只）"
         )
+
 
     def _step_etf_history(
         self, settings: AppSettings, *, on_progress: Any = None, should_stop: Any = None
@@ -352,17 +335,6 @@ class RefreshAllManager:
             f"失败 {len(getattr(report, 'failed', {}) or {}):,} 只"
         )
 
-    def _step_peer_rank(self, settings: AppSettings) -> str:
-        from app.data.fund_rank import refresh_fund_ranks
-
-        report = refresh_fund_ranks(settings, candidate_pool=settings.watchlist.funds)
-        if getattr(report, "reason", ""):
-            raise RuntimeError(str(report.reason))
-        updated = int(getattr(report, "updated", 0) or 0)
-        failed = int(getattr(report, "failed", 0) or 0)
-        if updated == 0:
-            raise RuntimeError("上游没有返回可用的同类排名（可能是限流或代码后缀不匹配）")
-        return f"更新 {updated} 只基金的同类排名、失败 {failed} 只"
 
     def _run(self, settings: AppSettings, wanted: list[str] | None = None) -> None:
         all_runners = (

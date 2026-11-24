@@ -48,8 +48,8 @@ BASIS_NOTE = (
     "ETF / 股票走前复权价，分红已内含在价格里，两口径数值相同。"
 )
 BASIS_UNAVAILABLE_NOTE = (
-    "该账户没有逐日分红入账记录（迁移 020 之前的历史行需跑 "
-    "`python scripts/backfill_sim_dividends.py` 回填），暂不提供单位净值口径——"
+    "该账户没有逐日分红入账记录（迁移 020 之前的历史行尚未回填），"
+    "暂不提供单位净值口径——"
     "只有分红总额是算不准回撤与夏普的，所以不伪造。"
 )
 
@@ -153,7 +153,7 @@ class PerformanceMetrics:
     fee_ratio: float = 0.0
     final_cash: float = 0.0
     position_count: int = 0
-    #: 累计现金分红入账（仅场外基金）。None = 没有分红记录（区别于 0）。
+    #: 累计现金分红入账（历史列；场外基金停用后恒 0）。None = 没有分红记录（区别于 0）。
     dividend_total: float | None = None
     #: 单位净值口径（ADR-5）。None = 没有逐日分红记录，不提供该口径。
     unit_nav: dict[str, float | None] | None = None
@@ -241,7 +241,7 @@ def compute_metrics(
     metrics.final_equity = float(equity.iloc[-1])
     base = float(initial_cash) if initial_cash else float(equity.iloc[0])
 
-    # 含分红口径（权益法）：现金 + 持仓市值，场外基金分红已现金入账
+    # 含分红口径（权益法）：现金 + 持仓市值（场外基金停用后不再有现金分红入账）
     stats = _series_stats(equity, base=base, days=metrics.days)
     metrics.total_return = stats.total_return
     metrics.max_drawdown = stats.max_drawdown
@@ -440,8 +440,7 @@ def format_comparison(metrics: Sequence[PerformanceMetrics]) -> str:
         lines.append(f"单位净值口径（剔除现金分红）：{parts}")
         if missing:
             lines.append(
-                f"未提供该口径：{', '.join(missing)}（没有逐日分红记录；"
-                "跑 scripts/backfill_sim_dividends.py 回填）"
+                f"未提供该口径：{', '.join(missing)}（没有逐日分红记录）"
             )
     return "\n".join(lines)
 

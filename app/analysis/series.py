@@ -9,8 +9,8 @@
 * `price_metrics(series)`：年化、夏普、回撤、波动（原 `fund_metrics`，行为不变）
 * `window_return(series, months)`：近 N 个月收益（不足返回 None）
 
-`app.analysis.fund` 里仍保留 `fund_metrics = price_metrics` 的别名，避免一次性
-改动所有引用；新代码请直接用本模块的名字。
+场外基金模块现在只剩兼容 shim，其中 `fund_metrics = price_metrics` 的别名
+仍保留给历史调用方；新代码请直接用本模块的名字。
 """
 
 from __future__ import annotations
@@ -127,5 +127,5 @@ def window_return(series: pd.Series, months: int) -> float | None:
     return float(series.iloc[-1] / start_value - 1.0)
 
 
-#: 兼容旧名字（`fund.py` 与部分调用方仍写 `fund_metrics`）
+#: 兼容旧名字（`app.analysis.fund` shim 与部分历史调用方仍写 `fund_metrics`）
 fund_metrics = price_metrics

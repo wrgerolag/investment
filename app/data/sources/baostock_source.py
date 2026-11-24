@@ -6,7 +6,6 @@
   但需要显式 `login()/logout()`，且**全局 session 非线程安全**，故加锁串行化。
 * 复权参数是数字：1 后复权 / 2 前复权 / 3 不复权。
 * 指数与个股共用同一接口，代码格式为 `sh.600519` / `sz.000001`。
-* 不提供场外基金净值（显式不支持，注册表会跳过）。
 """
 
 from __future__ import annotations
@@ -21,7 +20,6 @@ from app.config import normalize_code
 from app.data.sources.base import (
     BaseSource,
     DailyBar,
-    FundNav,
     InstrumentInfo,
     frame_to_bars,
     normalize_frame,
@@ -117,7 +115,7 @@ class BaostockSource(BaseSource):
         if asset_type == "index":
             # 指数没有分红，一律不复权（baostock 对指数也不给复权）。
             # ETF 不在此列：M-12 起 ETF 按请求口径（baostock 的 adjustflag
-            # 对 ETF 有效），除息日假跌与场外基金分红bug是同一类问题。
+            # 对 ETF 有效），除息日假跌与此前的分红修正 bug 是同一类问题。
             adjust = "none"
         code = normalize_code(code)
         flag = _ADJUST_FLAG.get(adjust, "2")
@@ -170,18 +168,10 @@ class BaostockSource(BaseSource):
                 rows.append(result.get_row_data())
         return pd.DataFrame(rows, columns=names)
 
-    # -- 净值（不支持） -----------------------------------------------------
-
-    def fetch_fund_nav(self, code: str, start: date, end: date) -> list[FundNav]:
-        raise NotImplementedError("baostock 不提供场外基金净值接口")
-
     # -- 名称 ---------------------------------------------------------------
 
     def fetch_instruments(self, asset_type: str = "stock") -> list[InstrumentInfo]:
         import baostock as bs
-
-        if asset_type == "fund":
-            raise NotImplementedError("baostock 不提供场外基金名录")
 
         self.login()
         try:

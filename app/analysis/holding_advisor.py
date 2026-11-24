@@ -116,7 +116,7 @@ def _position_levels(
     （只保留 MA120 建仓区），**不冒充**一个随当日价漂移的假止损。
 
     货币/短债类 NAV 近乎直线（日波动≈0）或小样本（<120 日）时返回 None，
-    保留原有「兜底」行为，不冒充择时。基金用 NAV（T-1），个股/ETF 用日线。
+    保留原有「兜底」行为，不冒充择时。ETF-only 后所有资产统一用日线收盘价。
 
     **固收豁免（F-TB1 边界）**：债券基金/债券 ETF/货币类按名称识别后直接
     返回 None——给债券基金挂 +8%/+15% 止盈、3ATR 止损没有意义，只会制造
@@ -133,19 +133,18 @@ def _position_levels(
         return None
 
     try:
-        frame = load_price_frame(
-            settings, code, start=date.today() - timedelta(days=400), nav="acc"
-        )
+        # ETF-only 后只剩 daily_bars：`load_price_frame` 已没有 `nav` 参数。
+        # 早先这里仍传 nav="acc"，TypeError 被下面的 except 吞掉 → 真实路径恒
+        # 返回 None，持仓止盈止损对所有标的静默失效（测试靠 mock 掩盖）。
+        frame = load_price_frame(settings, code, start=date.today() - timedelta(days=400))
     except Exception as exc:  # noqa: BLE001 - 读不到价就跳过这只
         logger.debug(f"持仓价位计算读价失败 {code}: {exc}")
         return None
     if frame is None or frame.empty or "close" not in frame.columns:
         return None
-    # 两套口径分开用（G）：
-    #   close = 累计净值/全收益 —— 只用来算**波动与回撤幅度**，
-    #           否则场外基金每次除息都被当成暴跌，止损距离与峰值双双失真；
-    #   unit  = 单位净值 —— **展示价、均线建仓区、止损/止盈价位**都用它，
-    #           因为申赎按单位净值成交，成本价 ref_price 也是这个口径。
+    # close = 日线收盘价 —— 波动与回撤幅度、展示价、均线建仓区、止损/止盈
+    # 价位统一用它。ETF-only 后不再有单位净值列；`unit_nav` 分支只为历史
+    # frame 兼容（真库里已无该列）。
     total_return = pd.to_numeric(frame["close"], errors="coerce")
     unit = (
         pd.to_numeric(frame["unit_nav"], errors="coerce")

@@ -16,7 +16,6 @@ from app.config import normalize_code
 from app.data.sources.base import (
     BaseSource,
     DailyBar,
-    FundNav,
     InstrumentInfo,
     frame_to_bars,
     lots_to_shares,
@@ -30,7 +29,7 @@ class EfinanceSource(BaseSource):
 
     name = "efinance"
     label = "efinance（东方财富）"
-    supported = ("stock", "etf", "fund")
+    supported = ("stock", "etf")
 
     def is_available(self) -> bool:
         try:
@@ -42,7 +41,6 @@ class EfinanceSource(BaseSource):
             return False
 
     def supports(self, asset_type: str) -> bool:
-        # 场外基金净值 efinance 没有对应接口，交给 akshare。
         # **指数也不支持**：`ef.stock.get_quote_history` 只按证券代码查，
         # 无法区分指数与个股——实测 000905 返回的是「厦门港务」7.79 元，
         # 而中证 500 指数同日收 6283.01。静默取错标的比取不到更危险，
@@ -148,40 +146,28 @@ class EfinanceSource(BaseSource):
         mask = (parsed.dt.date >= start) & (parsed.dt.date <= end)
         return frame.loc[mask]
 
-    # -- 净值（efinance 无场外基金净值接口，显式不支持 -> 注册表自动跳过） ----
-
-    def fetch_fund_nav(self, code: str, start: date, end: date) -> list[FundNav]:
-        raise NotImplementedError("efinance 不提供场外基金净值接口")
-
     # -- 名称 ---------------------------------------------------------------
 
     def fetch_instruments(self, asset_type: str = "stock") -> list[InstrumentInfo]:
         import efinance as ef
 
         try:
-            if asset_type == "fund":
-                frame = retry_call(
-                    ef.fund.get_fund_codes,
-                    limiter=GLOBAL_LIMITER,
-                    what="efinance.fund.get_fund_codes",
-                )
-            else:
-                frame = retry_call(
-                    ef.stock.get_realtime_quotes,
-                    limiter=GLOBAL_LIMITER,
-                    what="efinance.stock.get_realtime_quotes",
-                )
+            frame = retry_call(
+                ef.stock.get_realtime_quotes,
+                limiter=GLOBAL_LIMITER,
+                what="efinance.stock.get_realtime_quotes",
+            )
         except Exception as exc:  # noqa: BLE001
             raise SourceError(f"efinance 名录拉取失败：{type(exc).__name__}: {exc}") from exc
 
         out: list[InstrumentInfo] = []
         columns = {str(c): c for c in frame.columns}
         code_col: Any = next(
-            (columns[k] for k in ("股票代码", "基金代码", "代码") if k in columns),
+            (columns[k] for k in ("股票代码", "代码") if k in columns),
             frame.columns[0],
         )
         name_col: Any = next(
-            (columns[k] for k in ("股票名称", "基金简称", "名称") if k in columns),
+            (columns[k] for k in ("股票名称", "名称") if k in columns),
             frame.columns[1],
         )
         for record in frame.to_dict("records"):
@@ -192,7 +178,7 @@ class EfinanceSource(BaseSource):
                 InstrumentInfo(
                     code=code,
                     name=str(record.get(name_col) or "").strip(),
-                    asset_type="fund" if asset_type == "fund" else "stock",
+                    asset_type="stock",
                     market="SH" if code.startswith(("6", "9")) else "SZ",
                 )
             )

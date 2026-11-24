@@ -23,18 +23,6 @@ from app.analysis.backtest import (
     load_price_frame,
     run_backtest,
 )
-from app.analysis.fund import (
-    MIN_POOL_SIZE,
-    WINDOWS_4433,
-    compare_funds,
-    fund_dca_backtest,
-    fund_grid_backtest,
-    fund_metrics,
-    fund_performance,
-    fund_summary,
-    load_nav_series,
-    screen_funds,
-)
 from app.analysis.market_score import (
     NEUTRAL,
     compute_market_score,
@@ -65,6 +53,7 @@ from app.analysis.portfolio import (
     reverse_trade_effect,
     set_target_weights,
 )
+from app.analysis.series import fund_metrics
 from app.analysis.signals import (
     generate_signals,
     load_close_series,
@@ -114,17 +103,8 @@ __all__ = [
     "delete_trade",
     "reverse_trade_effect",
     "set_target_weights",
-    # 基金
-    "MIN_POOL_SIZE",
-    "WINDOWS_4433",
-    "compare_funds",
-    "fund_dca_backtest",
-    "fund_grid_backtest",
+    # 通用区间指标（原基金模块上移，ETF 路径也在用）
     "fund_metrics",
-    "fund_performance",
-    "fund_summary",
-    "load_nav_series",
-    "screen_funds",
     # 回测
     "backtest_dca",
     "backtest_dual_ma",
@@ -196,14 +176,6 @@ def _action_checklist(plan: dict[str, Any]) -> list[str]:
             f"- {h.get('code')} {h.get('name') or ''}：`{str(h.get('action')).upper()}`　"
             f"触发价 {_fmt(sub.get('entry_trigger'), 3)}　数量 {_fmt(sub.get('shares'))} 份/股　"
             f"约 {_fmt(sub.get('amount'))} 元　理由：{h.get('reason') or '—'}"
-        )
-    for p in plan.get("funds") or []:
-        if str(p.get("action") or "").lower() not in ("buy", "add"):
-            continue
-        long_rows.append(
-            f"- {p.get('code')} {p.get('name') or ''}：`{str(p.get('action')).upper()}`　"
-            f"触发价 {_fmt(p.get('entry_trigger'), 3)}　约 {_fmt(p.get('amount'))} 元"
-            f"（基金按周更新，场外 T+1~T+2 确认；有效至 {p.get('expires_on') or '—'}）"
         )
 
     # 短线：股票买入条件单；持仓减仓/清仓同样是「到价卖出」，一并给参数
@@ -427,21 +399,6 @@ def render_report_markdown(report: DailyReport, narrative_md: str = "") -> str:
             )
         lines.append("")
 
-    if report.fund_highlights:
-        lines += [
-            "## 五、自选基金",
-            "",
-            "| 代码 | 名称 | 最新净值 | 净值日期 | 年化% | 回撤% | 夏普 |",
-            "| --- | --- | --- | --- | --- | --- | --- |",
-        ]
-        for fund in report.fund_highlights:
-            lines.append(
-                f"| {fund.get('code')} | {fund.get('name')} | {_fmt(fund.get('nav'), 4)} | {fund.get('nav_date') or '-'} "
-                f"| {_fmt((fund.get('annual_return') or 0) * 100)} | {_fmt((fund.get('max_drawdown') or 0) * 100)} "
-                f"| {_fmt(fund.get('sharpe'))} |"
-            )
-        lines.append("")
-
     # **可执行交易计划**：用户要的"什么价格买入、什么价格卖出"都在这里。
     # 放在组合建议之后、同步简报之前——它是报告里最需要被照着做的一段。
     plan = report.trade_plan
@@ -497,8 +454,7 @@ def render_report_markdown(report: DailyReport, narrative_md: str = "") -> str:
                 lines.append("")
 
         for title, key, freq in (
-            ("3.2 每日股票推荐", "stocks", "每日更新"),
-            ("3.3 每周基金推荐", "funds", "每周更新"),
+            ("3.2 每日推荐", "stocks", "每日更新"),
         ):
             items = plan.get(key) or []
             lines += [f"### {title}（{freq}）", ""]
@@ -617,12 +573,6 @@ def build_daily_report(
 
     views, _total = position_views(settings)
 
-    try:
-        funds = fund_summary(settings)
-    except Exception as exc:  # noqa: BLE001
-        logger.warning(f"基金摘要失败，日报继续：{exc}")
-        funds = []
-
     sync_summary = None
     if sync_report is not None:
         from app.schemas import SyncSummary
@@ -673,7 +623,6 @@ def build_daily_report(
     plan_failure = ""
     try:
         from app.analysis.trade_plan import (
-            FUND_PLAN_TTL_DAYS,
             STOCK_PLAN_TTL_DAYS,
             build_trade_plan,
         )
@@ -716,15 +665,7 @@ def build_daily_report(
                 }
                 for p in plan.stocks
             ],
-            "funds": [
-                {
-                    **p.to_dict(),
-                    "expires_on": (
-                        target + timedelta(days=FUND_PLAN_TTL_DAYS)
-                    ).isoformat(),
-                }
-                for p in plan.funds
-            ],
+            "funds": [],
             "risk_budget": {
                 "total_risk": plan.heat.total_risk if plan.heat else 0.0,
                 "total_risk_pct": plan.heat.total_risk_pct if plan.heat else 0.0,
@@ -775,7 +716,7 @@ def build_daily_report(
         signals=signal_list,
         position_views=views,
         sync=sync_summary,
-        fund_highlights=funds,
+        fund_highlights=[],
         trade_plan=plan_payload,
         freshness=freshness_payload,
         pending_overdue=pending_overdue,

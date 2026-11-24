@@ -31,9 +31,8 @@
 
 多源：横幅不能只对行情说实话（H-1）
 ==================================
-`daily_bars`（行情）只是**一条**评分输入。选股/选基页的打分、反追高、
-周期位置全部读 `universe.ret_*` 快照，选基还读 `fund_nav`、
-`fund_peer_rank`。这些表各有独立的数据日期，可能比行情旧很多
+`daily_bars`（行情）只是**一条**评分输入。选股页的打分、反追高、
+周期位置全部读 `universe.ret_*` 快照。这张表有独立的数据日期，可能比行情旧很多
 （实测快照落后 24 个交易日）。只查 `daily_bars` 会得出「数据已是最新」，
 而评分其实建立在旧快照上——横幅说了假话。
 
@@ -76,11 +75,10 @@ FreshnessLevel = Literal["ok", "warn", "stale", "unknown"]
 _LEVEL_RANK: dict[str, int] = {"ok": 0, "unknown": 1, "warn": 2, "stale": 3}
 
 #: 评分输入源的中文键（顺序即 message 里的点名顺序）。
-_SOURCE_NAMES: tuple[str, ...] = ("行情", "收益快照", "基金净值", "同类排名")
+_SOURCE_NAMES: tuple[str, ...] = ("行情", "收益快照")
 
 #: 除行情外的评分输入源 -> 取最新日期的候选 SQL，按优先级逐条尝试。
 #: 逐条 try：某条因缺列/缺表失败就试下一条，全部失败该源标 unknown。
-#: 同类排名优先用真正的「数据日」data_as_of，缺列时回退 as_of。
 _EXTRA_SOURCE_QUERIES: tuple[tuple[str, tuple[str, ...]], ...] = (
     # 019：不能用全表 max。universe 是「多资产类型共用一张快照表」，
     # 少数新行（例如回填 7 只 ETF 的 2026-11-13）会把整源的上报日期拉高，
@@ -96,14 +94,6 @@ _EXTRA_SOURCE_QUERIES: tuple[tuple[str, tuple[str, ...]], ...] = (
             ") t",
             "SELECT max(returns_as_of) AS d FROM universe",
             "SELECT max(updated_at) AS d FROM universe",
-        ),
-    ),
-    ("基金净值", ("SELECT max(nav_date) AS d FROM fund_nav",)),
-    (
-        "同类排名",
-        (
-            "SELECT max(coalesce(data_as_of, as_of)) AS d FROM fund_peer_rank",
-            "SELECT max(as_of) AS d FROM fund_peer_rank",
         ),
     ),
 )
@@ -344,10 +334,9 @@ def check_freshness(
 
     Args:
         asset_type: 行情只统计某一类标的；None = 全部。
-            **默认只看股票**：基金的净值披露比股票晚一天很常见，
-            混合统计会把"净值还没出"误报成"行情落后"。
+            **默认只看股票**：与排名层评分输入（universe 的股票快照）同一口径。
         calendar: 交易日历（None = 全局）。见 `expected_trade_date`。
-        multi_source: 是否纳入行情以外的三个评分输入源（默认开启）。
+        multi_source: 是否纳入行情以外的评分输入源（默认开启）。
             关闭后完全退回「只看 daily_bars」的旧口径，便于回退对比。
     """
     from app.db import get_engine
@@ -439,7 +428,7 @@ def check_freshness(
             sources=_base_sources(multi_source, bars_date=latest),
         )
 
-    # ---- 逐源采集：行情已经拿到，再查收益快照 / 基金净值 / 同类排名 ----
+    # ---- 逐源采集：行情已经拿到，再查收益快照 ----
     sources = {"行情": _source_result(latest, expected, calendar)}
     if multi_source:
         for name, sqls in _extra_source_queries(engine):
@@ -465,7 +454,7 @@ def check_execution_freshness(
     now: datetime | None = None,
     calendar: Any = None,
 ) -> DataFreshness:
-    """**执行层**新鲜度：持仓 / 在途条件单 / 模拟仓持仓的最新行情与净值。
+    """**执行层**新鲜度：持仓 / 在途条件单 / 模拟仓持仓的最新行情。
 
     与 `check_freshness` 的分工（P0-E 分层闸门）
     ------------------------------------------
@@ -479,12 +468,9 @@ def check_execution_freshness(
     取值口径是**逐只取 max 再取 min**（最旧的那只决定整体）：
     执行层是「每一只都必须可安全定价」，不能用众数或均值把落后的那只掩盖掉。
 
-    **要求日按资产类型分**（P1-O，与 `_refresh_candidates` 同口径）：
-    场内标的要求 `expected`（T 日），场外基金要求 `prev_trading_day(expected)`（T-1）。
-    两类共用同一个 T 日会同时造成两种错误：基金净值按时到位也被判落后 1 天
-    （执行层只要含场外基金就永久 warn），而基金真落后 1 天时被算成落后 2 天
-    → stale → 硬闸冻结本不该冻结的计划。每个源的要求日随 `sources[*].expected`
-    一起返回，下游（`apply_plan_gates`）据此判「本标的自己是否落后」，不再另算一份。
+    执行层只剩场内标的（stock/etf/index），要求日就是 T 日的 `expected`；
+    每个源的要求日随 `sources[*].expected` 一起返回，下游（`apply_plan_gates`）
+    据此判「本标的自己是否落后」，不再另算一份。
     """
     from app.data.sync import execution_layer_codes
     from app.db import get_engine
@@ -514,20 +500,11 @@ def check_execution_freshness(
         )
 
     bars_codes = sorted({c for c, t in codes if t in ("stock", "etf", "index")})
-    nav_codes = sorted({c for c, t in codes if t == "fund"})
-    # 场外基金净值 T-1 披露是常态，要求日与候选精算（trade_plan._refresh_candidates）一致。
-    nav_expected = expected
-    if expected is not None:
-        try:
-            nav_expected = calendar.prev_trading_day(expected) or expected
-        except Exception as exc:  # noqa: BLE001 - 日历推不出 T-1 就退回 T 日，不臆测
-            logger.warning(f"[新鲜度] 推算场外基金 T-1 要求日失败，退回 T 日：{exc}")
     sources: dict[str, dict[str, Any]] = {}
     worst_codes: list[str] = []
 
     for name, table, date_col, group, required in (
         ("执行层行情", "daily_bars", "trade_date", bars_codes, expected),
-        ("执行层净值", "fund_nav", "nav_date", nav_codes, nav_expected),
     ):
         if not group:
             continue
@@ -573,8 +550,7 @@ def check_execution_freshness(
     parts: list[str] = []
     for name, info in sources.items():
         if info["date"]:
-            basis = "，场外基金 T-1 口径" if name == "执行层净值" else ""
-            parts.append(f"{name} 截至 {info['date']}（落后 {info['lag']} 个交易日{basis}）")
+            parts.append(f"{name} 截至 {info['date']}（落后 {info['lag']} 个交易日）")
         else:
             parts.append(f"{name} 无记录（{'、'.join(info.get('missing') or []) or '未取到'}）")
     detail = "；".join(parts)

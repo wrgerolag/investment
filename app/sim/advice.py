@@ -17,7 +17,7 @@
 口径同源
 --------
 触发与出场判定逐条对齐 `plan_tracking.track_one` / `_track_structured`：
-回调买入看最低价、跳空低开按开盘价、基金按净值、止损优先于止盈、
+回调买入看最低价、跳空低开按开盘价、止损优先于止盈、
 跳空穿越止损按开盘价（更差）、跳空高开止盈按开盘价（更好）。
 差别只有两处，都是"模拟仓必须更真实"的方向：
   1. 出场要过 `OrderGuard`（T+1 可卖、整手、涨跌停、停牌、现金），会被拒；
@@ -255,10 +255,6 @@ class AdviceOrder:
     tiers: list[dict[str, Any]] = field(default_factory=list)
 
     @property
-    def is_fund(self) -> bool:
-        return self.asset_type == "fund" or self.kind == "fund"
-
-    @property
     def active(self) -> bool:
         return self.status in ACTIVE_STATUSES
 
@@ -431,26 +427,19 @@ def entry_signal(order: AdviceOrder, snap: MarketSnapshot | None, trade_date: da
         return EntrySignal("wait", note="当日无行情（停牌/未上市），条件单继续等待")
 
     close = float(snap.close)
-    if order.is_fund:
-        # 场外基金只有净值一个价：净值跌到触发价即按当日净值申购，不存在跳空。
-        if close > trigger:
-            return EntrySignal("wait")
-        price = close
-        note = f"净值 {close:g} 达到触发价 {trigger:g}，按当日净值申购"
+    low = float(snap.low if snap.low is not None else close)
+    if low > trigger:
+        return EntrySignal("wait")
+    open_price = _num(snap.open)
+    if open_price is not None and open_price < trigger:
+        price = open_price
+        note = (
+            f"跳空低开成交：开盘 {open_price:g} 已低于触发价 {trigger:g}，"
+            "按开盘价成交（比限价更便宜）"
+        )
     else:
-        low = float(snap.low if snap.low is not None else close)
-        if low > trigger:
-            return EntrySignal("wait")
-        open_price = _num(snap.open)
-        if open_price is not None and open_price < trigger:
-            price = open_price
-            note = (
-                f"跳空低开成交：开盘 {open_price:g} 已低于触发价 {trigger:g}，"
-                "按开盘价成交（比限价更便宜）"
-            )
-        else:
-            price = trigger
-            note = f"最低价 {low:g} 触及触发价 {trigger:g}，按触发价成交"
+        price = trigger
+        note = f"最低价 {low:g} 触及触发价 {trigger:g}，按触发价成交"
 
     limit = float(order.entry_limit or 0.0)
     if limit > 0 and price > limit + 1e-9:
@@ -509,7 +498,7 @@ def exit_signal(order: AdviceOrder, snap: MarketSnapshot | None) -> ExitSignal:
             else close <= stop * (1.0 - float(order.stop_confirm_buffer))
         )
         if hit:
-            gap = open_price is not None and not order.is_fund and open_price < stop
+            gap = open_price is not None and open_price < stop
             settle = open_price if gap else stop
             note = (
                 f"跳空穿越止损：开盘 {open_price:g} 已低于止损 {stop:g}，"
@@ -524,7 +513,7 @@ def exit_signal(order: AdviceOrder, snap: MarketSnapshot | None) -> ExitSignal:
         rule = order.tiers[order.tier]
         target = float(rule["price"])
         if high >= target:
-            gap = open_price is not None and not order.is_fund and open_price > target
+            gap = open_price is not None and open_price > target
             sell_price = open_price if gap else target
             portion = min(remaining, max(0.0, float(rule.get("sell_fraction") or 0.0)))
             if portion > 1e-9:
@@ -681,7 +670,7 @@ def adopt_plans(
             code=code,
             kind=str(raw.get("kind") or "stock"),
             name=str(raw.get("name") or ""),
-            asset_type=str(raw.get("asset_type") or ("fund" if raw.get("kind") == "fund" else "stock")),
+            asset_type=str(raw.get("asset_type") or "stock"),
             entry_trigger=_num(raw.get("entry_trigger")),
             entry_limit=_num(raw.get("entry_limit")),
             stop_price=_num(raw.get("stop_price")),

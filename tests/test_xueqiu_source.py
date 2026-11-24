@@ -76,10 +76,10 @@ def test_xueqiu_transport_error_is_source_error(monkeypatch):
 
 
 def test_xueqiu_fund_nav_explicitly_unsupported():
+    """场外基金净值抓取已随 ETF-only 改造整体删除：入口不再存在，不是抛 NotImplementedError。"""
     src = XueqiuSource(timeout=1)
     assert "fund" not in src.supported
-    with pytest.raises(NotImplementedError):
-        src.fetch_fund_nav("008163", START, END)
+    assert not hasattr(src, "fetch_fund_nav"), "场外基金已停用（ETF-only），不应再有 fetch_fund_nav 入口"
 
 
 def test_xueqiu_rejects_non_qfq():

@@ -43,19 +43,6 @@ def main() -> int:
     )
     print(bars.to_string(index=False))
 
-    print()
-    print("== 基金净值覆盖 ==")
-    navs = read_df(
-        text(
-            """
-            SELECT n.code, count(*) AS stored, min(n.nav_date) AS first_day, max(n.nav_date) AS last_day
-            FROM fund_nav n GROUP BY n.code ORDER BY n.code
-            """
-        ),
-        engine=engine,
-    )
-    print(navs.to_string(index=False))
-
     total_missing = int(bars["missing"].sum()) if not bars.empty else 0
 
     # 区分「数据源缺口」与「停牌日」：

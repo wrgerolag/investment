@@ -6,8 +6,6 @@
 * ETF：日线，**仅前复权**；这是本次接入的核心动机——东财链路被重置时，
   雪球仍能给出与库内一致的 qfq 序列。
 * 指数：日线，指数本身不复权，统一按 none 标签返回（数值等同原始指数）。
-* 场外基金净值：**不支持**。基金净值仍由 akshare 负责；调用会抛
-  ``NotImplementedError``，由注册表跳过，不会伪装成"无数据"。
 
 降级位置
 --------
@@ -148,9 +146,6 @@ class XueqiuSource(BaseSource):
                 f"雪球 {code} 在 {start.isoformat()}~{end.isoformat()} 区间内无记录（已正常应答）"
             )
         return bars
-
-    def fetch_fund_nav(self, code: str, start: date, end: date):
-        raise NotImplementedError("雪球不提供场外基金净值/累计净值，基金净值请走 akshare")
 
     # -- 内部实现 ---------------------------------------------------------
 

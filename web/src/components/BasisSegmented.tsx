@@ -11,8 +11,8 @@ import { BASIS_LABEL, type ReturnBasis } from "../lib/simBasis";
  * 两个状态：
  * - `available=true`：两档都可切，数值真的来自后端两套序列；下方显示
  *   后端给的 `basis_note`（含分红 = 权益法；单位净值 = 权益 − 累计现金分红）。
- * - `available=false`：该账户没有逐日分红记录（迁移 020 前的历史行需要跑
- *   `scripts/backfill_sim_dividends.py`）。第二档 disabled 并写明原因——
+ * - `available=false`：该账户没有逐日分红记录（迁移 020 前的历史行无法
+ *   区分分红与价格涨跌）。第二档 disabled 并写明原因——
  *   不做「能切换却显示同一个数字」的假控件，也不拿 0 冒充"没有分红"。
  */
 export function BasisSegmented({

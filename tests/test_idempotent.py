@@ -70,12 +70,14 @@ class TestUpsertStatementShape:
     def test_on_conflict_do_nothing_sql(self) -> None:
         from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-        from app.models import fund_nav
+        from app.models import daily_bars
 
-        stmt = pg_insert(fund_nav).values([{"code": "110022", "nav_date": date(2024, 1, 2), "unit_nav": 1.5}])
-        stmt = stmt.on_conflict_do_nothing(index_elements=["code", "nav_date"])
+        stmt = pg_insert(daily_bars).values(
+            [{"code": "000001", "trade_date": date(2024, 1, 2), "adjust": "qfq", "close": 1.5}]
+        )
+        stmt = stmt.on_conflict_do_nothing(index_elements=["code", "trade_date", "adjust"])
         sql = self._compile(stmt)
-        assert "ON CONFLICT (code, nav_date) DO NOTHING" in sql
+        assert "ON CONFLICT (code, trade_date, adjust) DO NOTHING" in sql
 
 
 class TestUpsertHelpers:
@@ -393,7 +395,6 @@ class TestPostgresUpsert:
             "instruments",
             "trade_calendar",
             "daily_bars",
-            "fund_nav",
             "sync_state",
             "portfolio",
             "trades",
@@ -413,8 +414,8 @@ class TestPostgresUpsert:
                     """
                     SELECT table_name, column_name, data_type, numeric_precision, numeric_scale
                     FROM information_schema.columns
-                    WHERE table_name IN ('daily_bars','fund_nav','portfolio')
-                      AND column_name IN ('open','high','low','close','unit_nav','shares','cost_price')
+                    WHERE table_name IN ('daily_bars','portfolio')
+                      AND column_name IN ('open','high','low','close','shares','cost_price')
                     """
                 )
             ).all()

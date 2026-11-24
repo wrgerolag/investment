@@ -2,13 +2,13 @@
 
 问题
 ----
-A 股、ETF、指数、场外基金的代码都是 6 位数字，**跨类型重码是真实存在的**：
+A 股、ETF、指数的代码都是 6 位数字，**跨类型重码是真实存在的**：
 
-* 000001 = 平安银行（stock） + 华夏成长混合（fund） + 上证指数（index）
+* 000001 = 平安银行（stock） + 上证指数（index）
 * 000905 = 中证 500 指数（index，adjust=none） + 厦门港务（stock，adjust=qfq）
 
 历史上每个调用方自己猜：config.yaml 的四张自选列表、instruments 名片、
-「数据落在 daily_bars 还是 fund_nav」、内置 INDEX_NAMES，
+「数据落在哪张日线表」、内置 INDEX_NAMES，
 四套证据各自的优先级不同，结果就出现过同一只标的在不同页面被判成不同类型
 （详见 REFACTOR-DESIGN D1、036 迁移）。
 
@@ -16,7 +16,7 @@ A 股、ETF、指数、场外基金的代码都是 6 位数字，**跨类型重�
 ----
 1. asset 表（036 迁移）是「存在哪些身份」的唯一出处；
 2. 本模块是「给定 code 与可选线索，返回哪一条身份」的唯一入口；
-3. **歧义不当成意外**：多身份时按固定优先级（stock > etf > index > fund）挑，
+3. **歧义不当成意外**：多身份时按固定优先级（stock > etf > index）挑，
    并且 is_ambiguous() 让调用方能主动问一句——而不是拿到一个随机结果；
 4. 查库失败不炸上层：resolve_asset(..., allow_unknown=True) 会给出
    按优先级的兜底身份，调用方自己决定是否继续。
@@ -36,8 +36,8 @@ from app.db import read_df
 logger = logging.getLogger(__name__)
 
 #: 同一代码存在多条身份时的固定优先级（顺序即语义，不要随便改）。
-#: 位置靠前者更「像可交易标的」：读行情默认按股票口径比按基金口径更安全。
-ASSET_TYPE_PRIORITY: tuple[str, ...] = ("stock", "etf", "index", "fund")
+#: 位置靠前者更「像可交易标的」：读行情默认按股票口径更安全。
+ASSET_TYPE_PRIORITY: tuple[str, ...] = ("stock", "etf", "index")
 
 ASSET_TYPES: frozenset[str] = frozenset(ASSET_TYPE_PRIORITY)
 
@@ -78,11 +78,6 @@ class AssetKey:
         # frozen dataclass 的字段校验只能在 __post_init__ 里做
         if self.asset_type not in ASSET_TYPES:
             raise ValueError(f"未知资产类型：{self.asset_type}（可选 {sorted(ASSET_TYPES)}）")
-
-    @property
-    def is_fund(self) -> bool:
-        """场外基金（净值口径），这也是 ETF-only 迁移要撤掉的那类。"""
-        return self.asset_type == "fund"
 
     def __str__(self) -> str:
         return f"{self.asset_type}:{self.code}"
@@ -184,7 +179,7 @@ def resolve_asset(
             但**仍要在注册表里登记过**，否则视为未登记（除非 allow_unknown）。
         allow_unknown: 允许返回注册表里没有的身份（按 priority 第一条兜底）。
             读路径用 True 更稳：找不到不该炸掉整个页面；写路径用 False 更严。
-        priority: 多身份时的挑选顺序。默认 stock > etf > index > fund。
+        priority: 多身份时的挑选顺序。默认 stock > etf > index。
         candidates: 直接给定候选（测试/离线用），跳过查库。
 
     Raises:

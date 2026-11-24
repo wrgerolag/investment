@@ -26,17 +26,17 @@
 
 | 模块 | 行数 | 处置 |
 |---|---|---|
-| `app/analysis/fund.py` | 962 | 拆分：ETF 可复用的指标搬走，场外筛选/排名/4433 删除 |
-| `app/data/fund_rank.py` | 684 | 删除（同花顺排名只服务场外） |
-| `app/data/fund_profile.py` | 545 | 删除（基金档案只服务场外） |
+| `app/analysis/fund.py` | 962 | ✅ 已收成 145 行兼容桩：指标搬到 `series.py`，场外函数改为 raise / 返回空 |
+| `app/data/fund_rank.py` | 684 | ✅ 改为签名兼容桩（`is_available→False`、`load→{}`、`save→0`） |
+| `app/data/fund_profile.py` | 545 | ✅ 改为签名兼容桩（同上） |
 | 全仓 `fund` 字面命中 | 1,924 处 / 184 文件 | 大部分是「ETF 也被叫作 fund」的变量名，不能按目录无脑删 |
 
 ### 1.2 数据面（实测）
 
 | 对象 | 现状 | 处置 |
 |---|---|---|
-| `fund_nav` | 94,085 行 / 67 只（2014-01-02～2026-11-20） | P4 归档后 P5 DROP |
-| `fund_profile` / `fund_peer_rank` | 存在，行数少 | P5 DROP |
+| `fund_nav` | 94,085 行 / 67 只（2014-01-02～2026-11-20） | ✅ P4 CSV 归档（94,095 行 / 7.5 MB）→ P5 已 DROP |
+| `fund_profile` / `fund_peer_rank` | 各 8 行 | ✅ CSV 归档 → P5 已 DROP |
 | `universe` 里 `asset_type='fund'` | 28,471 行 | 其中 **2,785 个 code 有日线** → 是被误标的 ETF，须重标为 etf；其余才是真场外 |
 | `instruments` 里 fund | 79 行 | 删除或重标 |
 | `daily_bars` 里 fund | **0 行** | ETF 都在 etf 下，说明 fund 从来不是行情类型 |
@@ -149,7 +149,7 @@
 
 - `fund.py` 剩余部分：4433 排名、同花顺排名合并、`WINDOWS_4433`、`_persist_fund_metrics`、`FundScreeningRow`（若被 Web 用则先删 Web）
 - `app/data/fund_rank.py`、`app/data/fund_profile.py`：整文件删除
-- `app/models.py:257-268`（fund_nav）、`:1051-1078`（fund_peer_rank）、fund_profile 定义：**先保留**，P5 处理
+- `app/models.py` 三张表定义：✅ P5 已删除（迁移 `039_drop_fund_tables.sql` 已应用）
 
 验收：
     pytest -q
@@ -358,6 +358,7 @@ P4 实跑结果（`data/audit/etf_only_p4_20261124-123442.json`，备份在同�
 
 ### 14.6 仍待办
 
-- **P3（未做，P5 的前置）**：`price_metrics` / `window_return` 已搬到 `app/analysis/series.py`（81aaee5）；其余仍是老样子——`fund.py` 962 行、`load_nav_series`、4433 排名、`FundScreeningRow`、四个源的 `fetch_fund_nav`、`sim/pool.py` 与 `engine.py` 的场外分支、`portfolio.py` / `prices.py` / `freshness.py` 的净值查询。
-- **P5 被 P3 挡住**：`grep -r "fund_nav|fund_profile|fund_peer_rank" app/` 还有约 110 处引用（models 建表、sync 拉净值、portfolio 估值、freshness 新鲜度、api_ops 运维页、pool/engine 池化分支）。现在 DROP 会让这些路径在运行时直接报错；必须先把它们删干净，再上迁移 039。
-- 当前保留：`fund_nav` 94,095 行原样留在库里（P4 已 CSV 备份 7.5 MB），作为历史净值参照，不影响主链路。
+- **P3 拆实现：已完成**（2026-11-24）。`price_metrics` / `window_return` 搬到 `app/analysis/series.py`（`81aaee5`）；随后删除：四个源的 `fetch_fund_nav` 与 `frame_to_navs`、`sync.py` 的 fund 分支、`fund.py`（962 → 145 行兼容桩）、`broker/engine/pool` 的场外分支、`portfolio/prices/freshness` 的净值查询、`trade_plan` 的场外主流程、`cli` 的 fund 命令组、`api` 的 `/api/funds*` 与 `fund-rank/refresh`、`api_ops` 的净值运维行。测试同步对齐（删 7 个 fund-only 测试文件、改写 32 个文件里的 fund 用例）。
+- **P5 删表：已完成**（2026-11-24）。迁移 `039_drop_fund_tables.sql` 已应用：三表 DROP、`sync_state` 的 fund 水位删除。`app/models.py` / `app/schemas.py` 的定义已删，`scripts/` 里 8 个脚本改读 `daily_bars`，4 个纯场外脚本删除。回滚脚本 `migrations/rollback/039_down.sql` 只重建 `fund_nav` 空表（数据不可恢复）。
+- 归档位置：`data/backups/etf_only_p4_20261124-123423_fund_nav.csv`（7.5 MB，94,095 行）、`data/backups/etf_only_p5_fund_profile.csv`（8 行）、`data/backups/etf_only_p5_fund_peer_rank.csv`（8 行）。
+- 剩余待办：R8 的 Sim 实验 Tab / REST；037 导入包的「双读比对 → 切读」四步；`docs/` 里历史文档（LLM_PRD、deferred-landing、design-spec.html 等）仍按旧口径描述场外能力，属`[历史]`，不回改。

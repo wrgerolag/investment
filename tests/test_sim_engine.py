@@ -15,7 +15,7 @@ from datetime import date, timedelta
 import pandas as pd
 import pytest
 
-from app.sim.broker import PlannedOrder, SimPositionState, TradingCostSettings
+from app.sim.broker import SimPositionState, TradingCostSettings
 from app.sim.engine import MarketData, SimEngine
 from app.sim.metrics import compute_metrics
 
@@ -649,45 +649,3 @@ class TestRunReportTradeCountIsolation:
 
         assert report.trades == 0
 
-
-class TestFundRedemptionFeeByLot:
-    """L-6：卖出基金时按每批持有期分别计赎回费，而不是只看最早建仓日。"""
-
-    def test_short_lot_pays_fee_long_lot_is_free(self, engine: SimEngine) -> None:
-        from app.strategies.base import StrategyDecision
-
-        days = trading_days(4)
-        attach_market(
-            engine,
-            {"009267": price_frame(days, start=1.0, daily=0.0)},
-            asset_type="fund",
-        )
-        state = engine.add_account("t", strategy="trend-guard", initial_cash=20000.0)
-        old = days[0] - timedelta(days=60)
-        recent = days[1]
-        pos = SimPositionState(
-            code="009267",
-            name="某基金A",
-            asset_type="fund",
-            shares=200.0,
-            sellable=200.0,
-            cost_price=1.0,
-            open_date=old,
-            lots=[(old, 100.0), (recent, 100.0)],
-        )
-        state.positions["009267"] = pos
-        order = PlannedOrder(
-            code="009267", side="sell", shares=200.0, price=1.0, amount=200.0, reason="测试赎回"
-        )
-        decision = StrategyDecision(trade_date=days[3], targets={}, reasons={}, notes="")
-
-        cash_before = state.cash
-        engine._fill_sell(state, pos, order, decision, days[3])
-
-        trade = engine._trades_buffer["t"][-1]
-        # 旧批次已满 30 天免费；新批次只持有 2 天（<7 天惩罚档），100 份 × 1.5% = 1.5
-        assert trade["total_fee"] == pytest.approx(1.5)
-        # 回归（2026-11-13）：分批赎回的 gross 曾把「全额 + 各批次」重复相加，
-        # 导致卖出回款近乎翻倍。amount 必须等于 200×1.0，而不是 400。
-        assert trade["amount"] == pytest.approx(200.0)
-        assert state.cash - cash_before == pytest.approx(198.5)

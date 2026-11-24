@@ -34,12 +34,6 @@ from app.schemas import SignalSchema
 RSI_OVERBOUGHT = 70
 RSI_OVERSOLD = 30
 
-#: 基金 / ETF 独立技术择时用的双均线周期（F-TB1）。
-#: NAV 比个股价格平滑、噪声低，短周期无意义，故用更长窗口；
-#: 个股 / ETF 仍用 strategy.ma_fast / ma_slow（默认 20 / 60）。
-FUND_MA_FAST = 60
-FUND_MA_SLOW = 120
-
 #: 信号执行时点提示（L-26）：T 日收盘生成，最早 T+1 执行
 SIGNAL_EXECUTION_NOTE = "T 日收盘生成，最早 T+1 执行（不要按 T 日收盘价成交）"
 
@@ -48,14 +42,10 @@ def load_close_series(settings: AppSettings, code: str, *, adjust: str | None = 
     """读取某标的的收盘价序列（索引为日期，升序）。
 
     复权口径默认按 `adjust_for_asset()` 推导，与写库口径一致。
-
-    场外基金走 `fund_nav` 且用**累计净值口径**（分红再投资）：
-    `market_score._load_bars` 只查 `daily_bars`，把基金代码传进去永远返回空帧，
-    上层看到空序列就静默给「数据不足」——基金择时因此长期不出信号也不报错。
-    用单位净值会把除息日当成暴跌（H-6），所以这里必须是 acc。
+    数据统一来自 `daily_bars`（ETF-only 后场外基金已停用）。
     """
     from app.analysis.market_score import _load_bars
-    from app.analysis.prices import load_price_frame, resolve_asset_type
+    from app.analysis.prices import resolve_asset_type
     from app.config import adjust_for_asset
 
     code = normalize_code(code)
@@ -63,13 +53,8 @@ def load_close_series(settings: AppSettings, code: str, *, adjust: str | None = 
     # 后者对不在自选池列表里的代码默认返回 "stock"，会选错复权口径并静默返回空。
     asset_type = resolve_asset_type(settings, code)
     end = date.today()
-    if asset_type == "fund":
-        frame = load_price_frame(
-            settings, code, start=end - timedelta(days=800 * 2), end=end, nav="acc"
-        )
-    else:
-        use_adjust = adjust or adjust_for_asset(asset_type, settings.strategy.adjust)
-        frame = _load_bars(settings, code, end, days=800, adjust=use_adjust)
+    use_adjust = adjust or adjust_for_asset(asset_type, settings.strategy.adjust)
+    frame = _load_bars(settings, code, end, days=800, adjust=use_adjust)
     if frame.empty:
         logger.warning(f"[信号] {code}（{asset_type}）读不到价格序列，本次不发信号")
         return pd.Series(dtype=float)
@@ -291,22 +276,6 @@ def market_temperature_signals(
                     strategy="market-temperature",
                 )
             )
-    elif advice == "进攻":
-        for code in settings.watchlist.funds:
-            out.append(
-                SignalSchema(
-                    trade_date=market.trade_date,
-                    code=code,
-                    signal_type="rebalance",
-                    score=score,
-                    reason=(
-                        f"市场温度 {score:.1f} 进入进攻区间（>70），权益可提至 "
-                        f"{settings.scoring.attack_stock_cap * 100:.0f}% 上限，检视低弹性基金仓位"
-                        "（连续 2 天同向确认）"
-                    ),
-                    strategy="market-temperature",
-                )
-            )
     return out
 
 
@@ -339,19 +308,12 @@ def generate_signals(
     slow = settings.strategy.ma_slow
 
     watch = settings.watchlist
-    plan: list[tuple[str, str]] = []
-    for code in watch.stocks:
-        plan.append((normalize_code(code), "stock"))
-    for code in watch.etfs:
-        plan.append((normalize_code(code), "etf"))
-    # F-TB1：基金（含 ETF/场外）纳入独立技术择时——此前被排除，只靠大盘温度联动。
-    for code in watch.funds:
-        plan.append((normalize_code(code), "fund"))
+    plan = [normalize_code(code) for code in (*watch.stocks, *watch.etfs)]
     if codes:
         wanted = {normalize_code(c) for c in codes}
-        plan = [item for item in plan if item[0] in wanted]
+        plan = [code for code in plan if code in wanted]
 
-    for code, asset_type in plan:
+    for code in plan:
         try:
             # 不传 adjust：由 load_close_series 按资产类型推导（ETF/指数为 none），
             # 否则会与写库口径不一致，ETF 会查不到数据。
@@ -359,15 +321,10 @@ def generate_signals(
             if series.empty:
                 logger.debug(f"{code} 本地无日线，跳过信号")
                 continue
-            # 基金用更长双均线周期（NAV 平滑）；其余用策略配置周期。
-            if asset_type == "fund":
-                f_fast, f_slow = FUND_MA_FAST, FUND_MA_SLOW
-            else:
-                f_fast, f_slow = fast, slow
             result = moving_average_signal(
                 series,
-                fast=f_fast,
-                slow=f_slow,
+                fast=fast,
+                slow=slow,
                 confirm_days=int(getattr(settings.strategy, "signal_confirm_days", 2)),
             )
             rsi = rsi_signal(series)

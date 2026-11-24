@@ -6,7 +6,7 @@
    于是产生 148 笔"非整百且卖出后仍有剩余"的委托，例如
    `510300 卖 642 份（持有 1300，余 658）`。交易所不接受这种委托——
    **回测能成交、实盘会被拒**，成交序列不可复现，调仓精度被高估。
-   （场外基金不受此约束：按份额申赎，可以卖 3.7 份。）
+   （场外基金已随 ETF-only 删除，不再有"按份额申赎"的例外。）
 
 2. **基准指数混进可买标的**：`load_market_data` 装载的是所有账户 universe
    的并集 + 基准指数，然后原封不动传给每个账户。于是 `inv-vol` 在
@@ -35,12 +35,6 @@ def etf_snap() -> MarketSnapshot:
         code="510300", trade_date=date(2026, 10, 15), close=4.0, asset_type="etf"
     )
 
-
-@pytest.fixture
-def fund_snap() -> MarketSnapshot:
-    return MarketSnapshot(
-        code="009267", trade_date=date(2026, 10, 15), close=1.2232, asset_type="fund"
-    )
 
 
 class TestSellLotRule:
@@ -84,16 +78,6 @@ class TestSellLotRule:
             code="510300", shares_wanted=1234, snapshot=etf_snap, sellable=1234
         )
         assert order.shares == pytest.approx(1234)
-
-    def test_fund_sell_has_no_lot_constraint(
-        self, guard: OrderGuard, fund_snap: MarketSnapshot
-    ) -> None:
-        """场外基金按份额申赎，可以卖任意份额（3.7 份也合法）。"""
-        for want in (3.7, 50.5, 0.5, 100.0):
-            order = guard.plan_sell(
-                code="009267", shares_wanted=want, snapshot=fund_snap, sellable=1000.0
-            )
-            assert order.shares == pytest.approx(want), f"基金应可卖 {want}"
 
     def test_buy_is_still_whole_lots(
         self, guard: OrderGuard, etf_snap: MarketSnapshot

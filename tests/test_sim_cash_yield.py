@@ -179,10 +179,6 @@ class TestLimitMoveTightening:
         ok, _ = OrderGuard(TradingCostSettings()).can_buy(normal)
         assert ok
 
-    def test_fund_exempt_from_price_limit(self) -> None:
-        nav = snap(1.10, high=1.10, low=1.10, prev_close=1.0, asset_type="fund", code="009267")
-        assert nav.limit_move() == 0
-
 
 class TestSignalTagBreakdown:
     """F10-3：按 signal_tag 分组的盈亏/胜率报表。"""

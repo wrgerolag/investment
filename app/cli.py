@@ -34,7 +34,7 @@ from app.utils.logger import setup_logger
 
 app = typer.Typer(
     name="afc",
-    help="A股为主、基金为辅的个人投资研究与组合管理工具（本地运行，不接券商实盘）",
+    help="A股 / ETF 的个人投资研究与组合管理工具（本地运行，不接券商实盘）",
     no_args_is_help=True,
     add_completion=False,
     context_settings={"help_option_names": ["-h", "--help"]},
@@ -276,7 +276,7 @@ def doctor(
         engine = _engine(settings)
         existing = [
             t
-            for t in ("instruments", "daily_bars", "fund_nav", "sync_state")
+            for t in ("instruments", "daily_bars", "sync_state")
             if table_exists(t, engine=engine)
         ]
         typer.echo(f"  业务表：{'、'.join(existing) if existing else '尚未建表（请运行 init-db）'}")
@@ -448,7 +448,7 @@ def _add_codes(group: str, codes: list[str]) -> None:
         from app.data.sync import DataSynchronizer
         from app.db import get_engine
 
-        asset_type = {"stocks": "stock", "etfs": "etf", "funds": "fund", "indices": "index"}[group]
+        asset_type = {"stocks": "stock", "etfs": "etf", "indices": "index"}[group]
         synchronizer = DataSynchronizer(settings, engine=get_engine(settings))
         # **一次拉该类名录，再从映射里取名**。
         # 早先是逐只调用 `_lookup_name`，每次都会重新拉一遍全量名录
@@ -495,19 +495,6 @@ def add_etf(
     _add_codes("etfs", list(codes))
 
 
-@app.command("add-fund")
-def add_fund(
-    codes: Annotated[list[str], typer.Argument(help="场外基金代码，可写多个")],
-    config: Annotated[Path | None, typer.Option("--config", "-c")] = None,
-) -> None:
-    """场外基金已停用（2026-11-23 ETF-only）：请用 add-etf 添加 ETF。"""
-    typer.secho(
-        "场外基金已停用（ETF-only）：请用 afc add-etf 添加 ETF。",
-        fg=typer.colors.RED,
-        err=True,
-    )
-    raise typer.Exit(code=2)
-
 
 @app.command("add-index")
 def add_index(
@@ -530,7 +517,6 @@ def show_watchlist(
     for asset_type, codes in (
         ("stock", watch.stocks),
         ("etf", watch.etfs),
-        ("fund", watch.funds),
         ("index", watch.indices),
     ):
         for code in codes:
@@ -570,17 +556,17 @@ def register_cmd(
     _ensure_schema(settings, engine)
 
     watch = settings.watchlist
-    total = len(watch.stocks) + len(watch.etfs) + len(watch.funds) + len(watch.indices)
+    total = len(watch.stocks) + len(watch.etfs) + len(watch.indices)
     typer.secho(f"\n自选池共 {total} 个标的，开始登记……", fg=typer.colors.CYAN)
 
     synchronizer = DataSynchronizer(settings, engine=engine)
-    # **按资产类型分开取名称**。A 股与基金代码都是 6 位数字，会冲突
-    # （`000001` 既是平安银行也是华夏成长混合），合并成一个 dict 会让
-    # 后拉的那类覆盖前一类——实测把平安银行写成了华夏成长混合。
+    # **按资产类型分开取名称**。A 股、ETF 与指数都是 6 位数字代码，可能撞车，
+    # 合并成一个 dict 会让后拉的那类覆盖前一类（历史实测：平安银行被写成过
+    # 000001 的旧场外基金名）。
     names_by_type: dict[str, dict[str, str]] = {}
     if fetch_names:
         # 拉一次名录，覆盖全部资产类型（每类只拉一次，见 SourceRegistry.name_map）
-        for asset_type in ("stock", "etf", "fund"):
+        for asset_type in ("stock", "etf"):
             try:
                 names_by_type[asset_type] = synchronizer.registry.name_map(asset_type)
             except Exception as exc:  # noqa: BLE001 - 名称拿不到也要登记
@@ -596,9 +582,9 @@ def register_cmd(
 
     synchronizer.register_instruments(names_by_type=names_by_type, fetch_names=False)
 
-    # **跨类型名称冲突自检**：A 股与基金代码都是 6 位数字，会撞车。
-    # 一旦某类的名字被另一类覆盖（实测 000001 平安银行被写成华夏成长混合），
-    # 用户会看到"名字与代码对不上"——这种数据错误比缺数据更糟。
+    # **跨类型名称冲突自检**：A 股、ETF 与指数共用 6 位数字代码，会撞车。
+    # 一旦某类的名字被另一类覆盖，用户会看到"名字与代码对不上"——
+    # 这种数据错误比缺数据更糟。
     _check_name_collisions(engine)
 
     frame = read_df(
@@ -643,7 +629,7 @@ def _board_of(code: str) -> str:
     if code.startswith(("4", "8", "920")):
         return "北交所"
     if code.startswith(("5", "1")):
-        return "基金/ETF"
+        return "ETF"
     return "其他"
 
 
@@ -726,9 +712,9 @@ def _check_name_collisions(engine: object) -> None:
 
     为什么需要
     ----------
-    A 股代码与基金代码都是 6 位数字，`000001` 既是"平安银行"（股票）
-    也是"华夏成长混合"（基金）。如果取名时把两类名录合并成一个 dict，
-    后拉的那类就会覆盖前一类——**实测把平安银行写成了华夏成长混合**。
+    A 股、ETF 与指数共用 6 位数字代码，跨类型可能重名。如果取名时把
+    两类名录合并成一个 dict，后拉的那类就会覆盖前一类——**实测把平安银行
+    写成了旧场外基金名录里的名字**。
 
     这种错误很隐蔽：页面照常显示，只是名字错了。所以登记后主动查一次，
     把矛盾列出来让用户知道，而不是等他自己发现。
@@ -770,7 +756,7 @@ def _check_name_collisions(engine: object) -> None:
             f"  instruments=「{row['登记名']}」 vs universe=「{row['池中名']}」"
         )
     typer.echo(
-        "    这通常是**代码跨类型撞车**（A 股与基金代码都是 6 位数字）。"
+        "    这通常是**代码跨类型撞车**（A 股、ETF 与指数共用 6 位数字代码）。"
         "修正：`python -m app.cli sync --codes <代码>` 会按资产类型重新取名。"
     )
 
@@ -794,7 +780,7 @@ def sync(
             "--config", "-c", help="配置文件路径（也可用环境变量 AFC_CONFIG_FILE）", envvar="AFC_CONFIG_FILE"
         ),
     ] = None,
-    only: Annotated[str | None, typer.Option("--only", help="只同步 stock/etf/fund/index")] = None,
+    only: Annotated[str | None, typer.Option("--only", help="只同步 stock/etf/index")] = None,
     codes: Annotated[str | None, typer.Option("--codes", help="只同步指定代码，逗号分隔")] = None,
     as_of: Annotated[str | None, typer.Option("--as-of", help="模拟日期 YYYY-MM-DD（测试用）")] = None,
     register: Annotated[bool, typer.Option("--register/--no-register", help="同步前登记标的名称")] = True,
@@ -1294,7 +1280,7 @@ def quality(
     config: Annotated[Path | None, typer.Option("--config", "-c")] = None,
     code: Annotated[str | None, typer.Option("--code", help="只检查指定代码")] = None,
 ) -> None:
-    """数据质量检查：重复记录、异常价格、缺失交易日、基金净值异常。"""
+    """数据质量检查：重复记录、异常价格、缺失交易日。"""
     from app.db import check_data_quality
 
     settings = _settings(config)
@@ -1304,7 +1290,6 @@ def quality(
 
     typer.secho("=== 数据质量检查 ===", fg=typer.colors.CYAN, bold=True)
     typer.echo(f"  行情概览：{report.get('行情概览')}")
-    typer.echo(f"  基金净值：{report.get('基金净值')}")
     for key in ("重复记录", "异常价格", "缺失交易日"):
         items = report.get(key) or []
         color = typer.colors.RED if items else typer.colors.GREEN
@@ -1636,7 +1621,7 @@ def buy_cmd(
     config: Annotated[Path | None, typer.Option("--config", "-c")] = None,
     trade_date: Annotated[str | None, typer.Option("--date", help="成交日期 YYYY-MM-DD")] = None,
     fee: Annotated[float, typer.Option("--fee", help="手续费")] = 0.0,
-    asset_type: Annotated[str | None, typer.Option("--type", help="stock/etf/fund/index")] = None,
+    asset_type: Annotated[str | None, typer.Option("--type", help="stock/etf/index")] = None,
     notes: Annotated[str | None, typer.Option("--notes")] = None,
 ) -> None:
     """录入一笔买入（写入 trades 并按加权成本更新 portfolio）。"""
@@ -1651,7 +1636,7 @@ def sell_cmd(
     config: Annotated[Path | None, typer.Option("--config", "-c")] = None,
     trade_date: Annotated[str | None, typer.Option("--date", help="成交日期 YYYY-MM-DD")] = None,
     fee: Annotated[float, typer.Option("--fee", help="手续费")] = 0.0,
-    asset_type: Annotated[str | None, typer.Option("--type", help="stock/etf/fund/index")] = None,
+    asset_type: Annotated[str | None, typer.Option("--type", help="stock/etf/index")] = None,
     notes: Annotated[str | None, typer.Option("--notes")] = None,
 ) -> None:
     """录入一笔卖出（写入 trades 并扣减 portfolio）。"""
@@ -1668,14 +1653,12 @@ def holdings_lock_cmd(
     days: Annotated[int, typer.Option("--days", "-d", help="最短持有天数，0 表示随时可赎回")],
     config: Annotated[Path | None, typer.Option("--config", "-c")] = None,
     buy_date: Annotated[str | None, typer.Option("--buy-date", help="建仓日期 YYYY-MM-DD")] = None,
-    asset_type: Annotated[str | None, typer.Option("--type", help="stock/etf/fund/index")] = None,
+    asset_type: Annotated[str | None, typer.Option("--type", help="stock/etf/index")] = None,
 ) -> None:
-    """设置某持仓的**最短持有期**（场外持有期/定开基金的封闭期）。
+    """设置某持仓的**最短持有期**（锁定期内无法卖出）。
 
-    为什么必须设置：锁定期内**根本无法赎回**，程序若照常给"减仓"建议，
-    用户执行不了，方案就是废的。设置后建议会自动降级为"止持"并给出可赎回日。
-
-    例：018846（华泰保兴尊睿6个月持有）应设为 180 天。
+    为什么必须设置：锁定期内**根本卖不出去**，程序若照常给"减仓"建议，
+    用户执行不了，方案就是废的。设置后建议会自动降级为"止持"并给出可卖日。
     """
     from typing import Any as _Any
 
@@ -1955,121 +1938,6 @@ def backtest_cmd(
     )
 
 
-@app.command("fund-screen")
-def fund_screen_cmd(
-    config: Annotated[Path | None, typer.Option("--config", "-c")] = None,
-    codes: Annotated[str | None, typer.Option("--codes", help="候选基金，逗号分隔；默认用自选基金")] = None,
-    top: Annotated[int, typer.Option("--top", help="显示前 N 名")] = 15,
-) -> None:
-    """场外基金已停用（2026-11-23 ETF-only 迁移）。
-
-    ETF 的筛选走 `afc pick` / 选股页（ETF 与股票同一套价格序列口径）。
-    """
-    typer.secho(
-        "场外基金已停用（ETF-only）：请用 afc pick 或选股页筛 ETF。",
-        fg=typer.colors.RED,
-        err=True,
-    )
-    raise typer.Exit(code=2)
-    _settings(config)
-    from app.analysis import screen_funds
-
-    settings = _settings(config)
-    _ensure_schema(settings)
-    rows = screen_funds(settings, codes=_parse_codes(codes))
-    if not rows:
-        typer.secho("没有可筛选的基金（请先 add-fund 并 sync）。", fg=typer.colors.YELLOW)
-        return
-
-    def _rank_cell(row, suffix: str) -> str:
-        """排名字段成对展示：只给名次不给分母，读者无法判断这个名次的份量。"""
-        rank = getattr(row, f"rank_{suffix}", None)
-        total = getattr(row, f"rank_total_{suffix}", None)
-        if rank is None:
-            return "-"
-        return f"{rank}/{total}" if total else str(rank)
-
-    rows.sort(key=lambda r: (r.pass_4433, r.sharpe), reverse=True)
-    _print_table(
-        [
-            {
-                "代码": r.code,
-                "名称": (r.name or "")[:12],
-                "天数": r.days,
-                "总收益%": f"{r.total_return * 100:.1f}",
-                "年化%": f"{r.annual_return * 100:.1f}",
-                "回撤%": f"{r.max_drawdown * 100:.1f}",
-                "波动%": f"{r.volatility * 100:.1f}",
-                "夏普": f"{r.sharpe:.2f}",
-                "1年排名": _rank_cell(r, "1y"),
-                "口径": {"peer_market": "同类", "pool": "池内", "unknown": "未判定", "expired": "缓存过期"}.get(r.rank_scope, str(r.rank_scope)),
-                "4433": "是" if r.pass_4433 else "否",
-            }
-            for r in rows[:top]
-        ],
-        title="基金筛选结果",
-    )
-    if any(r.rank_scope == "pool" for r in rows):
-        typer.secho(
-            "  注意：本次排名为「池内」口径（分母是自选基金数，不是全市场同类），"
-            "4433 结论仅供参考。",
-            fg=typer.colors.YELLOW,
-        )
-    if any(r.rank_scope in ("unknown", "expired") for r in rows):
-        typer.secho(
-            "  注意：有基金没有可用的同类排名或缓存已过期，4433 未予判定"
-            "（不是「未通过」）。",
-            fg=typer.colors.YELLOW,
-        )
-        typer.echo("  接上全市场同类排名：python -m app.cli fund rank")
-
-
-@app.command("fund-test")
-def fund_test_cmd(
-    code: Annotated[str, typer.Argument(help="基金代码")],
-    config: Annotated[Path | None, typer.Option("--config", "-c")] = None,
-    monthly: Annotated[float, typer.Option("--monthly", help="每月定投金额")] = 1000.0,
-    start: Annotated[str | None, typer.Option("--start", help="起始日期")] = None,
-    grid: Annotated[bool, typer.Option("--grid/--no-grid", help="同时跑网格回测")] = False,
-    step: Annotated[float, typer.Option("--step", help="网格步长（比例），如 0.05")] = 0.05,
-) -> None:
-    """场外基金已停用（2026-11-23 ETF-only 迁移）。
-
-    ETF 的筛选走 `afc pick` / 选股页（ETF 与股票同一套价格序列口径）。
-    """
-    typer.secho(
-        "场外基金已停用（ETF-only）：请用 afc pick 或选股页筛 ETF。",
-        fg=typer.colors.RED,
-        err=True,
-    )
-    raise typer.Exit(code=2)
-    _settings(config)
-    from app.analysis import backtest_dca, backtest_grid
-
-    settings = _settings(config)
-    _ensure_schema(settings)
-    code_norm = normalize_code(code)
-    dca = backtest_dca(settings, code_norm, monthly=monthly, start=_parse_date(start))
-    if dca is None:
-        typer.secho("定投回测失败：本地没有该基金净值，请先 sync。", fg=typer.colors.YELLOW)
-        raise typer.Exit(code=1)
-
-    typer.secho(f"\n=== {code_norm} {dca.name} 定投回测 ===", fg=typer.colors.CYAN, bold=True)
-    typer.echo(f"  区间：{dca.start} ~ {dca.end}")
-    typer.echo(
-        f"  每期投入：{monthly:,.2f}   期数：{dca.params.get('periods')}   累计投入：{dca.initial_cash:,.2f}"
-    )
-    typer.echo(f"  期末市值：{dca.final_value:,.2f}   收益率：{dca.total_return * 100:.2f}%")
-    typer.echo(f"  年化：{dca.annual_return * 100:.2f}%   最大回撤：{dca.max_drawdown * 100:.2f}%")
-
-    if grid:
-        grid_result = backtest_grid(settings, code_norm, step=step, start=_parse_date(start))
-        if grid_result:
-            typer.secho("\n=== 网格回测 ===", fg=typer.colors.CYAN, bold=True)
-            typer.echo(f"  区间：{grid_result.start} ~ {grid_result.end}   网格步长：{step * 100:.1f}%")
-            typer.echo(f"  初始资金：{grid_result.initial_cash:,.2f}   期末：{grid_result.final_value:,.2f}")
-            typer.echo(f"  收益：{grid_result.total_return * 100:.2f}%   交易 {grid_result.trade_count} 笔")
-
 
 # ---------------------------------------------------------------------------
 # 调度与 Web
@@ -2270,7 +2138,6 @@ def _ensure_universe_for_pick(settings: AppSettings, asset_types: list[str] | No
 def plan_cmd(
     config: Annotated[Path | None, typer.Option("--config", "-c")] = None,
     stocks: Annotated[int, typer.Option("--stocks", help="股票推荐条数")] = 5,
-    funds: Annotated[int, typer.Option("--funds", help="基金推荐条数")] = 3,
     risk: Annotated[float, typer.Option("--risk", help="单笔风险占权益比例（默认 0.02）")] = 0.02,
     as_of: Annotated[str | None, typer.Option("--as-of", help="指定交易日 YYYY-MM-DD")] = None,
     save: Annotated[bool, typer.Option("--save/--no-save", help="是否落库")] = True,
@@ -2289,7 +2156,7 @@ def plan_cmd(
     同时会给出**现有持仓的调仓建议**（含减仓份额），
     以及组合风险预算检查（全部止损打掉会亏多少，是否超出你的容忍度）。
 
-    频率：股票每天更新、基金每周更新（`--force` 可强制重算）。
+    频率：股票每天更新（`--force` 可强制重算）；场外基金已停用（ETF-only）。
     """
     from app.analysis.trade_plan import build_trade_plan, save_trade_plan, should_update
 
@@ -2298,18 +2165,14 @@ def plan_cmd(
     _ensure_universe_for_pick(settings)
     day = _parse_date(as_of)
 
-    n_stocks, n_funds = stocks, funds
+    n_stocks = stocks
     if not force and as_of is None:
         stock_due, stock_why = should_update(settings, "stock")
-        fund_due, fund_why = should_update(settings, "fund")
         if not stock_due:
             typer.secho(f"  跳过股票推荐：{stock_why}（--force 可强制重算）", fg=typer.colors.YELLOW)
             n_stocks = 0
-        if not fund_due:
-            typer.secho(f"  跳过基金推荐：{fund_why}（--force 可强制重算）", fg=typer.colors.YELLOW)
-            n_funds = 0
-        if n_stocks == 0 and n_funds == 0:
-            typer.echo("  持仓调仓建议仍会重算（温度变了就该调仓，不能等一周）。")
+        if n_stocks == 0:
+            typer.echo("  持仓调仓建议仍会重算（温度变了就该调仓）。")
 
     # F09 / P0-E：CLI 是生产路径，新鲜度必须传进去。
     # 硬闸锚定执行层（stale/unknown 冻结新开仓），排名层落后只披露。
@@ -2327,65 +2190,16 @@ def plan_cmd(
         settings,
         as_of=day,
         stock_picks=n_stocks,
-        fund_picks=n_funds,
+        fund_picks=0,
         risk_per_trade=risk,
         freshness=freshness,
         execution_freshness=execution,
     )
     typer.echo("\n" + report.render_text())
-    _print_execution_gate(settings, report)
     if save:
         typer.secho(f"\n已落库 {save_trade_plan(settings, report)} 条", fg=typer.colors.GREEN)
 
 
-def _print_execution_gate(settings: AppSettings, report: Any) -> None:
-    """在交易计划末尾标出"今天买不进"的基金（只读，不改变任何建议）。
-
-    L2 的价值就在这里：计划本身是"值不值得买"，这一步是"**能不能买到**"。
-    两件事分开说，用户才知道该执行哪一条、该等哪一条。
-    """
-    from app.data.fund_profile import LEVEL_BLOCKED, assess_execution_risk, load_profiles
-
-    codes: list[str] = []
-    amounts: dict[str, float] = {}
-    for action in getattr(report, "holdings", []) or []:
-        if getattr(action, "asset_type", "") == "fund" and getattr(action, "action", "") in ("add", "watch"):
-            codes.append(str(action.code))
-    for plan in getattr(report, "funds", []) or []:
-        codes.append(str(plan.code))
-        amount = getattr(plan, "amount", None)
-        if amount:
-            amounts[str(plan.code)] = float(amount)
-    codes = list(dict.fromkeys(code for code in codes if code))
-    if not codes:
-        return
-
-    try:
-        profiles = load_profiles(settings, codes)
-    except Exception as exc:  # noqa: BLE001 - 闸门是增强，不能拖垮计划命令
-        logger.debug(f"读取基金资料失败（跳过执行闸门）：{exc}")
-        return
-    if not profiles:
-        return
-
-    lines: list[tuple[str, str]] = []
-    for code in codes:
-        profile = profiles.get(code)
-        if profile is None:
-            lines.append(("warn", f"{code} 没有资料快照（先运行 afc fund refresh）"))
-            continue
-        for risk in assess_execution_risk(profile, planned_amount=amounts.get(code)):
-            lines.append(("blocked" if risk.level == LEVEL_BLOCKED else "warn", f"{code} {risk.reason}"))
-
-    if not lines:
-        return
-    typer.secho("\n执行闸门（和「值不值得买」是两件事）", fg=typer.colors.CYAN, bold=True)
-    for level, text in lines:
-        if level == "blocked":
-            typer.secho(f"  ⛔ {text}", fg=typer.colors.RED)
-        else:
-            typer.secho(f"  ⚠️ {text}", fg=typer.colors.YELLOW)
-    typer.echo("  资料是快照，申购状态会变；下单前运行 python -m app.cli fund refresh 更新。")
 
 
 @app.command("track")
@@ -3420,232 +3234,6 @@ def llm_stats(
     typer.echo(f"\n合计：{total_calls} 次调用，估算成本 {total_cost:.4f} 元")
 
 
-# ---------------------------------------------------------------------------
-# 基金资料核查与执行闸门（L2）
-# ---------------------------------------------------------------------------
-
-fund_app = typer.Typer(
-    help="基金资料核查：申购状态 / 规模 / 清盘线 / 最短持有期（只判断能不能执行）",
-    no_args_is_help=True,
-)
-app.add_typer(fund_app, name="fund")
-
-
-def _default_fund_codes(settings: AppSettings) -> list[str]:
-    """默认核查范围：自选基金 + 当前持仓里的基金。"""
-    codes = [str(code) for code in settings.watchlist.funds]
-    try:
-        from sqlalchemy import text
-
-        from app.db import read_df
-
-        frame = read_df(text("SELECT DISTINCT code FROM portfolio WHERE asset_type = 'fund'"))
-        if not frame.empty:
-            codes.extend(str(value) for value in frame["code"].tolist())
-    except Exception as exc:  # noqa: BLE001 - 持仓读不到不影响自选部分
-        logger.debug(f"读取持仓基金失败（忽略）：{exc}")
-    return list(dict.fromkeys(code for code in codes if code))
-
-
-def _print_profile(profile, risks: list) -> None:
-    from app.data.fund_profile import LEVEL_BLOCKED, fmt_money
-
-    status_text = {
-        "open": "开放申购",
-        "limited": "限大额",
-        "suspended": "暂停申购",
-        "unknown": "状态未知",
-    }.get(profile.purchase_status, profile.purchase_status)
-    redeem_text = {
-        "open": "开放赎回",
-        "limited": "限赎回",
-        "suspended": "暂停赎回",
-        "unknown": "未知",
-    }.get(profile.redeem_status, profile.redeem_status)
-    scale = fmt_money(profile.scale_cny)
-    limit = "不限" if profile.daily_limit_cny is None else fmt_money(profile.daily_limit_cny)
-    fetched = ""
-    if profile.fetched_at is not None:
-        stamp = profile.fetched_at.date() if isinstance(profile.fetched_at, datetime) else profile.fetched_at
-        fetched = stamp.isoformat()
-
-    typer.secho(f"\n  {profile.code}  {profile.name}", fg=typer.colors.CYAN, bold=True)
-    typer.echo(f"    类型：{profile.fund_type or '未知'}    公司：{profile.company or '未知'}")
-    typer.echo(
-        f"    经理：{profile.manager or '未知'}    成立：{profile.inception_date or '未知'}    规模：{scale}"
-    )
-    typer.echo(
-        f"    申购：{status_text}    赎回：{redeem_text}    "
-        f"日限额：{limit}    最短持有：{profile.lock_days} 天    资料：{fetched or '未知'}"
-    )
-
-    if not risks:
-        typer.secho("    ✓ 没发现可执行性问题（不等于推荐）", fg=typer.colors.GREEN)
-    for risk in risks:
-        color = typer.colors.RED if risk.level == LEVEL_BLOCKED else typer.colors.YELLOW
-        mark = "⛔" if risk.level == LEVEL_BLOCKED else "⚠️"
-        typer.secho(f"    {mark} {risk.reason}", fg=color)
-
-
-@fund_app.command("refresh")
-def fund_refresh(
-    codes: Annotated[list[str] | None, typer.Argument(help="额外要查的基金代码")] = None,
-    config: Annotated[Path | None, typer.Option("--config", "-c")] = None,
-) -> None:
-    """从数据源拉最新资料（申购状态 / 规模 / 经理 / 持有期）并入库。
-
-    默认核查范围 = 自选基金 + 当前持仓里的基金；也可以直接跟代码。
-    """
-    from app.data.fund_profile import collect_profiles, save_profiles
-
-    settings = _settings(config)
-    _ensure_schema(settings)
-    wanted = [normalize_code(code) for code in (codes or [])] or _default_fund_codes(settings)
-    if not wanted:
-        typer.secho("没有要核查的基金：config.yaml 的 watchlist.funds 是空的。", fg=typer.colors.YELLOW)
-        raise typer.Exit(code=1)
-
-    typer.secho(f"\n正在拉取 {len(wanted)} 只基金的资料…", fg=typer.colors.CYAN)
-    profiles, failures = collect_profiles(wanted)
-    written = save_profiles(settings, profiles) if profiles else 0
-
-    typer.secho(f"完成：成功 {len(profiles)} 只，其中新增 {written} 只", fg=typer.colors.GREEN, bold=True)
-    snapshot_error = failures.pop("__snapshot__", "")
-    if snapshot_error:
-        typer.secho(f"  申购状态快照失败：{snapshot_error}", fg=typer.colors.RED)
-    for code, reason in failures.items():
-        typer.secho(f"  {code}：{reason}", fg=typer.colors.YELLOW)
-
-    typer.echo("\n  下一步：python -m app.cli fund check      # 看执行风险")
-
-
-@fund_app.command("rank")
-def fund_rank_refresh(
-    codes: Annotated[list[str] | None, typer.Argument(help="额外要查的基金代码（默认自选基金）")] = None,
-    config: Annotated[Path | None, typer.Option("--config", "-c")] = None,
-) -> None:
-    """拉取基金「全市场同类排名」并入库（4433 判定用，需同花顺密钥）。
-
-    为什么需要这个：4433 判的是"同类排名"，而自选池只有个位数基金，
-    池内分位的分母才 7 —— 那不是一个能支撑决策的分位。
-    接上同类真值后，分母变成全市场几百只。
-
-    **没配密钥时本命令什么都不做、也不报错**：这是可选增强，不是必需依赖，
-    4433 会退回池内口径并在结果里标注清楚。
-    """
-    from app.data.fund_rank import is_available, load_peer_ranks, refresh_fund_ranks, unavailable_reason
-
-    settings = _settings(config)
-    if not is_available(settings):
-        typer.secho(unavailable_reason(settings), fg=typer.colors.YELLOW)
-        typer.echo("  配置方法（二选一）：")
-        typer.echo("    set AFC_DATA_SOURCES__HITHINK__API_KEY=sk-fuyao-xxxx")
-        typer.echo("    或写进 config.yaml 的 data_sources.hithink.api_key")
-        typer.echo("  不配也没关系：fund-screen 会退回池内排名，并标注口径与原因。")
-        return
-
-    _ensure_schema(settings)
-    wanted = [normalize_code(code) for code in (codes or [])] or list(settings.watchlist.funds)
-    if not wanted:
-        typer.secho("没有要刷新的基金：config.yaml 的 watchlist.funds 是空的。", fg=typer.colors.YELLOW)
-        raise typer.Exit(code=1)
-
-    typer.secho(f"\n正在拉取 {len(wanted)} 只基金的同类排名…", fg=typer.colors.CYAN)
-    report = refresh_fund_ranks(settings, wanted)
-
-    if report.reason:
-        typer.secho(f"  {report.reason}", fg=typer.colors.RED)
-    if report.ok:
-        typer.secho(f"完成：{report.summary()}", fg=typer.colors.GREEN, bold=True)
-    else:
-        typer.secho(f"没有任何排名取到（{report.summary()}）。", fg=typer.colors.RED, bold=True)
-        for code, reason in report.failed.items():
-            typer.secho(f"  {code}：{reason}", fg=typer.colors.YELLOW)
-        raise typer.Exit(code=1)
-    for code, reason in report.failed.items():
-        typer.secho(f"  {code}：{reason}", fg=typer.colors.YELLOW)
-
-    # 回读一次再展示：确认"真的落库了"，而不是只看取数函数的返回值
-    ranks = load_peer_ranks(settings, wanted)
-    if ranks:
-        def _cell(code: str, window: str) -> str:
-            rank = ranks.get(code)
-            w = rank.window(window) if rank else None
-            if w is None or w.rank is None or w.total is None:
-                return "-"
-            return f"{w.rank}/{w.total}"
-
-        _print_table(
-            [
-                {
-                    "代码": code,
-                    "1年": _cell(code, "return_1y"),
-                    "2年": _cell(code, "return_2y"),
-                    "3年": _cell(code, "return_3y"),
-                    "数据日期": f"{ranks[code].as_of:%Y-%m-%d}" if code in ranks else "-",
-                }
-                for code in wanted
-            ],
-            title="全市场同类排名（分子=排名，分母=参与排名的基金总数）",
-        )
-    typer.echo("\n  下一步：python -m app.cli fund-screen")
-
-
-@fund_app.command("check")
-def fund_check(
-    codes: Annotated[list[str] | None, typer.Argument(help="要检查的基金代码（默认自选+持仓）")] = None,
-    config: Annotated[Path | None, typer.Option("--config", "-c")] = None,
-    amount: Annotated[
-        float | None, typer.Option("--amount", help="本笔计划买入金额（用于判断日限额）")
-    ] = None,
-) -> None:
-    """检查已入库资料能否执行（不联网）。⛔ 表示今天买不进/卖不出。"""
-    from app.data.fund_profile import assess_execution_risk, load_profiles
-
-    settings = _settings(config)
-    _ensure_schema(settings)
-    wanted = [normalize_code(code) for code in (codes or [])] or _default_fund_codes(settings)
-    if not wanted:
-        typer.secho("没有要检查的基金。", fg=typer.colors.YELLOW)
-        raise typer.Exit(code=1)
-
-    profiles = load_profiles(settings, wanted)
-    missing = [code for code in wanted if code not in profiles]
-    if not profiles:
-        typer.secho(
-            "库里还没有基金资料。先运行：python -m app.cli fund refresh",
-            fg=typer.colors.YELLOW,
-        )
-        raise typer.Exit(code=1)
-
-    typer.secho(
-        f"\n基金执行检查（{len(profiles)} 只，本笔金额：{'未指定' if amount is None else f'{amount:,.0f} 元'}）",
-        fg=typer.colors.CYAN,
-        bold=True,
-    )
-    all_risks = []
-    for code in wanted:
-        profile = profiles.get(code)
-        if profile is None:
-            continue
-        risks = assess_execution_risk(profile, planned_amount=amount)
-        all_risks.extend(risks)
-        _print_profile(profile, risks)
-
-    blocked = [risk for risk in all_risks if risk.blocked]
-    warned = [risk for risk in all_risks if not risk.blocked]
-    typer.secho(
-        f"\n  合计：{len(profiles)} 只，⛔ 不可执行 {len(blocked)} 条，⚠️ 提醒 {len(warned)} 条",
-        fg=typer.colors.RED if blocked else typer.colors.GREEN,
-        bold=True,
-    )
-    if missing:
-        typer.secho(f"  没有资料：{', '.join(missing)}（先 refresh）", fg=typer.colors.YELLOW)
-    typer.echo(
-        "\n  说明：这里只判断「能不能执行」，不判断「值不值得买」。"
-        "资料是快照，申购状态随时会变——下单前请再看一眼。"
-    )
-
 
 # ---------------------------------------------------------------------------
 # 新闻事件抽取与评估（L1）
@@ -4249,11 +3837,11 @@ def strategy_regime(
 
 
 # ---------------------------------------------------------------------------
-# 自主选股选基 与 可执行方案
+# 自主选股 与 可执行方案
 # ---------------------------------------------------------------------------
 
 pick_app = typer.Typer(
-    help="自主选股选基：全市场标的池、筛选候选、生成建仓/定投/止盈方案",
+    help="自主选股：全市场标的池、筛选候选、生成建仓/定投/止盈方案",
     no_args_is_help=True,
 )
 app.add_typer(pick_app, name="pick")
@@ -4265,9 +3853,9 @@ def pick_refresh(
     stock_limit: Annotated[int, typer.Option("--stocks", help="纳入多少只指数成分股")] = 300,
     no_stocks: Annotated[bool, typer.Option("--no-stocks", help="不纳入股票")] = False,
 ) -> None:
-    """刷新全市场标的池（基金名录 + 排行 + ETF + 指数成分股）。
+    """刷新全市场标的池（股票 + ETF + 指数成分股 + 新闻事件）。
 
-    这是自主选股选基的第一步：**先知道全市场有什么**。
+    这是自主选股的第一步：**先知道全市场有什么**。
     约 3 万个标的，一次请求拿下名录与排行，成本很低。
     """
     from app.data.universe import build_universe

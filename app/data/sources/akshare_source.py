@@ -8,8 +8,7 @@
 stock 日线              stock_zh_a_hist（东财）/ stock_zh_a_daily（新浪）  东财偶发断连，自动换新浪
 etf 日线                fund_etf_hist_em（东财）                      ETF 专用
 index 日线              index_zh_a_hist（东财）/ stock_zh_index_daily（新浪）
-fund 净值               fund_open_fund_info_em（东财）                单位净值 + 累计净值合并
-名称                     stock_info_a_code_name / fund_name_em
+名称                     stock_info_a_code_name
 ======================  ==========================================  ==================
 
 注意：AKShare 是「聚合器」，上游接口（东财 push2his、新浪）会限流甚至直接断连，
@@ -19,25 +18,21 @@ fund 净值               fund_open_fund_info_em（东财）                单�
 from __future__ import annotations
 
 import json
-import time
 from datetime import date
 from typing import Any
 
-import pandas as pd
 from loguru import logger
 
 from app.config import normalize_code
 from app.data.sources.base import (
     BaseSource,
     DailyBar,
-    FundNav,
     InstrumentInfo,
     frame_to_bars,
-    frame_to_navs,
     lots_to_shares,
     normalize_frame,
 )
-from app.utils.retry import GLOBAL_LIMITER, NoDataError, SourceError, no_data_or_failure, retry_call
+from app.utils.retry import GLOBAL_LIMITER, NoDataError, no_data_or_failure, retry_call
 
 
 def _fmt(value: date) -> str:
@@ -67,8 +62,7 @@ AK_ADJUST: dict[str, str] = {"qfq": "qfq", "hfq": "hfq", "none": ""}
 #: 为什么不像以前一样统一写 "akshare"：报告需要知道「这只标的实际走了新浪、
 #: 腾讯还是东财」。东财接口经常限流，若入库只剩一个笼统的 "akshare"，
 #: 事后无法判断哪一批数据其实来自被限流的链路。
-#: 注册表源名仍是 "akshare"（`fund_nav.source` 也保持不变）——只细化日线来源，
-#: 不改变多源降级的身份与 `fund_profile` 的信任判定。
+#: 注册表源名仍是 "akshare"——只细化日线来源，不改变多源降级的身份。
 SRC_SINA = "akshare:sina"
 SRC_TX = "akshare:tx"
 SRC_EM = "akshare:em"
@@ -102,7 +96,7 @@ class AkshareSource(BaseSource):
 
     name = "akshare"
     label = "AKShare（新浪/腾讯 → 东财）"
-    supported = ("stock", "etf", "index", "fund")
+    supported = ("stock", "etf", "index")
 
     # -- 能力 ---------------------------------------------------------------
 
@@ -152,9 +146,6 @@ class AkshareSource(BaseSource):
             # ETF 按请求的复权口径走（M-12：ETF 有年度分红，不能一律 none）；
             # 不支持复权的兜底链路会在内部拒绝而不是冒充
             return self._fetch_etf_bars(code, start, end, adjust)
-        if asset_type == "fund":
-            # 场外基金没有日线，只有净值
-            return self._navs_as_bars(self.fetch_fund_nav(code, start, end))
         return self._fetch_stock_bars(code, start, end, adjust)
 
     def _fetch_stock_bars(self, code: str, start: date, end: date, adjust: str) -> list[DailyBar]:
@@ -388,94 +379,10 @@ class AkshareSource(BaseSource):
             failure.instrument_failed = True
         raise failure
 
-    # -- 基金净值 -----------------------------------------------------------
-
-    def fetch_fund_nav(self, code: str, start: date, end: date) -> list[FundNav]:
-        """单位净值 + 累计净值 + 日增长率 合并成一张表。"""
-        import akshare as ak
-
-        code = normalize_code(code)
-
-        def _indicator(name: str) -> pd.DataFrame:
-            return self._call(
-                ak.fund_open_fund_info_em,
-                symbol=code,
-                indicator=name,
-                what=f"fund_open_fund_info_em({code},{name})",
-            )
-
-        try:
-            unit = _indicator("单位净值走势")
-        except Exception as exc:  # noqa: BLE001
-            raise SourceError(f"基金 {code} 净值拉取失败：{type(exc).__name__}: {exc}") from exc
-
-        time.sleep(0.2)  # 同一基金连续两个请求，间隔一下更稳
-        acc = pd.DataFrame()
-        try:
-            acc = _indicator("累计净值走势")
-        except Exception as exc:  # noqa: BLE001
-            logger.debug(f"基金 {code} 累计净值获取失败（不影响单位净值）：{exc}")
-
-        frame = normalize_frame(unit, source=self.name)
-        if frame.empty:
-            raise NoDataError(f"基金 {code} 无净值数据")
-
-        if acc is not None and len(acc):
-            acc_frame = normalize_frame(acc, source=self.name)
-            if "acc_nav" in acc_frame.columns and "nav_date" in acc_frame.columns:
-                frame = frame.merge(
-                    acc_frame[["nav_date", "acc_nav"]].drop_duplicates("nav_date"),
-                    on="nav_date",
-                    how="left",
-                )
-
-        frame = frame[(frame["nav_date"] >= start) & (frame["nav_date"] <= end)]
-        navs = frame_to_navs(frame, code, source=self.name)
-        if not navs:
-            raise NoDataError(f"基金 {code} 在 {start} ~ {end} 无净值记录")
-        return navs
-
-    @staticmethod
-    def _navs_as_bars(navs: list[FundNav]) -> list[DailyBar]:
-        """把净值当作「日线」写入（场外基金没有 K 线，用单位净值充当 close）。"""
-        return [
-            DailyBar(
-                code=nav.code,
-                trade_date=nav.nav_date,
-                open=nav.unit_nav,
-                high=nav.unit_nav,
-                low=nav.unit_nav,
-                close=nav.unit_nav,
-                volume=None,
-                amount=None,
-                pct_chg=nav.daily_return,
-                adjust="none",
-                source=nav.source,
-            )
-            for nav in navs
-        ]
-
     # -- 名称 ---------------------------------------------------------------
 
     def fetch_instruments(self, asset_type: str = "stock") -> list[InstrumentInfo]:
         import akshare as ak
-
-        if asset_type == "fund":
-            frame = self._call(ak.fund_name_em, what="fund_name_em")
-            out: list[InstrumentInfo] = []
-            for record in frame.to_dict("records"):
-                code = normalize_code(record.get("基金代码"))
-                if not code:
-                    continue
-                out.append(
-                    InstrumentInfo(
-                        code=code,
-                        name=str(record.get("基金简称") or "").strip(),
-                        asset_type="fund",
-                        market="OF",
-                    )
-                )
-            return out
 
         frame = self._call(ak.stock_info_a_code_name, what="stock_info_a_code_name")
         out = []

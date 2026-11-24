@@ -13,7 +13,10 @@
 models.py:75-78 的注释精准预言了这个失败模式，只是没用在导入脚本自身上。
 
 这里用内存 SQLite 镜像跑完整导入路径（portfolio + instruments +
-fund_nav 三张表），锁死冲突键与 market 推导。
+daily_bars 三张表），锁死冲突键、market 推导与日线折算。
+
+P3 ETF-only 后 `resolve_asset_type` 只探测 `daily_bars`，导入脚本也已改读
+`daily_bars` 的日线收盘价（fund_nav 不再参与，P5 会 DROP 该表）。
 """
 
 from __future__ import annotations
@@ -24,23 +27,22 @@ from datetime import date
 import pytest
 from sqlalchemy import Column, Integer, MetaData, Table, create_engine
 
-from app.models import fund_nav, instruments, portfolio
+from app.models import instruments, portfolio
 
 
 @pytest.fixture
 def import_db(monkeypatch, tmp_path):
-    """内存 SQLite + instruments/portfolio/fund_nav/daily_bars 镜像。
+    """内存 SQLite + instruments/portfolio/daily_bars 镜像。
 
-    `daily_bars` 也要建（空表）：`resolve_asset_type` 的资产类型探测
-    同时查 daily_bars 与 fund_nav 的 EXISTS，缺表会静默失败并退回
-    指数名兜底——镜像必须让这条探测路径真实可用。
+    `daily_bars` 是唯一价格源：`resolve_asset_type` 的资产类型探测只查它的
+    EXISTS，导入脚本也从它取收盘价折算份额。缺表会让两条路径同时静默退化。
     """
     from sqlalchemy import BigInteger, UniqueConstraint
 
     from app.models import daily_bars
 
     metadata = MetaData()
-    for table in (instruments, portfolio, fund_nav, daily_bars):
+    for table in (instruments, portfolio, daily_bars):
         columns = []
         for column in table.columns:
             if column.name == "id" and isinstance(column.type, BigInteger):
@@ -72,13 +74,24 @@ def import_db(monkeypatch, tmp_path):
 
     mirror_ref = [engine]
     monkeypatch.setattr(prices_module, "read_df", routed_read_df)
+    prices_module.clear_asset_type_cache()  # 进程级缓存会跨测试泄漏，必须清
     return engine, script, tmp_path
 
 
-def _seed_nav(engine, code: str = "009267", day: date = date(2024, 1, 2), nav: float = 1.0) -> None:
+def _seed_bars(
+    engine,
+    code: str = "009267",
+    day: date = date(2024, 1, 2),
+    close: float = 1.0,
+    asset_type: str = "stock",
+) -> None:
+    from app.models import daily_bars
+
     with engine.begin() as conn:
         conn.execute(
-            fund_nav.insert().values(code=code, nav_date=day, unit_nav=nav, acc_nav=nav + 0.5)
+            daily_bars.insert().values(
+                code=code, trade_date=day, close=close, asset_type=asset_type, adjust="qfq"
+            )
         )
 
 
@@ -89,9 +102,14 @@ def _write_snapshot(tmp_path, rows: list[dict]) -> str:
 
 
 class TestImportHoldingsConflictKey:
-    def test_import_fund_writes_portfolio_and_instruments(self, import_db, monkeypatch) -> None:
+    def test_snapshot_imports_from_daily_bars(self, import_db, monkeypatch) -> None:
+        """份额按快照日期（或之前最近一天）的日线收盘价折算。
+
+        009267 是 legacy 场外基金代码：现在解析器只看 daily_bars，索引里
+        按 stock 存了一行，导入就按 stock 口径折算。若查不到日线则不写入。
+        """
         engine, script, tmp_path = import_db
-        _seed_nav(engine)
+        _seed_bars(engine, close=2.0, asset_type="stock")
         snapshot = _write_snapshot(
             tmp_path,
             [{"code": "009267", "name": "广发双债添利债券E", "value": 101882.05, "gain": 731.63}],
@@ -107,10 +125,12 @@ class TestImportHoldingsConflictKey:
             registered = conn.execute(select(instruments)).mappings().all()
 
         assert len(positions) == 1
-        assert float(positions[0]["shares"]) == pytest.approx(101882.05, rel=1e-3)
+        assert float(positions[0]["shares"]) == pytest.approx(101882.05 / 2.0, rel=1e-6)
+        # (101882.05 - 731.63) / 50941.025 = 1.985632...
+        assert float(positions[0]["cost_price"]) == pytest.approx((101882.05 - 731.63) / 50941.025, rel=1e-6)
         assert len(registered) == 1
-        assert registered[0]["market"] == "OF", "场外基金的 market 必须是 OF"
-        assert registered[0]["asset_type"] == "fund"
+        assert registered[0]["asset_type"] == "stock", "daily_bars 命中后由 instruments 兜底 stock"
+        assert registered[0]["market"] == "SZ"
 
     def test_repeated_import_is_idempotent(self, import_db, monkeypatch) -> None:
         """重复导入不能报错——这正是旧冲突键（只有 code）在 PG 上的死法。
@@ -120,7 +140,7 @@ class TestImportHoldingsConflictKey:
         与 PG 的失败模式同源；冲突键改成 (code, asset_type) 后两条方言都通过。
         """
         engine, script, tmp_path = import_db
-        _seed_nav(engine)
+        _seed_bars(engine)
         snapshot = _write_snapshot(
             tmp_path,
             [{"code": "009267", "name": "广发双债添利债券E", "value": 101882.05, "gain": 731.63}],
@@ -137,22 +157,23 @@ class TestImportHoldingsConflictKey:
         assert count == 1, "重复导入不能产生第二行"
 
     def test_same_code_different_asset_type_coexists(self, import_db, monkeypatch) -> None:
-        """同一代码的基金与股票必须能共存（000001 = 平安银行 + 华夏成长混合）。"""
+        """同一代码的两种资产类型必须能共存（000001 = 上证指数 + 平安银行）。"""
         engine, script, tmp_path = import_db
-        _seed_nav(engine, code="000001")
+        # 镜像里只有 stock 日线：导入解析成 stock。另一条身份（index）手工插入。
+        _seed_bars(engine, code="000001", close=10.0, asset_type="stock")
         snapshot = _write_snapshot(
             tmp_path,
-            [{"code": "000001", "name": "华夏成长混合", "value": 10000.0, "gain": 100.0}],
+            [{"code": "000001", "name": "平安银行", "value": 10000.0, "gain": 100.0}],
         )
         monkeypatch.setattr("sys.argv", ["import_holdings", "--snapshot", snapshot, "--date", "2024-01-02"])
 
         assert script.main() == 0
 
-        # 手工再登记一个同代码的股票（模拟另一条导入路径）
+        # 手工再登记一个同代码的指数（模拟另一条导入路径）
         with engine.begin() as conn:
             conn.execute(
                 instruments.insert().values(
-                    code="000001", name="平安银行", asset_type="stock", market="SZ", status="active"
+                    code="000001", name="上证指数", asset_type="index", market="OF", status="active"
                 )
             )
 
@@ -163,15 +184,17 @@ class TestImportHoldingsConflictKey:
                 select(instruments.c.code, instruments.c.asset_type, instruments.c.market)
             ).mappings().all()
         by_type = {r["asset_type"]: r for r in rows}
-        assert set(by_type) == {"fund", "stock"}, "同代码不同资产类型必须共存"
+        # daily_bars 归属 stock → 导入写成 stock；手工行是 index，两者共存。
+        assert set(by_type) == {"index", "stock"}, "同代码不同资产类型必须共存"
         assert by_type["stock"]["market"] == "SZ"
+        assert by_type["index"]["market"] == "OF"
 
     def test_dry_run_writes_nothing(self, import_db, monkeypatch) -> None:
         engine, script, tmp_path = import_db
-        _seed_nav(engine)
+        _seed_bars(engine)
         snapshot = _write_snapshot(
             tmp_path,
-            [{"code": "009267", "name": "测试基金", "value": 1000.0, "gain": 0.0}],
+            [{"code": "009267", "name": "测试标的", "value": 1000.0, "gain": 0.0}],
         )
         monkeypatch.setattr(
             "sys.argv",
@@ -191,6 +214,7 @@ class TestMarketDerivation:
     def test_market_of(self) -> None:
         from scripts.import_holdings import market_of
 
+        # 纯映射仍保留 fund→OF（兼容 legacy 调用）；但导入路径已不再产出 fund。
         assert market_of("009267", "fund") == "OF"
         assert market_of("510300", "etf") == "SH"
         assert market_of("159915", "etf") == "SZ"

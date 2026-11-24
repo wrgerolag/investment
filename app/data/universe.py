@@ -1,4 +1,4 @@
-"""可投标的池（universe）：自主选股选基的筛选原料。
+"""可投标的池（universe）：自主选股 / 选 ETF 的筛选原料。
 
 为什么需要它
 ------------
@@ -7,24 +7,20 @@
 本项目已有 `instruments` 表，但它是"我已关注的标的"（语义不同、数量小），
 所以另建 `universe` 表放全市场可投池。
 
-三层数据，成本从低到高（**漏斗式筛选的关键**）
+数据来源，成本从低到高（**漏斗式筛选的关键**）
 --------------------------------------------
-1. `fund_name_em`：**28,000+ 只基金**的名录与类型 —— 一次请求，极便宜
-2. `fund_open_fund_rank_em`：**20,000+ 只基金**的多窗口收益
-   （近1周/1月/3月/6月/1年/3年/今年）—— 一次请求
-3. 逐只拉 NAV 历史 —— **昂贵**，只对最终入围的少数标的做
-
-有了第 2 层，就能在**不逐只拉净值**的前提下做全市场筛选，
-这是"自主选基"在个人电脑上可行的前提。
+1. `fund_etf_fund_daily_em`：全市场 ETF 的每日净值快照 —— 一次请求，极便宜
+2. `index_stock_cons_csindex`：指数成分股（自主选股的股票池）—— 一次请求
+3. 本地 `daily_bars` 日线：区间收益与周期位置都由它算，不额外联网
 
 诚实说明
 --------
-* 排行接口给的是**区间收益率**，没有波动率/回撤，所以粗筛只能按收益与类型；
-  夏普、最大回撤这些必须在第 3 层用 NAV 历史精算。
+* 区间收益是**历史收益**，没有波动率/回撤，所以粗筛只能按收益与类型；
+  夏普、最大回撤这些必须用日线序列精算。
 * 区间收益**天然偏向近期涨得多的品种**（追涨）。所以粗筛之后必须用
   风险指标精算，并用"多窗口一致性"（4433 思路）来抑制追涨。
 * 部分数据源依赖东财，本机网络下 `push2his` 类接口不通；
-  这里用的 `fund_name_em` / `fund_open_fund_rank_em` **实测可用**。
+  这里用的 `fund_etf_fund_daily_em` / `index_stock_cons_csindex` **实测可用**。
 """
 
 from __future__ import annotations
@@ -52,27 +48,11 @@ _CATEGORY_RULES: list[tuple[str, tuple[str, ...]]] = [
     ("固收", ("债券", "纯债", "转债", "双债", "信用债", "利率债", "同业存单", "短债", "中短债", "固收")),
 ]
 
-#: 被动指数型的关键词（用于区分指数基金与主动基金）
-_INDEX_KEYWORDS = ("指数", "ETF", "联接", "LOF")
-
-#: 排行接口列名 -> 内部字段（收益率按百分数处理，入库转小数）
-_RANK_COLUMNS: dict[str, str] = {
-    "近1周": "ret_1w",
-    "近1月": "ret_1m",
-    "近3月": "ret_3m",
-    "近6月": "ret_6m",
-    "近1年": "ret_1y",
-    "近3年": "ret_3y",
-    "今年来": "ret_ytd",
-}
-
 #: 收益率的合理上限（**数据质量闸门，不是策略参数**）
 #:
-#: 为什么必须有：排行接口存在明显的脏数据。实测有纯债基金
-#: （中加优享纯债债券C）给出「近1周 +221.78%、近1年 +226.66%」——
-#: 债券基金不可能有这个收益，几乎肯定是净值重置/份额折算造成的假象。
-#: 另实测 436 只基金「近3年 > 100%」、1 只 > 300%。
-#: 不拦掉这些，筛选器会把第一名让给数据错误的品种，用户照着买就是踩坑。
+#: 为什么必须有：净值/日线一旦出现重置、份额折算或单位错误，区间收益会算出
+#: 几百个点的假收益。不拦掉的话，筛选器会把第一名让给数据错误的品种，
+#: 用户照着买就是踩坑。超限值置 None，让它在排序里自然沉底。
 _RETURN_SANITY: dict[str, float] = {
     "ret_1w": 0.30,  # 单周 30%
     "ret_1m": 0.60,  # 单月 60%
@@ -91,7 +71,7 @@ def sanitize_return(field_name: str, value: float | None) -> tuple[float | None,
         (可用的收益率或 None, 被拦下时的原因说明)。
 
     超限值一律置 **None 而不是截断**——截断会把脏数据伪装成"极高收益"，
-    置 None 则让该基金在按收益排序时自然沉底，并且能被统计出来、
+    置 None 则让该标的在按收益排序时自然沉底，并且能被统计出来、
     在报告里如实说明"拦掉了多少条异常数据"。
     """
     if value is None:
@@ -155,9 +135,9 @@ def classify(fund_type: str, name: str = "", asset_type: str = "") -> str:
     """把数据源的原始分类归一化成大类。
 
     Args:
-        fund_type: 数据源给的"基金类型"，如 "债券型-混合一级"、"指数型-股票"。
+        fund_type: 数据源的"类型"字段，如 "指数型-股票"、"债券型-混合一级"。
             这是**权威字段**，但并非总是足够具体（见下）。
-        name: 基金简称 / 证券名称。
+        name: 证券简称（如 "沪深300ETF华泰柏瑞"）。
         asset_type: 资产类型。**个股与 ETF 走单独分支**——它们的名字里
             可能出现"黄金""有色"这类词（如「山东黄金」「中国有色」），
             若不先排除，个股会被错分到商品类。
@@ -169,8 +149,8 @@ def classify(fund_type: str, name: str = "", asset_type: str = "") -> str:
     --------------------------------
     0. **个股**直接归权益主动，**ETF** 看名字（ETF 是商品敞口的主要载体）。
     1. **名字里的排他性品类词**（黄金/白银/豆粕…、货币/保证金…）——
-       出现就不可能是别的类别，但必须先排除"商品主题权益基金"
-       （如「招**商品**质成长混合」，它是权益基金）。
+       出现就不可能是别的类别，但必须先排除"商品主题权益"：
+       名字里同时带权益词（混合/成长/精选…）的，按权益处理。
     2. **类型字段**（权威）：债券/货币/QDII/指数/股票/混合。
     3. 名字兜底。
     """
@@ -192,7 +172,7 @@ def classify(fund_type: str, name: str = "", asset_type: str = "") -> str:
         if any(w in label for w in ("货币", "保证金")):
             return "货币"
 
-    #: 权益词：出现则说明这是权益基金，即使名字里有品类词也不该按品类归类
+    #: 权益词：出现则说明是权益属性，即使名字里有品类词也不该按品类归类
     equity_words = (
         "混合", "股票", "成长", "价值", "精选", "优选", "回报", "灵活配置",
         "量化", "多策略", "轮动", "主题",
@@ -224,7 +204,7 @@ def classify(fund_type: str, name: str = "", asset_type: str = "") -> str:
 
     # ---- 3) 名字兜底 ----------------------------------------------------
     if any(w in label for w in ("理财", "存单", "债")):
-        # 理财型/存单型/债券型基金绝大多数是固收或货币替代品
+        # 理财型/存单型/债券型绝大多数是固收或货币替代品
         return "固收"
     if any(w in label for w in ("QDII", "海外", "全球", "纳斯达克", "标普", "美元")):
         return "QDII"
@@ -233,33 +213,6 @@ def classify(fund_type: str, name: str = "", asset_type: str = "") -> str:
     if looks_equity or "基金" in label:
         return "权益主动"
     return "其他"
-
-
-def is_index_fund(fund_type: str, name: str = "") -> bool:
-    """是否被动指数型（指数基金费率低、透明度高，优先推荐）。"""
-    text = f"{fund_type or ''} {name or ''}"
-    return any(word in text for word in _INDEX_KEYWORDS)
-
-
-def to_decimal(value: Any) -> float | None:
-    """把排行接口的百分数字符串/数值转成小数。
-
-    排行接口返回的是百分数（如 ``"221.78"`` 表示 221.78%），
-    也可能返回 ``"---"`` / ``"暂无数据"`` 这类占位符，一律转 None。
-    """
-    if value is None:
-        return None
-    if isinstance(value, (int, float)):
-        if pd.isna(value):
-            return None
-        return float(value) / 100.0
-    text = str(value).strip().replace("%", "").replace(",", "")
-    if not text or text in {"---", "--", "-", "暂无数据", "nan", "None"}:
-        return None
-    try:
-        return float(text) / 100.0
-    except ValueError:
-        return None
 
 
 # ---------------------------------------------------------------------------
@@ -335,7 +288,7 @@ def infer_theme(
 
     Args:
         code: 标的代码（用于少数"看代码即确定"的场内品种兜底）。
-        name: 证券/基金简称，关键词推断的主要依据。
+        name: 证券简称，关键词推断的主要依据。
         existing: **人工标注**的主题。非空时无条件优先，直接返回
             ``(existing, "manual")``，不做任何关键词覆盖。
 
@@ -424,42 +377,6 @@ def backfill_instrument_themes(settings: AppSettings) -> int:
 # ---------------------------------------------------------------------------
 
 
-def fetch_fund_catalog() -> pd.DataFrame:
-    """全市场基金名录（代码、简称、类型）。"""
-    import akshare as ak
-
-    frame = ak.fund_name_em()
-    frame = frame.rename(
-        columns={"基金代码": "code", "基金简称": "name", "基金类型": "fund_type"}
-    )
-    return frame[["code", "name", "fund_type"]]
-
-
-def fetch_fund_rank() -> pd.DataFrame:
-    """开放式基金排行：一次拿到全市场多窗口收益。
-
-    Returns:
-        列已统一为内部名（code / name / nav / nav_date / ret_1w / ret_1m /
-        ret_3m / ret_6m / ret_1y / ret_3y / ret_ytd），值是**百分数原样**
-        （由 `to_decimal` 负责转小数）。
-
-    注意：本函数**已经改过列名**。调用方不要再按中文列名取值——
-    早先版本的 bug 就是这里改了名、调用方仍找中文名，导致 ret_* 全为 None。
-    """
-    import akshare as ak
-
-    frame = ak.fund_open_fund_rank_em()
-    wanted: dict[str, str] = {
-        "基金代码": "code",
-        "基金简称": "name",
-        "单位净值": "nav",
-        "日期": "nav_date",
-        **_RANK_COLUMNS,
-    }
-    keep = {k: v for k, v in wanted.items() if k in frame.columns}
-    return frame[list(keep)].rename(columns=keep)
-
-
 def fetch_etf_nav_snapshot() -> pd.DataFrame:
     """ETF 每日净值快照（含债券 ETF，可用于给策略补防守腿）。"""
     import akshare as ak
@@ -508,104 +425,7 @@ def build_universe(
     """
     report = UniverseReport()
     rows: list[dict[str, Any]] = []
-    #: 记录"同一 code+asset_type 出现了哪几种 (fund_type, name)"。
-    #: 若不同来源给出互相矛盾的类型/名称，说明分类可能不稳，需要如实报告——
-    #: 静默取其中一个会让用户拿到一个不知道从哪来的类别。
-    conflicts: dict[tuple[str, str], set[tuple[str, str]]] = {}
-
-    # ---- 1) 基金名录（决定有哪些基金、属于什么大类）----------------------
-    catalog: dict[str, dict[str, Any]] = {}
-    try:
-        frame = fetch_fund_catalog()
-        report.fetched["基金名录"] = len(frame)
-        for item in frame.to_dict("records"):
-            code = str(item.get("code") or "").strip()
-            if not code:
-                continue
-            name = str(item.get("name") or "")
-            ftype = str(item.get("fund_type") or "")
-            catalog[code] = {
-                "code": code,
-                "name": name,
-                "asset_type": "fund",
-                "fund_type": ftype,
-                "category": classify(ftype, name, "fund"),
-                "is_index_fund": is_fund_index(ftype, name),
-                "source": "fund_name_em",
-            }
-    except Exception as exc:  # noqa: BLE001 - 降级：没有名录也能用排行
-        logger.warning(f"[标的池] 基金名录抓取失败：{type(exc).__name__}: {exc}")
-        report.notes.append(f"基金名录抓取失败（{type(exc).__name__}），仅用排行数据")
-
-    # ---- 2) 排行（提供多窗口收益，是粗筛的主力）--------------------------
-    try:
-        rank = fetch_fund_rank()
-        report.fetched["基金排行"] = len(rank)
-        for item in rank.to_dict("records"):
-            code = str(item.get("code") or "").strip()
-            if not code:
-                continue
-            base = catalog.get(code)
-            if base is not None:
-                # 从名录复制一份再叠加排名数据。
-                # **这里必须是复制**：若直接改 catalog 里的同一个 dict 对象，
-                # 后面的合并逻辑会把它当成"名录行"而丢掉排名收益
-                # （早先的 bug：ret_* 全空）。
-                base = dict(base)
-            else:
-                name = str(item.get("name") or "")
-                base = {
-                    "code": code,
-                    "name": name,
-                    "asset_type": "fund",
-                    "fund_type": "",
-                    "category": classify("", name, "fund"),
-                    "is_index_fund": is_fund_index("", name),
-                    "source": "fund_open_fund_rank_em",
-                }
-
-            base["nav"] = _float(item.get("nav"))
-            # 收益快照日期：排行接口自带「日期」列（fetch_fund_rank 已归一为
-            # nav_date）。不写回的话 returns_as_of 会永远停在旧日期，闸门
-            # 会误判基金池陈旧——这是「新鲜度本身」，不能用 updated_at 冒充。
-            nav_date = item.get("nav_date")
-            if nav_date is not None and not pd.isna(nav_date):
-                try:
-                    base["returns_as_of"] = pd.to_datetime(nav_date).date()
-                except (TypeError, ValueError):
-                    pass
-            # fetch_fund_rank 已把列名统一成内部名，所以这里直接按内部名取值。
-            # （早先的 bug：这里仍按中文列名取值，得到全 None。）
-            for field_name in _RANK_COLUMNS.values():
-                value, why = sanitize_return(field_name, to_decimal(item.get(field_name)))
-                if why:
-                    report.rejected_returns += 1
-                    if len(report.rejected_examples) < 5:
-                        report.rejected_examples.append(f"{code} {base.get('name', '')}：{why}")
-                base[field_name] = value
-            # 有排名数据的行一定要进 rows —— 它们携带粗筛所需的收益指标
-            rows.append(base)
-    except Exception as exc:  # noqa: BLE001
-        logger.warning(f"[标的池] 基金排行抓取失败：{type(exc).__name__}: {exc}")
-        report.notes.append(f"基金排行抓取失败（{type(exc).__name__}），本次无法做收益粗筛")
-
-    # 名录里有、排行里没有的基金，也放进来（无收益数据，粗筛时会排在后面）
-    seen = {row["code"] for row in rows}
-    for code, base in catalog.items():
-        if code not in seen:
-            rows.append(dict(base))
-
-    if report.rejected_returns:
-        logger.warning(
-            f"[标的池] 数据质量闸门拦下 {report.rejected_returns} 条异常收益"
-            f"（如 {report.rejected_examples[0] if report.rejected_examples else '—'}）"
-        )
-        report.notes.append(
-            f"拦下 {report.rejected_returns} 条超出合理上限的收益率——"
-            "排行接口存在净值重置等脏数据，不拦会把第一名让给错误品种"
-        )
-
-    # ---- 3) ETF 净值快照（补债券/商品类可投品种）------------------------
+    # ---- 1) ETF 净值快照（补债券/商品类可投品种）------------------------
     if include_etf:
         try:
             etf = fetch_etf_nav_snapshot()
@@ -632,7 +452,7 @@ def build_universe(
             logger.warning(f"[标的池] ETF 快照抓取失败：{type(exc).__name__}: {exc}")
             report.notes.append(f"ETF 快照抓取失败（{type(exc).__name__}）")
 
-    # ---- 4) 指数成分股（自主选股的股票池）--------------------------------
+    # ---- 2) 指数成分股（自主选股的股票池）--------------------------------
     if include_stocks:
         try:
             cons = fetch_index_constituents(index_code, limit=stock_limit)
@@ -657,8 +477,6 @@ def build_universe(
             report.notes.append(f"成分股抓取失败（{type(exc).__name__}）")
 
     # ---- 去重（同 code + asset_type 合并；非空值覆盖空值）----------------
-    # 注意顺序无关性：名录行在前、排行行在后，若只"先到先得"，
-    # 名录行会把排行的收益数据挡掉。所以按字段逐个取非空值。
     merged: dict[tuple[str, str], dict[str, Any]] = {}
     for row in rows:
         key = (row["code"], row["asset_type"])
@@ -676,44 +494,13 @@ def build_universe(
             srcs.add(str(row.get("source") or ""))
             existing["source"] = "+".join(sorted(s for s in srcs if s))
 
-        # 记录同一标的在不同来源下的 (fund_type, name) 组合
-        bucket = conflicts.setdefault(key, set())
-        bucket.add((str(row.get("fund_type") or ""), str(row.get("name") or "")))
-
-    # **类别是派生字段，必须按合并后的最终 (fund_type, name) 重算**。
-    # 否则"先到先得"会让类别取决于抓取顺序——实测黄金 ETF 因此被归到
-    # 权益指数（ETF 快照给的类型是泛泛的"指数型"），商品腿直接消失。
-    mismatch = 0
-    for key, variants in conflicts.items():
-        row = merged.get(key)
-        if row is None:
-            continue
-        asset_kind = str(row.get("asset_type") or "")
-        final = classify(
-            str(row.get("fund_type") or ""), str(row.get("name") or ""), asset_kind
-        )
-        if len(variants) > 1:
-            per_source = {classify(ft, nm, asset_kind) for ft, nm in variants}
-            if len(per_source) > 1:
-                mismatch += 1
-                report.notes.append(
-                    f"{key[0]}({key[1]}) 不同来源给出不同分类 {sorted(per_source)}，"
-                    f"按合并后的类型/名称判定为「{final}」"
-                )
-        row["category"] = final
-        row["is_index_fund"] = is_index_fund(
-            str(row.get("fund_type") or ""), str(row.get("name") or "")
-        )
-    if mismatch:
-        logger.warning(f"[标的池] {mismatch} 个标的的来源间分类不一致，已按合并结果重算并留痕")
-
     payload = list(merged.values())
 
     # **保护已补数的区间收益**：重建标的池时，若本次抓取没带来收益数据，
     # 就保留库里已有的值，而不是写 NULL 覆盖掉。
     #
     # 为什么必须这么做（真实踩坑）：
-    #   ETF 的区间收益靠 `etf_backfill` 单独补（基金排行接口不覆盖 ETF）。
+    #   ETF 的区间收益靠 `etf_backfill` 单独补（ETF 快照本身不带收益字段）。
     #   而 ETF 快照（fund_etf_fund_daily_em）**不带收益字段**，
     #   于是每重建一次标的池，13 只 ETF 的收益就被覆盖成空一次，
     #   商品腿跟着消失——而且没有任何报错，静默退化。
@@ -734,8 +521,7 @@ def build_universe(
 
     logger.info(
         f"[标的池] 抓到 {len(payload)} 个标的"
-        f"（基金 {report.by_asset.get('fund', 0)} / ETF {report.by_asset.get('etf', 0)} "
-        f"/ 股票 {report.by_asset.get('stock', 0)}）"
+        f"（ETF {report.by_asset.get('etf', 0)} / 股票 {report.by_asset.get('stock', 0)}）"
     )
 
     if persist and payload:
@@ -745,11 +531,6 @@ def build_universe(
 
         clear("标的池已更新")
     return report
-
-
-def is_fund_index(fund_type: str, name: str = "") -> bool:
-    """基金是否被动指数型（独立函数名，避免与 `is_index_fund` 参数混淆）。"""
-    return is_index_fund(fund_type, name)
 
 
 #: 需要跨重建保留的收益字段
@@ -1167,9 +948,9 @@ def sync_stock_universe_from_bars(
         return 0
 
     # **名称只从 instruments 的 stock 行取**。
-    # 不能用 `universe` 里同代码的名称——A 股与基金代码都是 6 位数字，
-    # `000001` 在 universe 里同时存在"平安银行"（stock）与
-    # "华夏成长混合"（fund）两行，取错就会把股票名写成基金名。
+    # 不能用 `universe` 里同代码的名称——不同类型共用 6 位数字代码空间，
+    # `000001` 在 universe 里可能同时存在"平安银行"（stock）与
+    # "上证指数"（index）两行，取错就会把股票名写成别的标的。
     names: dict[str, str] = {}
     try:
         name_frame = read_df(
@@ -1231,98 +1012,14 @@ def sync_stock_universe_from_bars(
 
 
 def sync_fund_universe_from_nav(settings: AppSettings, *, min_points: int = 5) -> int:
-    """用本地 `fund_nav` 计算场外基金区间收益并写回 `universe`（不联网）。
+    """[已停用] 场外基金池已移除（ETF-only），保留此函数仅为兼容旧调用。
 
-    为什么需要它
-    ------------
-    基金收益快照原先只来自东财排行 `fund_open_fund_rank_em`。东财一限流，
-    整个基金池的 `returns_as_of` 就停在旧日期，计划流水线报「基金池未就绪」。
-    本地已有净值的基金不需要再等东财：用与股票/ETF 相同的
-    `compute_interval_returns` 口径算出来即可。
-
-    边界：
-    * 只更新 `universe` 里**已存在**的 fund 行，并保留原名称/分类——
-      不能凭净值表造出一行没有名字、没有类型的基金；
-    * 净值点少于 `min_points` 的代码跳过并计数，不猜、不补；
-    * 不覆盖 `high_5y/low_5y/pos_5y/bars_5y`（本次不计算这些字段）。
-
-    Returns:
-        实际写回的行数。
+    以前它用本地 `fund_nav` 计算场外基金区间收益并写回 `universe`；
+    现在场外基金整体停用，这里不再读库、不联网，直接返回 0，
+    调用方按「本次没有可更新的基金行」处理即可。
     """
-    from app.data.etf_backfill import compute_interval_returns
-
-    engine = get_engine(settings)
-    try:
-        frame = read_df(
-            text(
-                "SELECT code, nav_date AS date, unit_nav AS close FROM fund_nav "
-                "WHERE unit_nav IS NOT NULL ORDER BY code, nav_date"
-            ),
-            engine=engine,
-        )
-    except Exception as exc:  # noqa: BLE001 - 没有净值表/镜像缺列时安全退出
-        logger.warning(f"[标的池] 读取本地基金净值失败：{type(exc).__name__}: {exc}")
-        return 0
-    if frame.empty:
-        return 0
-
-    try:
-        existing_frame = read_df(
-            text("SELECT * FROM universe WHERE asset_type = 'fund'"), engine=engine
-        )
-    except Exception as exc:  # noqa: BLE001
-        logger.warning(f"[标的池] 读取基金池失败：{type(exc).__name__}: {exc}")
-        return 0
-    existing = {str(r.get("code") or "").strip(): r for r in existing_frame.to_dict("records")}
-
-    rows: list[dict[str, Any]] = []
-    skipped = 0
-    for code, group in frame.groupby("code"):
-        code = normalize_code(str(code))
-        old = existing.get(code)
-        if old is None:
-            skipped += 1
-            continue
-        valid = group.assign(close=pd.to_numeric(group["close"], errors="coerce")).dropna(
-            subset=["close"]
-        )
-        if len(valid) < min_points:
-            skipped += 1
-            continue
-        returns = compute_interval_returns(
-            valid[["date", "close"]].rename(columns={"date": "trade_date"})
-        )
-        as_of = pd.to_datetime(valid["date"], errors="coerce").max()
-        if pd.isna(as_of):
-            skipped += 1
-            continue
-        row: dict[str, Any] = {
-            "code": code,
-            "asset_type": "fund",
-            "name": old.get("name") or "",
-            "category": old.get("category") or "其他",
-            "fund_type": old.get("fund_type") or "",
-            "is_index_fund": old.get("is_index_fund"),
-            "source": "fund_nav_local",
-            "nav": float(valid["close"].iloc[-1]),
-            **{k: v for k, v in returns.items() if k in _RETURN_FIELDS},
-            "returns_as_of": as_of.date(),
-        }
-        # 本次不计算周期位置，保留库里的旧值而不是写 NULL。
-        for kept in ("high_5y", "low_5y", "pos_5y", "bars_5y"):
-            if kept in old:
-                row[kept] = old.get(kept)
-        rows.append(row)
-
-    if not rows:
-        logger.info(f"[标的池] 本地净值无可用基金（跳过 {skipped} 只）")
-        return 0
-    saved = save_universe(settings, rows)
-    logger.info(
-        f"[标的池] 从本地净值补 {saved} 只基金收益"
-        f"（跳过 {skipped} 只：池外或净值不足）"
-    )
-    return saved
+    logger.info("[标的池] 场外基金已停用（ETF-only），跳过 sync_fund_universe_from_nav")
+    return 0
 
 
 def load_universe(
@@ -1402,11 +1099,7 @@ __all__ = [
     "CATEGORIES",
     "UniverseReport",
     "classify",
-    "is_index_fund",
-    "to_decimal",
     "infer_theme",
-    "fetch_fund_catalog",
-    "fetch_fund_rank",
     "fetch_etf_nav_snapshot",
     "fetch_index_constituents",
     "build_universe",

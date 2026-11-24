@@ -165,23 +165,6 @@ class TestAksharePerInterface:
         assert bars[-1].amount == pytest.approx(AMOUNT)
 
 
-class TestAkshareFundNavNotConverted:
-    def test_fund_bars_have_no_volume(self, monkeypatch) -> None:
-        """场外基金用单位净值当日线，没有成交量：必须是 None，不能换算出 0 或假值。"""
-        src = _akshare()
-        frame = pd.DataFrame(
-            {"净值日期": ["2026-11-17"], "单位净值": [3.37], "累计净值": [3.37], "日增长率": [-2.18]}
-        )
-
-        def fake(func, *args, **kwargs):
-            return frame
-
-        monkeypatch.setattr(src, "_call", fake)
-        bars = src.fetch_daily_bars("110022", START, END, asset_type="fund")
-        assert bars and bars[0].close == pytest.approx(3.37)
-        assert bars[0].volume is None and bars[0].amount is None
-
-
 # ---------------------------------------------------------------------------
 # efinance：股票换算；ETF 拿到净值帧时拒绝产出无价格 bar（§6.1）
 # ---------------------------------------------------------------------------

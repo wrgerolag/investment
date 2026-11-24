@@ -71,11 +71,12 @@ def test_judge_order_directions():
 
 
 @pytest.mark.parametrize("code", ["000411", "000960", "000016"])
-def test_fund_order_forward_return_reads_fund_nav(code: str):
-    """同码既有股票日线又有基金净值时，基金订单必须走 fund_nav。
+def test_fund_order_forward_return_reads_daily_bars_only(code: str):
+    """场外基金已停用（ETF-only）：基金订单也只读 daily_bars，不再分流 fund_nav。
 
-    这三只都能在 `daily_bars` 找到同码股票（价格 9~21 元），而基金净值在
-    2~4 元；若按 `code + qfq` 读日线，前向收益会完全算错。
+    ``_order_forward_return`` 现在只有一条 daily_bars 查询路径，asset_type 只是
+    WHERE 条件之一；同码股票日线（9~10.5 元）就是它拿到的价，fund_nav 永远
+    不会再被查询。
     """
     import pandas as pd
 
@@ -83,8 +84,7 @@ def test_fund_order_forward_return_reads_fund_nav(code: str):
 
     def fake_read_df(sql, params=None, engine=None, parse_dates=None):
         sql_text = str(sql)
-        if "FROM fund_nav" in sql_text:
-            return pd.DataFrame({"trade_date": days, "close": [3.0, 3.1, 3.2, 3.3]})
+        assert "FROM fund_nav" not in sql_text, "场外基金已停用，不能再读 fund_nav"
         assert "asset_type = :asset_type" in sql_text, "日线查询必须带 asset_type"
         return pd.DataFrame({"trade_date": days, "close": [9.0, 9.5, 10.0, 10.5]})
 
@@ -92,20 +92,20 @@ def test_fund_order_forward_return_reads_fund_nav(code: str):
         None, fake_read_df, lambda s: s, {}, code, days[2], 1, "fund"
     )
     assert status == "ok"
-    assert fwd == pytest.approx(3.3 / 3.2 - 1)
+    assert fwd == pytest.approx(10.5 / 10.0 - 1)
     assert pt.judge_order(fwd, "buy", status=status) == "right"
 
-    # 同样的 code 按股票取，得到的是另一个数（证明分流生效）
+    # 同一个 code 按 stock 取：走同一条 daily_bars 路径，数值一致
     stock_fwd, stock_status = pt._order_forward_return(
         None, fake_read_df, lambda s: s, {}, code, days[2], 1, "stock"
     )
     assert stock_status == "ok"
     assert stock_fwd == pytest.approx(10.5 / 10.0 - 1)
-    assert stock_fwd != fwd
+    assert stock_fwd == fwd
 
 
-def test_fund_order_without_nav_is_no_data_not_pending():
-    """基金没有净值时必须显式 no_data，不能默默 pending 混过去。"""
+def test_fund_order_without_bars_is_no_data_not_pending():
+    """基金没有日线行情时必须显式 no_data（已无 fund_nav 兜底），不能默默 pending。"""
     import pandas as pd
 
     def empty_read_df(sql, params=None, engine=None, parse_dates=None):

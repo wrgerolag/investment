@@ -1,21 +1,21 @@
-"""全量股票池 / 基金池的「全集且最新」前置条件。
+"""全量股票池 / ETF 池的「全集且最新」前置条件。
 
 为什么需要它
 ============
 `InstrumentScreener.shortlist()` 只读 `universe` 表，本身不判断这张快照
 是不是旧的。P0-E 之后执行层（持仓/在途/候选）是新鲜的，但全市场快照
-可能仍停在几周前——选股/选基的排序于是建立在旧池上，且看起来「正常」。
+可能仍停在几周前——选股/选 ETF 的排序于是建立在旧池上，且看起来「正常」。
 
 本模块把「全集 + 最新」变成显式前置条件：
 * 校验 `universe` 的资产数量、`returns_as_of`、股票行情众数；
 * 不达标时**拒绝返回任何结果**，并给出缺口（哪类、多少只、截至哪天、落后几天）；
 * 按缺口选择最小刷新步骤（股票行惰 → 行情；股票收益快照 → 本地重算；
-  基金/ETF 快照 → 重建 universe），复用 `refresh_all_jobs` 的编排；
+  ETF 快照 → 重建 universe），复用 `refresh_all_jobs` 的编排；
 * Web 请求只启动后台刷新并立即返回 409，不阻塞；CLI 可以同步等待。
 
 集成点
 ======
-* `InstrumentScreener.run()`：核心闸门，所有选股/选基调用都经过它；
+* `InstrumentScreener.run()`：核心闸门，所有选股/选 ETF 调用都经过它；
 * `/api/pick`：捕获 `UniverseNotReady`，启动后台刷新并返回 409；
 * `pick screen` / `pick plan`：CLI 同步补齐后再筛；
 * 计划任务：未就绪时启动刷新并明确阻断，不拿旧池出计划。
@@ -37,17 +37,16 @@ from app.data.tradable import tradable_sql
 from app.db import get_engine, read_df
 
 #: 资产类型 -> 允许的收益快照滞后交易日数。
-#: 股票/ETF 有 daily_bars，最新可得日应为 T；场外基金净值按 T-1 披露，
-#: 因此基金允许 1 天，不能把正常披露延迟当成「旧池」。
-_ALLOWED_RETURNS_LAG = {"stock": 0, "etf": 0, "fund": 1}
-_ALL_TYPES = ("stock", "etf", "fund")
+#: 股票/ETF 都有本地日线，最新可得日应为 T，因此都不允许滞后。
+_ALLOWED_RETURNS_LAG = {"stock": 0, "etf": 0}
+_ALL_TYPES = ("stock", "etf")
 
 #: 「历史不足一年」的判定：首根行情晚于「最后一根 - 355 天」时，近 1 年窗口
 #: 根本不完整，`ret_1y` 不能算（`compute_interval_returns` 用同一容差留空）。
 _YOUNG_WINDOW_DAYS = 355
 
 #: 「停牌/疑似退市」的判定：最后行情落后 expected 超过这么多个交易日。
-#: 定 20 个交易日（约一个月）：正常披露延迟（基金 T-1、ETF 当晚）远小于它，
+#: 定 20 个交易日（约一个月）：正常披露延迟（ETF 当晚、指数成分股 T+1）远小于它，
 #: 而真停牌/退市一定会超过它。
 _SUSPEND_LAG_TRADING_DAYS = 20
 
@@ -58,7 +57,7 @@ _STATUS_LABELS: dict[str, str] = {
     "insufficient": "历史不足一年（近1年收益天然不可得）",
     "suspended": "停牌/疑似退市（最后行情落后超过 20 个交易日）",
     "unlisted": "未上市（源有代码无行情）",
-    "no_source": "源不覆盖该份额（名录存在、净值/排行源未提供）",
+    "no_source": "源不覆盖该标的（名录存在、行情源未提供）",
     "unknown": "未确认",
 }
 
@@ -225,23 +224,12 @@ def _status_case(settings: AppSettings) -> str:
         persisted = ""
     return f"""
         CASE
-          WHEN u.asset_type = 'fund' THEN
-            CASE
-              WHEN u.ret_1y IS NOT NULL THEN 'ok'
-              WHEN u.returns_as_of IS NOT NULL THEN 'insufficient'
-              {persisted}
-              WHEN coalesce(u.source, '') = 'fund_name_em' THEN 'no_source'
-              ELSE 'unknown'
-            END
-          ELSE
-            CASE
-              WHEN b.last_day IS NULL THEN
-                CASE {persisted} ELSE 'unknown' END
-              WHEN b.last_day < :stale_before THEN 'suspended'
-              WHEN b.first_day > b.last_day - :young_days THEN 'insufficient'
-              WHEN u.ret_1y IS NOT NULL THEN 'ok'
-              ELSE 'unknown'
-            END
+          WHEN b.last_day IS NULL THEN
+            CASE {persisted} ELSE 'unknown' END
+          WHEN b.last_day < :stale_before THEN 'suspended'
+          WHEN b.first_day > b.last_day - :young_days THEN 'insufficient'
+          WHEN u.ret_1y IS NOT NULL THEN 'ok'
+          ELSE 'unknown'
         END
     """
 
@@ -468,7 +456,7 @@ def check_universe_ready(
                         "message": f"{asset} 池 {count:,} 只，但收益快照没有日期",
                     }
                 )
-                steps.append("universe_stock" if asset == "stock" else "universe_fund")
+                steps.append("universe_stock")
                 continue
             if calendar is None:
                 continue
@@ -489,7 +477,7 @@ def check_universe_ready(
                         ),
                     }
                 )
-                steps.append("universe_stock" if asset == "stock" else "universe_fund")
+                steps.append("universe_stock")
 
         # ---- 逐标的确定性状态（全集语义）--------------------------------
         # 不再用覆盖率百分比：池内每个标的必须有确定状态。ok/insufficient/
@@ -563,9 +551,7 @@ def check_universe_ready(
                 manual_steps.append("etf_history")
             elif asset == "stock":
                 steps.append("market")
-            else:
-                steps.append("universe_fund")
-    ordered = [s for s in ("market", "universe_stock", "universe_fund") if s in steps]
+    ordered = [s for s in ("market", "universe_stock") if s in steps]
     manual_ordered = [s for s in ("etf_history",) if s in manual_steps]
     if not gaps:
         expected_text = expected.isoformat() if expected else "未知"
@@ -600,8 +586,7 @@ def check_universe_ready(
     gap_text = "；".join(str(g["message"]) for g in gaps)
     estimates = {
         "market": "约 60–120 分钟（5,000+ 标的逐只增量，受数据源限流影响）",
-        "universe_stock": "约 10–30 秒（只读本地日线，不联网）",
-        "universe_fund": "约 2–6 分钟（重建基金/ETF 全市场池 + 本地重算 ETF 收益）",
+        "universe_stock": "约 1–5 分钟（只读本地日线，重算股票 + ETF 收益，不联网）",
         "etf_history": "约 30–120 分钟（1,600+ 只 ETF 逐只联网补历史，受数据源限流影响）",
     }
     all_steps = [*ordered, *manual_ordered]
@@ -714,25 +699,15 @@ def refresh_now(
                 f"失败 {len(report.failed)} 只（目标日 {report.target_date or '未知'}）"
             )
         elif step == "universe_stock":
+            from app.data.etf_backfill import backfill_etf_returns
             from app.data.universe import sync_stock_universe_from_bars
 
-            say("股票收益快照：正在从本地日线重算……")
+            say("收益快照：正在从本地日线重算股票……")
             rows = sync_stock_universe_from_bars(settings)
-            say(f"股票收益快照：写回 {rows:,} 只")
-        elif step == "universe_fund":
-            from app.data.etf_backfill import backfill_etf_returns
-            from app.data.universe import build_universe
-
-            say("基金/ETF 收益快照：正在重建全市场池……")
-            report = build_universe(settings, include_stocks=False)
-            by_asset = dict(getattr(report, "by_asset", {}) or {})
-            say(
-                f"基金/ETF 收益快照：重建完成，基金 {int(by_asset.get('fund', 0) or 0):,} 只、"
-                f"ETF {int(by_asset.get('etf', 0) or 0):,} 只；正在用本地日线重算 ETF 收益……"
-            )
+            say("收益快照：正在用本地日线重算 ETF……")
             etf = backfill_etf_returns(settings, only_missing=False)
             say(
-                f"基金/ETF 收益快照：完成，ETF 收益回填 {int(etf.get('updated', 0) or 0):,} 只"
+                f"收益快照：股票写回 {rows:,} 只；ETF 回填 {int(etf.get('updated', 0) or 0):,} 只"
                 f"（失败 {int(etf.get('failed', 0) or 0):,} 只）"
             )
         elif step == "etf_history":

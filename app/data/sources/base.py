@@ -15,7 +15,7 @@ from __future__ import annotations
 import time
 from abc import ABC, abstractmethod
 from collections.abc import Iterable, Sequence
-from dataclasses import asdict, dataclass, field, fields
+from dataclasses import dataclass, field, fields
 from datetime import date, datetime
 from typing import Any
 
@@ -52,21 +52,6 @@ class DailyBar:
     def to_row(self) -> dict[str, Any]:
         """转成可直接 upsert 到 daily_bars 的字典。"""
         return {f.name: getattr(self, f.name) for f in fields(self)}
-
-
-@dataclass(slots=True)
-class FundNav:
-    """一行基金净值。"""
-
-    code: str
-    nav_date: date
-    unit_nav: float | None = None
-    acc_nav: float | None = None
-    daily_return: float | None = None
-    source: str = ""
-
-    def to_row(self) -> dict[str, Any]:
-        return asdict(self)
 
 
 @dataclass(slots=True)
@@ -296,30 +281,6 @@ def frame_to_bars(
     return bars
 
 
-def frame_to_navs(frame: pd.DataFrame, code: str, *, source: str = "") -> list[FundNav]:
-    """归一化后的 DataFrame -> FundNav 列表（数值过 `to_float`，NaN 落库为 NULL）。"""
-    navs: list[FundNav] = []
-    if frame is None or len(frame) == 0:
-        return navs
-    if "nav_date" not in frame.columns and "trade_date" not in frame.columns:
-        return navs
-    for record in frame.to_dict("records"):
-        nav_date = record.get("nav_date") or record.get("trade_date")
-        if not isinstance(nav_date, date):
-            continue
-        navs.append(
-            FundNav(
-                code=normalize_code(record.get("code") or code),
-                nav_date=nav_date,
-                unit_nav=to_float(record.get("unit_nav")),
-                acc_nav=to_float(record.get("acc_nav")),
-                daily_return=to_float(record.get("pct_chg")),
-                source=source,
-            )
-        )
-    return navs
-
-
 # ---------------------------------------------------------------------------
 # 数据源接口
 # ---------------------------------------------------------------------------
@@ -329,12 +290,17 @@ _DATA_TYPE_BY_ASSET = {
     "stock": "stock_daily",
     "etf": "etf_daily",
     "index": "index_daily",
-    "fund": "fund_nav",
 }
 
 
 def data_type_of(asset_type: str) -> str:
-    """资产类型 -> sync_state.data_type。"""
+    """资产类型 -> sync_state.data_type。
+
+    场外基金已停用（ETF-only）：传 "fund" 直接报错，而不是静默退化成
+    stock_daily —— 那会把一条早已不该存在的同步水位写进 sync_state。
+    """
+    if str(asset_type or "").strip().lower() == "fund":
+        raise RuntimeError("场外基金已停用（ETF-only）")
     return _DATA_TYPE_BY_ASSET.get(asset_type, "stock_daily")
 
 
@@ -342,15 +308,15 @@ class BaseSource(ABC):
     """数据源抽象基类。
 
     子类只需实现自己**支持**的方法，不支持的抛 NotImplementedError，
-    注册表会静默跳过（例如 efinance 没有场外基金净值接口）。
+    注册表会静默跳过（例如 efinance 没有指数接口）。
     """
 
-    #: 源标识（写入 daily_bars.source / fund_nav.source）
+    #: 源标识（写入 daily_bars.source）
     name: str = "base"
     #: 人类可读名称
     label: str = "基础数据源"
     #: 支持的资产类型
-    supported: tuple[str, ...] = ("stock", "etf", "index", "fund")
+    supported: tuple[str, ...] = ("stock", "etf", "index")
 
     def __init__(self, *, timeout: int = 15, adjust: str = "qfq") -> None:
         self.timeout = timeout
@@ -378,10 +344,6 @@ class BaseSource(ABC):
     ) -> list[DailyBar]:
         """拉取 [start, end] 的日线。无数据时抛 NoDataError。"""
         raise NotImplementedError(f"{self.name} 不支持日线拉取")
-
-    def fetch_fund_nav(self, code: str, start: date, end: date) -> list[FundNav]:
-        """拉取 [start, end] 的基金净值。"""
-        raise NotImplementedError(f"{self.name} 不支持基金净值拉取")
 
     def fetch_instruments(self, asset_type: str = "stock") -> list[InstrumentInfo]:
         """拉取标的名录（代码 + 名称）。"""
@@ -426,14 +388,13 @@ class FetchResult:
     """多源拉取的最终结果。"""
 
     bars: list[DailyBar] = field(default_factory=list)
-    navs: list[FundNav] = field(default_factory=list)
     source: str = ""
     attempts: list[FetchAttempt] = field(default_factory=list)
     no_data: bool = False  # 所有源都「成功但无数据」
 
     @property
     def rows(self) -> int:
-        return len(self.bars) or len(self.navs)
+        return len(self.bars)
 
     @property
     def ok(self) -> bool:
@@ -541,13 +502,10 @@ class SourceRegistry:
         """熔断端点键：`源|资产:复权口径`。
 
         为什么按端点隔离：新浪的「个股日线」「指数」「ETF 不复权」是三个
-        不同接口，一个接口限流不应该让另外两个也停摆。场外基金净值只有
-        一个口径，键就是 `源|fund`。
+        不同接口，一个接口限流不应该让另外两个也停摆。
         """
         if not asset_type:
             return name
-        if asset_type == "fund":
-            return f"{name}|fund"
         return f"{name}|{asset_type}:{adjust or 'default'}"
 
     def _is_circuit_open(self, key: str) -> bool:
@@ -665,18 +623,7 @@ class SourceRegistry:
             code,
             asset_type=asset_type,
             call=lambda src: src.fetch_daily_bars(code, start, end, asset_type=asset_type, adjust=adjust),
-            want="bars",
             adjust=adjust,
-        )
-
-    def fetch_fund_nav(self, code: str, start: date, end: date) -> FetchResult:
-        return self._try_each(
-            "基金净值",
-            code,
-            asset_type="fund",
-            call=lambda src: src.fetch_fund_nav(code, start, end),
-            want="navs",
-            adjust="nav",
         )
 
     def fetch_instruments(self, asset_type: str = "stock") -> list[InstrumentInfo]:
@@ -736,7 +683,6 @@ class SourceRegistry:
         *,
         asset_type: str,
         call: Any,
-        want: str,
         adjust: str | None = None,
     ) -> FetchResult:
         """依次尝试各源；拿到数据即返回（这就是「自动降级」）。"""
@@ -831,10 +777,7 @@ class SourceRegistry:
             self.record_source_success(src.name, asset_type=asset_type, adjust=adjust)
             result.attempts.append(FetchAttempt(source=src.name, ok=True, rows=len(items)))
             result.source = src.name
-            if want == "bars":
-                result.bars = items
-            else:
-                result.navs = items
+            result.bars = items
             if len(result.attempts) > 1:
                 logger.info(f"{what} {code} 已降级到源 {src.name}，取得 {len(items)} 行")
             return result
@@ -921,7 +864,6 @@ def build_registry(
 
 __all__ = [
     "DailyBar",
-    "FundNav",
     "InstrumentInfo",
     "BaseSource",
     "FetchAttempt",
@@ -932,7 +874,6 @@ __all__ = [
     "lots_to_shares",
     "VOLUME_LOT_SIZE",
     "frame_to_bars",
-    "frame_to_navs",
     "to_date",
     "to_float",
     "data_type_of",

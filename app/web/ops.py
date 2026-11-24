@@ -88,18 +88,6 @@ OPERATIONS: tuple[Operation, ...] = (
         kind="delegate:sync:market",
     ),
     Operation(
-        id="sync_fund",
-        title="自选基金净值同步",
-        action_label="补自选基金净值",
-        summary="补自选池里的场外基金净值。QDII 当晚未披露时会保持水位，下次自动重试。",
-        affects="fund_nav",
-        eta="约 10~40 秒",
-        prerequisites="需要网络",
-        danger=False,
-        can_stop=True,
-        kind="delegate:sync:fund",
-    ),
-    Operation(
         id="universe_refresh",
         title="刷新基金 / ETF 名录",
         action_label="刷新基金 / ETF 名录",
@@ -128,7 +116,7 @@ OPERATIONS: tuple[Operation, ...] = (
         title="补齐历史行情",
         action_label="补齐历史行情",
         summary="把自选标的的日线回补到配置里的起始年份，只补缺口，不覆盖已有数据。",
-        affects="daily_bars、fund_nav",
+        affects="daily_bars",
         eta="约 10 分钟到数小时",
         prerequisites="需要网络；建议收盘后执行",
         danger=True,
@@ -139,25 +127,13 @@ OPERATIONS: tuple[Operation, ...] = (
         id="universe_snapshot",
         title="重建收益快照",
         action_label="重建收益快照",
-        summary="用库里已有日线重算股票池的 1/5/20/60 日收益和行业排名，不联网。",
+        summary="用库里已有日线重算股票池与 ETF 池的 1/5/20/60 日收益和行业排名，不联网。",
         affects="universe（returns_as_of、各区间收益、排名）",
-        eta="约 1~3 分钟",
+        eta="约 1~5 分钟",
         prerequisites="daily_bars 已同步到当日；不联网",
         danger=False,
         can_stop=False,
         kind="local:universe_snapshot",
-    ),
-    Operation(
-        id="universe_fund",
-        title="重建基金 / ETF 收益快照",
-        action_label="重建基金 / ETF 快照",
-        summary="重建基金与 ETF 全市场池，并用本地日线重算 ETF 区间收益；选基页的候选排序依赖这批快照。",
-        affects="universe（fund / etf 行）、选基候选排序",
-        eta="约 2~6 分钟",
-        prerequisites="需要网络重建池；本地 ETF 日线已同步",
-        danger=True,
-        can_stop=False,
-        kind="delegate:refreshAll:universe_fund",
     ),
     Operation(
         id="sim_settle",
@@ -188,7 +164,7 @@ OPERATIONS: tuple[Operation, ...] = (
         title="数据体检",
         action_label="检查数据质量",
         summary="检查最近 90 天的重复记录、异常价格、价格为空和缺失交易日，只读不改数据。",
-        affects="只读：daily_bars、fund_nav",
+        affects="只读：daily_bars",
         eta="约 2~10 秒",
         prerequisites="无",
         danger=False,
@@ -413,12 +389,18 @@ class Progress:
 
 
 def _run_universe_snapshot(settings: Any, progress: Progress) -> str:
+    from app.data.etf_backfill import backfill_etf_returns
     from app.data.universe import sync_stock_universe_from_bars
 
-    progress.update(message="读取日线并计算区间收益（不联网）…")
+    progress.update(message="读取日线并计算股票区间收益（不联网）…")
     rows = sync_stock_universe_from_bars(settings)
-    progress.update(message=f"已重建 {rows} 行收益快照")
-    return f"写入/更新 universe {rows} 行"
+    progress.update(message="用本地日线重算 ETF 区间收益（不联网）…")
+    etf = backfill_etf_returns(settings, only_missing=False)
+    progress.update(message=f"股票 {rows} 行 / ETF {int(etf.get('updated', 0) or 0):,} 只")
+    return (
+        f"写入/更新 universe {rows} 行；"
+        f"ETF 收益 {int(etf.get('updated', 0) or 0):,} 只（失败 {int(etf.get('failed', 0) or 0):,}）"
+    )
 
 
 def _run_sim_settle(settings: Any, progress: Progress) -> str:

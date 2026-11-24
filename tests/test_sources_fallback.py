@@ -22,7 +22,6 @@ from app.data.sources.base import (
     SourceRegistry,
     build_registry,
     frame_to_bars,
-    frame_to_navs,
     normalize_frame,
     to_date,
 )
@@ -152,33 +151,20 @@ class TestRegistryFallback:
         assert result.no_data is True
         assert result.error_summary() == ""
 
-    def test_fund_nav_downgrade(self, fake_source_classes) -> None:
-        Failing = fake_source_classes["FailingSource"]
-        Working = fake_source_classes["WorkingSource"]
-        registry = SourceRegistry([Failing(), Working()])
-        result = registry.fetch_fund_nav("110022", START, END)
-
-        assert result.ok
-        assert result.source == "working"
-        assert result.navs and result.navs[0].unit_nav is not None
-
     def test_not_implemented_is_transparent(self, fake_source_classes) -> None:
         """源不支持某数据类型（抛 NotImplementedError）时应静默跳过。"""
         from app.data.sources.base import BaseSource as _Base
 
-        class StockOnly(_Base):
-            name = "stock_only"
-            label = "只支持股票"
+        class NoBars(_Base):
+            name = "no_bars"
+            label = "不支持日线"
 
             def is_available(self) -> bool:
                 return True
 
-            def fetch_daily_bars(self, code, start, end, *, asset_type="stock", adjust=None):
-                return []
-
         Working = fake_source_classes["WorkingSource"]
-        registry = SourceRegistry([StockOnly(), Working()])
-        result = registry.fetch_fund_nav("110022", START, END)
+        registry = SourceRegistry([NoBars(), Working()])
+        result = registry.fetch_daily_bars("000001", START, END)
         assert result.source == "working"
 
     def test_registry_order_matches_priority(self, fake_source_classes) -> None:
@@ -221,7 +207,8 @@ class TestRealSources:
 
         source = AkshareSource()
         assert source.name == "akshare"
-        assert source.supports("fund"), "akshare 是场外基金净值的唯一来源"
+        # ETF-only：场外基金已撤出主链路，akshare 不再声明 fund 能力。
+        assert not source.supports("fund")
         # 依赖已安装时应为 True；未安装则 False（不抛异常）
         assert isinstance(source.is_available(), bool)
 
@@ -298,7 +285,7 @@ class TestRealSources:
         assert "index" not in src.supported
         assert src.supports("stock") is True
         assert src.supports("etf") is True
-        assert src.supports("fund") is False, "场外基金净值仍交给 akshare"
+        assert src.supports("fund") is False, "场外基金已停用（ETF-only），efinance 更不会声明 fund"
 
 
 # ---------------------------------------------------------------------------
@@ -346,24 +333,11 @@ class TestNormalization:
         assert normalized.iloc[0]["close"] == pytest.approx(7.57)
         assert normalized.iloc[0]["volume"] == pytest.approx(115836645.0)
 
-    def test_fund_nav_columns(self) -> None:
-        frame = pd.DataFrame(
-            {"净值日期": ["2024-01-02"], "单位净值": [3.37], "累计净值": [3.37], "日增长率": [-2.18]}
-        )
-        normalized = normalize_frame(frame, source="akshare")
-        assert normalized.iloc[0]["nav_date"] == date(2024, 1, 2)
-        assert normalized.iloc[0]["unit_nav"] == pytest.approx(3.37)
-        navs = frame_to_navs(normalized, "110022", source="akshare")
-        assert len(navs) == 1
-        assert navs[0].code == "110022"
-        assert navs[0].daily_return == pytest.approx(-2.18)
-
     def test_empty_frame_does_not_raise(self) -> None:
         """数据源失败时常常返回空表：必须返回空 DataFrame 而不是 KeyError。"""
         assert normalize_frame(pd.DataFrame()).empty
         assert normalize_frame(pd.DataFrame(columns=[])).empty
         assert frame_to_bars(normalize_frame(pd.DataFrame()), "000001") == []
-        assert frame_to_navs(normalize_frame(pd.DataFrame()), "110022") == []
 
     def test_rows_with_bad_price_are_dropped(self) -> None:
         frame = pd.DataFrame(
@@ -427,24 +401,6 @@ class TestNormalization:
         assert bars[1].close == 1.6, "有价格的行不能因为成交量缺失被丢掉"
         row = bars[1].to_row()
         assert row["volume"] is None and row["amount"] is None
-
-    def test_nav_nan_becomes_none_before_db(self) -> None:
-        # 同一列里既有浮点又有缺失，pandas 才会推断成 float64 并把 None 变 NaN
-        frame = normalize_frame(
-            pd.DataFrame(
-                {
-                    "净值日期": ["2024-01-02", "2024-01-03"],
-                    "单位净值": [3.37, 3.38],
-                    "累计净值": [3.5, None],
-                    "日增长率": [0.3, None],
-                }
-            )
-        )
-        navs = frame_to_navs(frame, "110022", source="test")
-        assert navs[0].unit_nav == pytest.approx(3.37)
-        assert navs[0].acc_nav == pytest.approx(3.5)
-        assert navs[1].acc_nav is None, "NaN 必须落成 None（入库为 NULL）"
-        assert navs[1].daily_return is None
 
 
 class TestDateParsing:

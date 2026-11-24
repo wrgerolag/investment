@@ -207,12 +207,12 @@ def execute_upsert(
 @pytest.fixture
 def fake_source_classes():
     """构造一组可控的数据源类：失败 / 空 / 成功 三种行为。"""
-    from app.data.sources.base import BaseSource, DailyBar, FundNav
+    from app.data.sources.base import BaseSource, DailyBar
 
     class FailingSource(BaseSource):
         name = "failing"
         label = "总是失败"
-        supported = ("stock", "etf", "index", "fund")
+        supported = ("stock", "etf", "index")
         calls = 0
 
         def is_available(self) -> bool:
@@ -222,14 +222,11 @@ def fake_source_classes():
             type(self).calls += 1
             raise ConnectionError("模拟网络中断：Remote end closed connection")
 
-        def fetch_fund_nav(self, code, start, end):
-            type(self).calls += 1
-            raise ConnectionError("模拟网络中断")
 
     class EmptySource(BaseSource):
         name = "empty"
         label = "返回空"
-        supported = ("stock", "etf", "index", "fund")
+        supported = ("stock", "etf", "index")
         calls = 0
 
         def is_available(self) -> bool:
@@ -239,14 +236,11 @@ def fake_source_classes():
             type(self).calls += 1
             return []  # 成功但没数据（停牌/未上市）
 
-        def fetch_fund_nav(self, code, start, end):
-            type(self).calls += 1
-            return []
 
     class WorkingSource(BaseSource):
         name = "working"
         label = "可用"
-        supported = ("stock", "etf", "index", "fund")
+        supported = ("stock", "etf", "index")
         calls = 0
 
         def is_available(self) -> bool:
@@ -270,12 +264,6 @@ def fake_source_classes():
                 for i in range(3)
             ]
 
-        def fetch_fund_nav(self, code, start, end):
-            type(self).calls += 1
-            return [
-                FundNav(code=code, nav_date=start + timedelta(days=i), unit_nav=1.0 + i * 0.01, source=self.name)
-                for i in range(3)
-            ]
 
     class UnavailableSource(BaseSource):
         name = "unavailable"

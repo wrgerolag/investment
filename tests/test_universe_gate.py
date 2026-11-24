@@ -33,8 +33,8 @@ def _readiness(
         level="ok" if ready else "stale",
         message="全量池已是最新" if ready else "全量池未就绪，已停止筛选",
         expected=date(2026, 11, 17),
-        counts=counts or {"stock": 5432, "etf": 1021, "fund": 18234},
-        as_of={"stock": "2026-11-17", "etf": "2026-11-17", "fund": "2026-11-16"},
+        counts=counts or {"stock": 5432, "etf": 1021},
+        as_of={"stock": "2026-11-17", "etf": "2026-11-17"},
         gaps=gaps or [],
         refresh_steps=steps or [],
         estimates={"market": "约 30–120 分钟", "universe_stock": "约 10–30 秒"},
@@ -367,52 +367,3 @@ def test_determinate_statuses_pass_even_with_low_data_coverage(monkeypatch) -> N
     assert readiness.ready is True, "已确认无数据不算缺口，只有 unknown 才卡"
     assert readiness.status["etf"]["unlisted"] == 7
     assert "未上市" in readiness.message
-
-
-def test_fund_status_classification_is_determinate(monkeypatch) -> None:
-    """基金的三类归因（有数据/历史不足/源不覆盖）都算确定状态。"""
-    import app.data.calendar as calendar_mod
-
-    monkeypatch.setattr(calendar_mod, "get_calendar", lambda: _WeekdayCalendar())
-    _wire_check(
-        monkeypatch,
-        counts={"fund": 100},
-        status={"fund": {"ok": 66, "insufficient": 8, "no_source": 26}},
-    )
-
-    readiness = gate.check_universe_ready(load_settings(), ["fund"])
-    assert readiness.ready is True
-    assert "源不覆盖该份额" in readiness.message
-
-
-# ---------------------------------------------------------------------------
-# 9. 场外基金候选已停用（2026-11-23 ETF-only）
-# ---------------------------------------------------------------------------
-
-def test_fund_candidates_disabled_after_etf_only(monkeypatch) -> None:
-    """场外基金撤出主链路后，计划不再产出场外基金候选。
-
-    这条测试守的是「停用」这个事实本身：**不允许**退回 settings.watchlist.funds，
-    也不允许悄悄继续用全量基金池——两条路都是错的，正确的行为是不产出 +
-    在 notes 里明说停用了。ETF 的推荐走股票/ETF 筛选路径，不在这里复制。
-    """
-    import app.analysis.fund as fund_mod
-    import app.analysis.trade_plan as tp
-
-    called: list[bool] = []
-
-    def fake_screen(settings, *, codes=None, persist=True):
-        called.append(True)
-        return []
-
-    monkeypatch.setattr(fund_mod, "screen_funds", fake_screen)
-    monkeypatch.setattr(
-        tp,
-        "_full_fund_pool_codes",
-        lambda settings, prefilter_limit: ([f"{i:06d}" for i in range(500)], {"pool_total": 18234}),
-    )
-
-    candidates, notes = tp._screen_fund_candidates(load_settings(), limit=3)
-    assert candidates == []
-    assert called == [], "场外基金已停用，不应再调用 screen_funds"
-    assert any("ETF-only" in note for note in notes), "停用必须写在说明里，不能静默返回空"

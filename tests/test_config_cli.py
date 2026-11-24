@@ -373,7 +373,10 @@ class TestCli:
             "migrate",
             "doctor",
             "add-stock",
-            "add-fund",
+            # ETF-only（2026-11-23）：add-fund / fund-screen / fund-test 已删，
+            # 新增 add-etf / add-index 两个场内标的登记命令。
+            "add-etf",
+            "add-index",
             "sync",
             "backfill",
             "update",
@@ -388,8 +391,6 @@ class TestCli:
             "buy",
             "sell",
             "scheduler",
-            "fund-screen",
-            "fund-test",
             "watchlist",
         ):
             assert command in result.stdout, f"CLI 缺少命令：{command}"
