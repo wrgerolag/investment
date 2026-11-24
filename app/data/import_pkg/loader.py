@@ -443,14 +443,25 @@ def _insert_from_stage(
     where: str = "",
     touch_updated_at: bool = False,
 ) -> int:
-    """暂存表 -> 目标表幂等写入，返回受影响行数（插入 + 更新）。"""
+    """暂存表 -> 目标表幂等写入，返回受影响行数（插入 + 更新）。
+
+    必须先在暂存表内按冲突键去重：数据包是同一年份里多个成员各导一份，
+    同一个 (code, trade_date) 可能在两个成员里各出现一次（如 SH/SZ 两侧都
+    带了同一只），而 PostgreSQL 的 INSERT ... ON CONFLICT DO UPDATE 不允许
+    同一条命令里两次命中同一行（CardinalityViolation: ON CONFLICT DO UPDATE
+    command cannot affect row a second time）。用 DISTINCT ON 取最后进入暂存表
+    的那条（ctid 大者），保证一年一次 upsert 仍然是一条命令。
+    """
     assignments = ", ".join(f"{column} = EXCLUDED.{column}" for column in update_columns)
     if touch_updated_at:
         assignments = f"{assignments}, updated_at = now()"
+    column_list = ", ".join(columns)
+    key_list = ", ".join(conflict_columns)
     sql = (
-        f"INSERT INTO {target} ({', '.join(columns)}) "
-        f"SELECT {', '.join(columns)} FROM {stage} {where} "
-        f"ON CONFLICT ({', '.join(conflict_columns)}) DO UPDATE SET {assignments}"
+        f"INSERT INTO {target} ({column_list}) "
+        f"SELECT DISTINCT ON ({key_list}) {column_list} FROM {stage} {where} "
+        f"ORDER BY {key_list}, ctid DESC "
+        f"ON CONFLICT ({key_list}) DO UPDATE SET {assignments}"
     )
     cursor.execute(sql)
     return int(cursor.rowcount or 0)
@@ -675,6 +686,14 @@ def _merge_results(
         except (PackageError, OSError) as exc:
             logger.error(f"{label} {path.name} 失败：{exc}")
             result.add_error(f"{path.name}: {exc}")
+            result.status = STATUS_FAILED
+            return
+        except Exception as exc:  # noqa: BLE001 - 单个源写库失败不能拖垮整轮
+            # 数据库异常（唯一键冲突、超时、连接断开）以前会从 future.result()
+            # 直接抛出去，把已经跑完的年份一起打断；这里按「该源失败」处理，
+            # 其余源继续，import_run 里不写 done，下次重跑只会补这个源。
+            logger.error(f"{label} {path.name} 写库失败：{type(exc).__name__}: {exc}")
+            result.add_error(f"{path.name}: {type(exc).__name__}: {exc}")
             result.status = STATUS_FAILED
             return
         merge(index, path, local, time.monotonic() - started)

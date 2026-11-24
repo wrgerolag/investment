@@ -293,6 +293,43 @@ def test_import_result_status_partial_on_errors_or_skips():
     skipped.finish()
     assert skipped.status == STATUS_PARTIAL
 
+# ---------------------------------------------------------------------------
+# 暂存表去重：同一年的多个成员可能带来重复 (code, trade_date)
+# （2026-11-23 全量导入末尾 CardinalityViolation 的回归）
+# ---------------------------------------------------------------------------
+
+
+class _RecordingCursor:
+    def __init__(self) -> None:
+        self.sql = ""
+
+    def execute(self, sql: str) -> None:
+        self.sql = sql
+
+    @property
+    def rowcount(self) -> int:
+        return 7
+
+
+def test_insert_from_stage_dedupes_before_upsert():
+    from app.data.import_pkg.loader import _insert_from_stage
+
+    cursor = _RecordingCursor()
+    written = _insert_from_stage(
+        cursor,
+        "stg_daily_bars",
+        "daily_bars",
+        ["code", "trade_date", "close"],
+        ["code", "trade_date"],
+        ["close"],
+    )
+
+    assert written == 7
+    assert "DISTINCT ON (code, trade_date)" in cursor.sql, "必须先去重再 upsert"
+    assert "ORDER BY code, trade_date, ctid DESC" in cursor.sql, "重复行要取最后进暂存表的那条"
+    assert "ON CONFLICT (code, trade_date) DO UPDATE SET close = EXCLUDED.close" in cursor.sql
+
+
 def test_reader_date_formats():
     assert reader.parse_date_iso("2020-01-02") == date(2020, 1, 2)
     assert reader.parse_date_compact("20260918") == date(2026, 9, 18)
