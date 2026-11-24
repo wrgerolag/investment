@@ -333,18 +333,31 @@ P4 数据处置、P5 删表按原计划留到 037 数据包导入完成之后—
 3. **`watchlist.funds` 与 `fund_*` 配置键保留为空值/原值**，不在此次删键：`AppSettings` 校验和 broker 费率常量要同一次提交删（doc §9 已写明），留给 P3。
 4. **P0 的自动化预期步骤数**：本次没有改 `automation.yaml` 断言（仓库里没有该文件），改为在 refresh_all / deep_refresh 两处默认值上收窄。
 
-### 14.5 验收现状
+### 14.5 验收现状（2026-11-24 P4 之后）
 
 | # | 项 | 结果 |
 |---|---|---|
-| 1 | `afc --help` 无 fund-screen / fund-test | 未通过（命令仍在，执行即失败退出 2）——P3 删 |
-| 2 | web 无 Funds 路由 | 通过 |
-| 3 | `pytest -q` 全绿 | 见本次提交的测试结果 |
-| 4 | `afc doctor` 无新增 red | 待 P4 后复核 |
-| 5 | universe / instruments 无 fund 行 | 未做（P4） |
+| 1 | `afc --help` 无 fund-screen / fund-test | 未通过（命令仍在，执行即失败退出 2）——留给 P3 |
+| 2 | web 无 Funds 路由 | 通过（/funds、/api/funds、/api/funds/profiles、POST /api/fund-rank/refresh 实测均 404） |
+| 3 | `pytest -q` 全绿 | 通过 |
+| 4 | `afc doctor` 无新增 red | 通过（F 账户标的池 0 只的告警属冻结后的预期） |
+| 5 | universe / instruments / sim_position 无 fund 行 | **通过**：三者均为 0；`daily_bars where asset_type='fund'` 也是 0 |
+| 6 | ETF 现货链路可用 | 通过：`/api/pick?asset_types=etf` 返回 1,717 只 ETF |
+
+P4 实跑结果（`data/audit/etf_only_p4_20261124-123442.json`，备份在同名 `*_<table>.csv`）：
+
+- `universe` 重标 1,693 行（fund→etf，只重标「没有同 code etf 行」的），删除 28,471 行 fund；
+- `instruments` 重标 3 行、删除 76 行；
+- F 账户 3 只场外按最后净值折现金：gross 31,185.42 / fee 155.93 / net 31,029.49 / pnl −343.43，写 3 条 `sim_trade`（reason「ETF-only P4 折现金（最后净值）」），删 3 条 `sim_position`；
+- F 现金 53,941.66 → **84,971.15**，权益按剩余持仓（513290 × 5,500）重估为 **94,524.65**。
+
+两个 P4 期间的实现坑（已修，提交 bac8ba3）：
+
+1. **重标撞唯一键**：有些 fund 行旁边已有一条同 code 的 etf 行，直接 `update` 会撞 `uq_universe_code_type`。改为只重标「没有 etf 同胞」的行，其余随 `delete` 一起清掉。
+2. **单条 UPDATE 里现金和权益互相看不见**：`equity = cash + 市值` 与 `cash = cash + net` 写在同一条 UPDATE 时，右值全部读旧行，折现进来的钱会从权益里消失。拆成两条 UPDATE（先现金、后权益）。
 
 ### 14.6 仍待办
 
-- P3：`price_metrics` / `window_return` 已搬到 `app/analysis/series.py`（提交 81aaee5），剩下 fund.py 其余部分、`load_nav_series` 换源、4433 排名、`FundScreeningRow` 等。
-- P4：universe 2,785 行误标重标、F 账户 3 笔场外折现金（方案 A，已决）、`fund_nav` 归档。
-- P5：`DROP` 三张场外表（迁移 039）。
+- **P3（未做，P5 的前置）**：`price_metrics` / `window_return` 已搬到 `app/analysis/series.py`（81aaee5）；其余仍是老样子——`fund.py` 962 行、`load_nav_series`、4433 排名、`FundScreeningRow`、四个源的 `fetch_fund_nav`、`sim/pool.py` 与 `engine.py` 的场外分支、`portfolio.py` / `prices.py` / `freshness.py` 的净值查询。
+- **P5 被 P3 挡住**：`grep -r "fund_nav|fund_profile|fund_peer_rank" app/` 还有约 110 处引用（models 建表、sync 拉净值、portfolio 估值、freshness 新鲜度、api_ops 运维页、pool/engine 池化分支）。现在 DROP 会让这些路径在运行时直接报错；必须先把它们删干净，再上迁移 039。
+- 当前保留：`fund_nav` 94,095 行原样留在库里（P4 已 CSV 备份 7.5 MB），作为历史净值参照，不影响主链路。

@@ -272,7 +272,7 @@ upsert(table, rows, conflict_cols, update_cols=None, *, conn=None,
 | P5 删表 | 新增 `039_drop_otc_fund.sql`：先建 `*_archive` 再 DROP 三表 | `migrations/`（**001-035 永不修改**） | `afc migrate` + `afc doctor` 通过 |
 
 
-**执行状态（2026-11-23 23:30）**：P0/P1/P2 已完成，P3 部分完成（`price_metrics` / `window_return` 已搬到 `app/analysis/series.py`，提交 `81aaee5`），P4/P5 待 037 数据包导入之后。
+**执行状态（2026-11-24 12:35）**：P0/P1/P2 已完成（`c020484`），P3 只完成指标上移（`81aaee5`），**P4 已完成**（2026-11-24 实跑，提交 `bac8ba3`）：universe/instruments 的 fund 行清零、F 账户 3 只场外按最后净值折现金、`fund_nav` 94,095 行保留待归档；**P5 仍被 P3 挡住**——`app/` 里还有约 110 处 `fund_nav|fund_profile|fund_peer_rank` 引用，先删代码路径再上迁移 039。
 与原计划的偏差见 [etf-only-migration.md](design/etf-only-migration.md) §14：
 
 - 选基页不是删掉，而是改成「选 ETF」（`assetTypes: ["etf"]`）——`/api/pick` 的契约是选股页 `stock`、选基页 `fund,etf`，删掉会连 ETF 筛选一起消失。
