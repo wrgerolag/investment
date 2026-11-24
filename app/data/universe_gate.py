@@ -235,13 +235,15 @@ def _status_case(settings: AppSettings) -> str:
 
 
 def _adjust_mix(settings: AppSettings, types: Sequence[str]) -> dict[str, dict[str, int]]:
-    """各资产类型的复权口径分布：qfq / 仅不复权 / 无日线。
+    """各资产类型的复权口径分布：可现算前复权 / 仅不复权 / 无日线。
 
     为什么闸门要单独说这件事
     ------------------------
-    `ok` 只保证「有可用数据」，**不保证已统一前复权**。ETF 有 1,413 只是新浪
+    `ok` 只保证「有可用数据」，**不保证收益已扣掉分红缺口**。ETF 有一批新浪
     不复权历史，若把它们当成「已按 qfq 补齐」，区间收益会带上分红缺口。
-    把口径分布显式暴露，避免用「全绿」误读成「口径统一」。
+    方案 A 之后前复权由阶梯因子现算（`adj_factor_build` 台账 done/no_events），
+    还没有因子的代码可能只有不复权价——把口径分布显式暴露，避免用「全绿」
+    误读成「口径统一」。
     """
     stmt = text(
         """
@@ -249,15 +251,23 @@ def _adjust_mix(settings: AppSettings, types: Sequence[str]) -> dict[str, dict[s
             SELECT u.asset_type AS asset_type, u.code AS code,
                    CASE
                      WHEN NOT (u.asset_type IN ('stock', 'etf')) THEN 'no_bars'
-                     WHEN bool_or(b.adjust = 'qfq') THEN 'qfq'
-                     WHEN bool_or(b.adjust = 'none') THEN 'none_only'
-                     ELSE 'no_bars'
+                     WHEN NOT EXISTS (
+                         SELECT 1 FROM daily_bars b
+                          WHERE b.code = u.code AND b.asset_type = u.asset_type
+                     ) THEN 'no_bars'
+                     WHEN EXISTS (
+                         SELECT 1 FROM adj_factor_build f
+                          WHERE f.code = u.code AND f.asset_type = u.asset_type
+                            AND f.status IN ('done', 'no_events')
+                     ) THEN 'qfq'
+                     WHEN EXISTS (
+                         SELECT 1 FROM daily_bars b2
+                          WHERE b2.code = u.code AND b2.asset_type = u.asset_type
+                            AND b2.adjust = 'qfq'
+                     ) THEN 'qfq'
+                     ELSE 'none_only'
                    END AS kind
             FROM universe u
-            LEFT JOIN daily_bars b
-                   ON b.code = u.code
-                  AND b.asset_type = u.asset_type
-                  AND u.asset_type IN ('stock', 'etf')
             WHERE u.asset_type IN :types
     """ + tradable_sql(get_engine(settings), alias="u") + """
             GROUP BY u.asset_type, u.code

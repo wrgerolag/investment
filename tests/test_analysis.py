@@ -553,72 +553,187 @@ class TestAdjustConsistency:
         prices.clear_asset_type_cache()
         return captured
 
-    def test_load_price_frame_uses_none_for_etf(self, settings, monkeypatch) -> None:
-        from app.analysis import prices
+    @staticmethod
+    def _read_fake(
+        monkeypatch,
+        *,
+        asset_type: str = "stock",
+        raw: list[dict] | None = None,
+        stored: list[dict] | None = None,
+        steps: dict | None = None,
+        status: str | None = None,
+    ):
+        """装一个只回答「行情 + 因子」查询的假 read_df，并返回记录的查询参数。
 
-        captured = self._fake(
-            monkeypatch, {"510300": "etf"}, {"510300": "none"}, has_data={"510300": "bars"}
-        )
-        prices.load_price_frame(settings, "510300")
-        assert captured and captured[0]["adjust"] == "none", "ETF 必须按 none 读取"
-
-    def test_load_price_frame_uses_none_for_index(self, settings, monkeypatch) -> None:
-        from app.analysis import prices
-
-        captured = self._fake(
-            monkeypatch, {}, {"000300": "none"}, has_data={"000300": "bars"}
-        )
-        prices.load_price_frame(settings, "000300")
-        assert captured and captured[0]["adjust"] == "none", "指数必须按 none 读取"
-
-    def test_load_price_frame_uses_qfq_for_stock(self, settings, monkeypatch) -> None:
-        from app.analysis import prices
-
-        captured = self._fake(
-            monkeypatch, {"000001": "stock"}, {"000001": "qfq"}, has_data={"000001": "bars"}
-        )
-        prices.load_price_frame(settings, "000001")
-        assert captured and captured[0]["adjust"] == "qfq", "个股按配置的 qfq 读取"
-
-    def test_explicit_adjust_still_wins(self, settings, monkeypatch) -> None:
-        from app.analysis import prices
-
-        captured = self._fake(
-            monkeypatch, {"510300": "etf"}, {"510300": "none"}, has_data={"510300": "bars"}
-        )
-        prices.load_price_frame(settings, "510300", adjust="hfq")
-        assert captured and captured[0]["adjust"] == "hfq", "显式传参应覆盖默认规则"
-
-    def test_db_adjust_overrides_wrong_inference(self, settings, monkeypatch) -> None:
-        """**这是本轮修的核心静默失败**：推导口径与库里的不符时以库为准。
-
-        实测：518880 不在 config.yaml 自选池里，`asset_type_of` 默认判成
-        "stock" -> 推导 adjust='qfq'，而库里存的是 'none' -> **返回 0 行**，
-        调用方只看到"没有信号"。现在会按库里的 none 读，并记一条 warning。
+        方案 A 之后读层不再靠 DISTINCT adjust 探测口径，而是**先读不复权**、
+        再看重建台账决定能不能现算前复权。所以这里必须按 SQL 分别应答：
+        行情按 params["adjust"] 分流，因子两张表按台账/阶梯应答。
         """
         from app.analysis import prices
 
-        captured = self._fake(
-            monkeypatch, {}, {"518880": "none"}, has_data={"518880": "bars"}
-        )
-        prices.load_price_frame(settings, "518880")
-        assert captured and captured[0]["adjust"] == "none", (
-            "库里只有 none 时必须以库为准，否则静默返回空序列"
-        )
+        calls: list[dict] = []
 
-    def test_multiple_available_adjust_keeps_inference(self, settings, monkeypatch) -> None:
-        """库里有两个口径时**不能瞎猜**，沿用推导值（改口径要用户显式决定）。
+        def fake_read_df(stmt, params=None, **kwargs):  # noqa: ANN001, ANN002, ANN003, ANN202
+            sql = str(stmt)
+            p = dict(params or {})
+            calls.append(p)
+            if "FROM adj_factor_step" in sql:
+                if not steps:
+                    return pd.DataFrame()
+                return pd.DataFrame(
+                    {"trade_date": list(steps.keys()), "hfq_factor": list(steps.values())}
+                )
+            if "FROM adj_factor_build" in sql:
+                return pd.DataFrame({"status": [status]}) if status else pd.DataFrame()
+            if "FROM daily_bars" in sql:
+                rows = raw if p.get("adjust") == "none" else stored
+                if rows is None:
+                    return pd.DataFrame()
+                frame = pd.DataFrame(rows)
+                frame["trade_date"] = pd.to_datetime(frame["trade_date"])
+                end = p.get("end")
+                if end is not None:
+                    frame = frame[frame["trade_date"] <= pd.Timestamp(end)]
+                return frame
+            return pd.DataFrame()
 
-        这里 `available_adjust` 传空 = "`DISTINCT adjust` 查询没给出唯一口径"，
-        于是以推导值为准（个股 -> qfq）。
-        """
+        monkeypatch.setattr(prices, "read_df", fake_read_df)
+        monkeypatch.setattr(prices, "resolve_asset_type", lambda *_a, **_k: asset_type)
+        prices.clear_asset_type_cache()
+        return calls
+
+    @staticmethod
+    def _bars(closes: list[float], *, start: str = "2024-01-02") -> list[dict]:
+        """造一段日线（开高低收同价，够算指标就行）。"""
+        dates = pd.date_range(start, periods=len(closes), freq="B")
+        return [
+            {
+                "trade_date": day.date(),
+                "open": close,
+                "high": close,
+                "low": close,
+                "close": close,
+                "volume": 100.0,
+                "amount": 100.0,
+            }
+            for day, close in zip(dates, closes, strict=False)
+        ]
+
+    def test_index_forces_none(self, monkeypatch) -> None:
         from app.analysis import prices
 
-        captured = self._fake(
-            monkeypatch, {"000001": "stock"}, {}, has_data={"000001": "bars"}
+        calls = self._read_fake(monkeypatch, asset_type="index", raw=self._bars([3000.0, 3010.0]))
+        frame, _meta = prices.load_bars("000300", "index", adjust="qfq")
+        assert [p["adjust"] for p in calls] == ["none"], "指数没有因子，只能读不复权"
+        assert frame.attrs["adjust"] == "none"
+        assert frame.attrs["reason"] == "index_has_no_factor"
+
+    def test_etf_reads_raw_then_computes_qfq(self, monkeypatch) -> None:
+        from app.analysis import prices
+
+        dates = pd.date_range("2024-01-02", periods=3, freq="B")
+        steps = {dates[0].date(): 1.0, dates[2].date(): 1.02}
+        calls = self._read_fake(
+            monkeypatch,
+            asset_type="etf",
+            raw=self._bars([10.0, 10.0, 10.0]),
+            steps=steps,
+            status="done",
         )
-        prices.load_price_frame(settings, "000001")
-        assert captured and captured[0]["adjust"] == "qfq"
+        frame, meta = prices.load_bars("510300", "etf", adjust="qfq")
+        assert calls[0]["adjust"] == "none", "方案 A：前复权必须先读不复权价"
+        assert meta["source"].startswith("raw+factor")
+        assert meta["factor_steps"] == 2
+        assert meta["factor_last"] == pytest.approx(1.02)
+        assert frame["close"].tolist() == pytest.approx([10.0 / 1.02, 10.0 / 1.02, 10.0])
+
+    def test_window_anchor_is_last_step(self, monkeypatch) -> None:
+        """窗口截断时也要锚到阶梯最后一行，否则跨窗口拼接会跳。"""
+        from app.analysis import prices
+
+        dates = pd.date_range("2024-01-02", periods=3, freq="B")
+        steps = {dates[0].date(): 1.0, dates[1].date(): 2.0, dates[2].date(): 3.0}
+        self._read_fake(
+            monkeypatch,
+            raw=self._bars([10.0, 10.0], start="2024-01-02"),
+            steps=steps,
+            status="done",
+        )
+        frame, meta = prices.load_bars("000001", "stock", adjust="qfq")
+        assert meta["factor_last"] == pytest.approx(3.0)
+        # 全序列口径：raw × f / f_last = 10/3、20/3
+        assert frame["close"].tolist() == pytest.approx([10.0 / 3.0, 20.0 / 3.0])
+
+    def test_no_raw_but_stored_qfq_is_used(self, monkeypatch) -> None:
+        """214 只只有 qfq 没有 raw 的股票：算不了，只能如实读存量。"""
+        from app.analysis import prices
+
+        calls = self._read_fake(monkeypatch, stored=self._bars([8.0, 8.1]))
+        frame, meta = prices.load_bars("000005", "stock", adjust="qfq")
+        assert calls[0]["adjust"] == "none"
+        assert [p.get("adjust") for p in calls] == ["none", None, None, "qfq"], [p.get("adjust") for p in calls]
+        assert meta["source"] == "stored"
+        assert meta["reason"] == "no_raw"
+        assert frame["close"].tolist() == pytest.approx([8.0, 8.1])
+
+    def test_factor_missing_keeps_stored_qfq(self, monkeypatch) -> None:
+        from app.analysis import prices
+
+        self._read_fake(monkeypatch, raw=self._bars([10.0]), stored=self._bars([8.0]))
+        frame, meta = prices.load_bars("000001", "stock", adjust="qfq")
+        assert meta["adjust"] == "qfq"
+        assert meta["source"] == "stored"
+        assert meta["reason"] == "factor_missing"
+        assert frame["close"].tolist() == pytest.approx([8.0])
+
+    def test_factor_missing_without_stored_returns_raw(self, monkeypatch) -> None:
+        from app.analysis import prices
+
+        self._read_fake(monkeypatch, raw=self._bars([10.0]))
+        frame, meta = prices.load_bars("000001", "stock", adjust="qfq")
+        assert meta["adjust"] == "none", "没有因子时绝不拿不复权价冒充前复权"
+        assert meta["source"] == "raw"
+        assert meta["reason"] == "factor_missing"
+        assert frame["close"].tolist() == pytest.approx([10.0])
+
+    def test_legacy_rows_are_spliced_before_raw(self, monkeypatch) -> None:
+        """2000 年前的存量 qfq（raw 起点 2000-04-03）要串在现算序列前面。"""
+        from app.analysis import prices
+
+        raw = self._bars([10.0, 10.0], start="2024-01-03")
+        stored = self._bars([9.0], start="2024-01-02")
+        dates = pd.date_range("2024-01-03", periods=2, freq="B")
+        self._read_fake(
+            monkeypatch,
+            raw=raw,
+            stored=stored,
+            steps={dates[0].date(): 1.0},
+            status="done",
+        )
+        frame, meta = prices.load_bars("000001", "stock", adjust="qfq")
+        assert len(frame) == 3
+        assert meta["fallback_rows"] == 1
+        assert meta["source"] == "raw+factor+legacy"
+        assert frame["trade_date"].iloc[0] == pd.Timestamp("2024-01-02")
+
+    def test_explicit_none_reads_raw_only(self, monkeypatch) -> None:
+        from app.analysis import prices
+
+        calls = self._read_fake(monkeypatch, raw=self._bars([10.0]))
+        frame, meta = prices.load_bars("000001", "stock", adjust="none")
+        assert [p.get("adjust") for p in calls] == ["none"]
+        assert meta["source"] == "raw"
+        assert frame.attrs["adjust"] == "none"
+
+    def test_explicit_hfq_without_rows_falls_to_raw(self, monkeypatch) -> None:
+        from app.analysis import prices
+
+        calls = self._read_fake(monkeypatch, raw=self._bars([10.0]))
+        _frame, meta = prices.load_bars("000001", "stock", adjust="hfq")
+        assert calls[0]["adjust"] == "hfq"
+        assert calls[1]["adjust"] == "none"
+        assert meta["adjust"] == "none"
+        assert meta["reason"] == "no_hfq"
 
     def test_declared_watchlist_wins_over_index_name(self, settings, monkeypatch) -> None:
         """**用户声明优先于内置指数名** —— 这是同一个代码空间冲突的第三个实例。
@@ -682,7 +797,7 @@ class TestAdjustConsistency:
         assert prices.resolve_asset_type(settings, "000300") == "index"
 
     def test_market_score_load_bars_uses_asset_adjust(self, settings, monkeypatch) -> None:
-        from app.analysis import market_score
+        from app.analysis import market_score, prices
 
         captured: list[dict] = []
 
@@ -690,7 +805,8 @@ class TestAdjustConsistency:
             captured.append(dict(params or {}))
             return pd.DataFrame()
 
-        monkeypatch.setattr(market_score, "read_df", fake_read_df)
+        # 方案 A 之后 market_score 走 prices.load_bars()，打桩要打在读层上。
+        monkeypatch.setattr(prices, "read_df", fake_read_df)
         market_score._load_bars(settings, "000300", date(2024, 1, 31))
         assert captured and captured[0]["adjust"] == "none"
 

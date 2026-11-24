@@ -47,8 +47,8 @@ def klines_client(monkeypatch, settings: AppSettings):
     """装一个「会回答问题」的离线客户端工厂：不连库、不联网。
 
     两个模块各有自己的 `read_df`，必须分别打桩：
-    * `app.analysis.prices` —— 资产类型探测（只探测 has_bars）与 instruments 名片；
-    * `app.web.api_pages`  —— K 线 / 净值序列与批量名称。
+    * `app.analysis.prices` —— 资产类型探测（has_bars）、instruments 名片与 K 线读层；
+    * `app.web.api_pages`  —— 批量名称等剩余查询。
     """
     from app.analysis import prices
     from app.web import api_pages
@@ -66,6 +66,9 @@ def klines_client(monkeypatch, settings: AppSettings):
             if "FROM instruments" in sql:
                 kind = instruments.get(code)
                 return pd.DataFrame({"asset_type": [kind] if kind else []})
+            # 方案 A：K 线也走 prices.load_bars()，原始口径与存量 qfq 都从这里取。
+            if "FROM daily_bars" in sql:
+                return BARS if data.get(code) == "bars" else BARS.iloc[0:0]
             return pd.DataFrame()
 
         def pages_read_df(stmt, params=None, **kwargs):  # noqa: ANN001, ANN002, ANN003, ANN202

@@ -40,7 +40,7 @@ from loguru import logger
 from sqlalchemy import text
 
 from app.analysis.indicators import price_limit_pct
-from app.analysis.prices import resolve_asset_type
+from app.analysis.prices import load_bars, resolve_asset_type
 from app.config import INDEX_NAMES, AppSettings, adjust_for_asset, normalize_code
 from app.db import read_df, upsert
 from app.models import market_score
@@ -144,30 +144,10 @@ def _load_bars(
     asset_type = resolve_asset_type(settings, code)
     use_adjust = adjust or adjust_for_asset(asset_type, settings.strategy.adjust)
     start = end - timedelta(days=int(days * 1.8) + 30)  # 留出非交易日余量
-    stmt = text(
-        """
-        SELECT trade_date, open, high, low, close, volume, amount, pct_chg
-        FROM daily_bars
-        WHERE code = :code AND trade_date BETWEEN :start AND :end
-          AND adjust = :adjust AND asset_type = :asset_type
-        ORDER BY trade_date
-        """
-    )
-    frame = read_df(
-        stmt,
-        {
-            "code": code,
-            "start": start,
-            "end": end,
-            "adjust": use_adjust,
-            "asset_type": asset_type,
-        },
-    )
-    if not frame.empty:
-        frame["trade_date"] = pd.to_datetime(frame["trade_date"])
-        for column in ("open", "high", "low", "close", "volume", "amount", "pct_chg"):
-            if column in frame.columns:
-                frame[column] = pd.to_numeric(frame[column], errors="coerce")
+    # 方案 A（2026-11-24）：不直接查库里的 adjust 口径。库里只存不复权价，
+    # 前复权由阶梯因子现算；因子缺失时 load_bars 自己回退存量 qfq 或如实退
+    # 不复权（并把实际口径写进 meta），这里拿到的已经是可算指标的价格序列。
+    frame, _meta = load_bars(code, asset_type, start=start, end=end, adjust=use_adjust)
     return frame
 
 

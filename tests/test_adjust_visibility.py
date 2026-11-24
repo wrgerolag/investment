@@ -27,38 +27,25 @@ def _frame() -> pd.DataFrame:
     )
 
 
-def test_load_price_frame_marks_qfq_to_none_fallback(monkeypatch) -> None:
+def test_load_price_frame_marks_missing_factor_as_none(monkeypatch) -> None:
+    """方案 A：既没有不复权价、也没有因子/存量 qfq 时，如实标成 none 并说明原因。"""
     calls: list[str | None] = []
 
     def fake_read(_stmt, params=None, **_kwargs):
         calls.append(None if params is None else params.get("adjust"))
-        if len(calls) == 1:
-            return pd.DataFrame()  # qfq 无数据
-        return pd.DataFrame(
-            {
-                "trade_date": [date(2024, 1, 2)],
-                "open": [1.0],
-                "high": [1.0],
-                "low": [1.0],
-                "close": [1.0],
-                "volume": [100.0],
-                "amount": [100.0],
-            }
-        )
+        return pd.DataFrame()
 
     monkeypatch.setattr(prices, "read_df", fake_read)
     monkeypatch.setattr(prices, "resolve_asset_type", lambda *_a, **_k: "stock")
-    monkeypatch.setattr(
-        prices,
-        "_resolve_adjust",
-        lambda _code, wanted, own=True, **_kw: wanted if not own else "none",
-    )
 
     frame = prices.load_price_frame(SimpleNamespace(), "510300", adjust="qfq")
-    assert len(frame) == 1, "显式要 qfq 但库里只有 none 时应退到 none，而不是返回空"
+    assert frame.empty, "三段来源都空时不能凭空造出行情"
     assert frame.attrs["adjust_requested"] == "qfq"
     assert frame.attrs["adjust"] == "none"
     assert frame.attrs["adjust_fallback"] is True
+    assert frame.attrs["source"] == "empty"
+    assert frame.attrs["reason"] == "no_raw_no_factor"
+    assert calls[0] == "none", "无论调用方要什么口径，方案 A 都先读不复权"
 
 
 def test_backtest_notes_expose_adjust_fallback() -> None:

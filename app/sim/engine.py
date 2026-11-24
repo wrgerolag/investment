@@ -38,7 +38,7 @@ import pandas as pd
 from loguru import logger
 from sqlalchemy import bindparam, text
 
-from app.analysis.prices import resolve_asset_type
+from app.analysis.prices import load_bars, resolve_asset_type
 from app.config import AppSettings, adjust_for_asset, normalize_code
 from app.db import get_engine, read_df, transaction, upsert
 from app.models import sim_account, sim_decision, sim_equity, sim_position, sim_trade
@@ -307,23 +307,14 @@ def load_market_data(
         types[code] = kind
 
         adjust = adjust_for_asset(kind, settings.strategy.adjust)
-        frame = read_df(
-            text(
-                """
-                SELECT b.trade_date, b.open, b.high, b.low, b.close, b.volume, b.amount
-                FROM daily_bars b
-                WHERE b.code = :code AND b.trade_date BETWEEN :start AND :end
-                  AND b.adjust = :adjust AND b.asset_type = :asset_type
-                ORDER BY b.trade_date
-                """
-            ),
-            {
-                "code": code,
-                "start": start,
-                "end": end,
-                "adjust": adjust,
-                "asset_type": kind,
-            },
+        # 方案 A：raw × 阶梯因子现算前复权；因子缺失时回退存量 qfq / 不复权。
+        frame, _meta = load_bars(
+            code,
+            kind,
+            start=start,
+            end=end,
+            adjust=adjust,
+            columns=("open", "high", "low", "close", "volume", "amount"),
             engine=engine,
         )
         if frame.empty:

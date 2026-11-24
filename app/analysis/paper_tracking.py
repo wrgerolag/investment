@@ -33,7 +33,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from app.config import adjust_for_asset
+from app.analysis.prices import load_bars
 
 ROOT = Path(__file__).resolve().parents[2]
 PAPER_DIR = ROOT / "data" / "paper"
@@ -560,7 +560,7 @@ def reconcile(settings: Any, *, horizons: Iterable[int] = HORIZONS) -> dict[str,
                             asset_of[code] = resolve_asset_type(settings, code)
                         asset_type = asset_of[code]
                     fwd, fwd_status = _order_forward_return(
-                        engine, read_df, text, price_cache, code, trade_day, horizon,
+                        engine, price_cache, code, trade_day, horizon,
                         asset_type or "stock",
                     )
                     judgement = judge_order(fwd, side, status=fwd_status)
@@ -789,8 +789,6 @@ def leaderboard(
 
 def _order_forward_return(
     engine: Any,
-    read_df: Any,
-    text: Any,
     cache: dict[str, dict[date, float]],
     code: str,
     trade_day: date,
@@ -805,25 +803,15 @@ def _order_forward_return(
     * ``no_data``  —— 该标的/该类型在库里没有价格（例如缺该类型日线），
                       必须显式暴露，不能继续默默 pending。
 
-    ETF-only 后价格统一来自 `daily_bars`（按资产类型复权）。
+    ETF-only 后价格统一来自 `daily_bars`（按资产类型复权）。方案 A 之后不复权价
+    与前复权价分开存，这里统一走 `prices.load_bars()`，避免自己拼 adjust 条件。
     """
     if not code:
         return None, "no_data"
     key = f"{asset_type}:{code}"
     if key not in cache:
-        adjust = adjust_for_asset(asset_type, "qfq")
-        frame = read_df(
-            text(
-                """
-                SELECT trade_date, close FROM daily_bars
-                WHERE code = :code AND asset_type = :asset_type
-                  AND adjust = :adjust
-                ORDER BY trade_date
-                """
-            ),
-            {"code": code, "asset_type": asset_type, "adjust": adjust},
-            engine=engine,
-            parse_dates=["trade_date"],
+        frame, _meta = load_bars(
+            code, asset_type, adjust="qfq", columns=("close",), engine=engine
         )
         cache[key] = {
             (r["trade_date"].date() if hasattr(r["trade_date"], "date") else r["trade_date"]): float(r["close"])

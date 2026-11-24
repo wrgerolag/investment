@@ -161,10 +161,13 @@ def test_market_snapshot_carries_name(monkeypatch) -> None:
 
     def fake_read_df(stmt, params=None, **kw):
         sql = str(stmt)
-        if "FROM instruments" in sql:
-            return pd.DataFrame([{"code": "600011", "name": "华能国际"}])
-        return bars
+        # 方案 A 之后行情走 load_bars()，这里只剩名称查询经过 read_df。
+        return pd.DataFrame([{"code": "600011", "name": "华能国际"}])
 
+    def fake_load_bars(code, asset_type, **kw):  # noqa: ANN001, ANN003, ANN202
+        return bars.copy(), {"adjust": kw.get("adjust", "qfq")}
+
+    monkeypatch.setattr(engine_mod, "load_bars", fake_load_bars)
     monkeypatch.setattr(engine_mod, "read_df", fake_read_df)
     monkeypatch.setattr(engine_mod, "get_engine", lambda s: object())
     monkeypatch.setattr(engine_mod, "resolve_asset_type", lambda s, c: "stock")

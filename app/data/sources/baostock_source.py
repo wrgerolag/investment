@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import threading
 from datetime import date
+from decimal import Decimal
 
 import pandas as pd
 from loguru import logger
@@ -167,6 +168,53 @@ class BaostockSource(BaseSource):
             while result.next():
                 rows.append(result.get_row_data())
         return pd.DataFrame(rows, columns=names)
+
+    # -- 复权因子 -----------------------------------------------------------
+
+    def fetch_adjust_factors(
+        self,
+        code: str,
+        asset_type: str = "stock",
+        *,
+        start: date | None = None,
+        end: date | None = None,
+    ) -> list[tuple[date, Decimal]]:
+        """后复权**阶梯**因子（`query_adjust_factor`，只在除权除息日一行）。
+
+        hfq = raw × backAdjustFactor；返回按日期升序的 [(除权除息日, 累计因子)]。
+        空列表 = 源没有该标的的公司行动（因子恒 1.0）；北交所（bj.）返回
+        error_code=10004011，抛 SourceError 由调用方标记 unsupported。
+        """
+        import baostock as bs
+
+        self.login()
+        symbol = bs_code(code, asset_type)
+        start_s = (start or date(1990, 1, 1)).strftime("%Y-%m-%d")
+        end_s = (end or date.today()).strftime("%Y-%m-%d")
+        with _BS_LOCK:
+            GLOBAL_LIMITER.acquire()
+            result = bs.query_adjust_factor(code=symbol, start_date=start_s, end_date=end_s)
+            error_code = getattr(result, "error_code", "1")
+            if error_code != "0":
+                if error_code not in {"10004011"}:
+                    # 会话/接口故障：强制下次重新登录；10004011 是「不支持该代码」，不必重置。
+                    self._logged_in = False
+                raise SourceError(f"baostock 复权因子查询错误：{error_code} {result.error_msg}")
+            names = list(result.fields)
+            rows: list[list[str]] = []
+            while result.next():
+                rows.append(result.get_row_data())
+
+        out: list[tuple[date, Decimal]] = []
+        for record in (dict(zip(names, row)) for row in rows):
+            try:
+                day = date.fromisoformat(str(record.get("dividOperateDate") or "")[:10])
+                factor = Decimal(str(record.get("backAdjustFactor") or ""))
+            except (TypeError, ValueError):
+                continue
+            if factor > 0:
+                out.append((day, factor))
+        return sorted(out, key=lambda item: item[0])
 
     # -- 名称 ---------------------------------------------------------------
 

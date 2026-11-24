@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import date
+from collections.abc import Sequence
+from datetime import date, timedelta
 from typing import Any
 
 import numpy as np
@@ -171,6 +172,248 @@ def clear_asset_type_cache() -> int:
     _ASSET_TYPE_CACHE.clear()
     return count
 
+#: 日线读取的默认列。
+#:
+#: 不含 pre_close：涨跌幅与涨跌停都按交易所的**不复权**口径，价格列折算后
+#: pre_close 只有在因子阶梯不变时才与前一交易日的 qfq 收盘相等，混用会制造假跳空。
+#: 需要 pre_close 的调用方请显式传 columns。
+BARS_COLUMNS: tuple[str, ...] = (
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "amount",
+    "pct_chg",
+)
+
+#: 重建台账里表示「因子即最终口径」的状态（done = 有阶梯，no_events = 恒为 1）。
+_FACTOR_READY_STATUSES: frozenset[str] = frozenset({"done", "no_events"})
+
+
+def _read_bars(
+    code: str,
+    asset_type: str,
+    adjust: str,
+    columns: tuple[str, ...],
+    *,
+    start: date | None,
+    end: date | None,
+    engine: Any | None,
+) -> pd.DataFrame:
+    """按口径读一段日线（不做任何折算）。"""
+    selected = ", ".join(("trade_date", *columns))
+    sql = (
+        f"SELECT {selected} FROM daily_bars "  # noqa: S608 - 列名来自本模块常量
+        "WHERE code = :code AND asset_type = :asset_type AND adjust = :adjust"
+    )
+    if start is not None:
+        sql += " AND trade_date >= :start"
+    if end is not None:
+        sql += " AND trade_date <= :end"
+    sql += " ORDER BY trade_date"
+    params: dict[str, Any] = {"code": code, "asset_type": asset_type, "adjust": adjust}
+    if start is not None:
+        params["start"] = start
+    if end is not None:
+        params["end"] = end
+    return read_df(text(sql), params, engine=engine)
+
+
+def _load_factor_info(
+    code: str, asset_type: str, *, engine: Any | None = None
+) -> tuple[pd.Series, str | None]:
+    """读阶梯因子与重建台账状态。
+
+    Returns:
+        (按除权日升序的因子 Series, 台账 status)。台账没有行返回 None ——
+        和 no_events 区分开：前者表示「还没重建」，后者表示「确实没有公司行动」。
+    """
+    params = {"code": code, "asset_type": asset_type}
+    frame = read_df(
+        text(
+            "SELECT trade_date, hfq_factor FROM adj_factor_step "
+            "WHERE code = :code AND asset_type = :asset_type ORDER BY trade_date"
+        ),
+        params,
+        engine=engine,
+    )
+    steps = pd.Series(dtype="float64", name="hfq_factor")
+    if not frame.empty and "hfq_factor" in frame.columns:
+        dates = pd.to_datetime(frame["trade_date"])
+        values = pd.to_numeric(frame["hfq_factor"], errors="coerce")
+        steps = pd.Series(values.to_numpy(dtype="float64"), index=dates, name="hfq_factor")
+        steps = steps.dropna()
+    ledger = read_df(
+        text(
+            "SELECT status FROM adj_factor_build "
+            "WHERE code = :code AND asset_type = :asset_type"
+        ),
+        params,
+        engine=engine,
+    )
+    status: str | None = None
+    if not ledger.empty and "status" in ledger.columns:
+        value = ledger.iloc[0]["status"]
+        status = str(value) if value else None
+    return steps, status
+
+
+def _normalise_bars(frame: pd.DataFrame) -> pd.DataFrame:
+    """统一类型：日期转 datetime、数值列转浮点、丢掉没有收盘价的行。"""
+    if frame.empty:
+        return frame
+    out = frame.copy()
+    out["trade_date"] = pd.to_datetime(out["trade_date"])
+    for column in out.columns:
+        if column in {"trade_date", "adjust", "source", "asset_type"}:
+            continue
+        out[column] = pd.to_numeric(out[column], errors="coerce")
+    if "close" in out.columns:
+        out = out.dropna(subset=["close"])
+    return out.sort_values("trade_date").reset_index(drop=True)
+
+
+def load_bars(
+    code: str,
+    asset_type: str,
+    *,
+    start: date | None = None,
+    end: date | None = None,
+    adjust: str = "qfq",
+    columns: Sequence[str] | None = None,
+    engine: Any | None = None,
+) -> tuple[pd.DataFrame, dict[str, Any]]:
+    """读日线并返回**实际使用的口径**（方案 A：前复权在读取时现算）。
+
+    为什么要有这一层：037 切读要求库里只存不复权价，前复权由
+    raw × 阶梯因子 / 最后因子 现算（见 app/data/factor.py）。但历史读层
+    各自拼 SQL、各自挑 adjust，切读时会同时踩到三类缺口：
+
+    1. **2000 年前的存量 qfq**（raw 起点 2000-04-03）——raw 覆盖不到；
+    2. **214 只只有 qfq 没有 raw 的股票**——算不出，只能读存量；
+    3. **因子尚未重建完**（台账没有 done/no_events）——不能拿未复权价冒充 qfq。
+
+    所以这里统一按「有了就现算、算不了就回退存量 qfq、再不行退不复权」三级
+    处理，并把实际来源写进 meta（source / reason / fallback_rows），调用方不必再猜。
+
+    Args:
+        adjust: qfq / hfq / none。指数强制 none（没有因子）。
+        columns: 需要的行情列（默认 BARS_COLUMNS）。
+        engine: 复用调用方连接池；不传则用 app.db.read_df 的默认引擎。
+
+    Returns:
+        (frame, meta)。frame 列 = trade_date + columns（缺失列自动省略）；
+        meta 至少含 adjust / source / factor_last / factor_steps / fallback_rows / reason。
+    """
+    from app.data.factor import PRICE_COLUMNS, apply_qfq, factor_for  # 延迟导入
+
+    code = normalize_code(code)
+    selected = tuple(columns) if columns else BARS_COLUMNS
+    meta: dict[str, Any] = {
+        "adjust": adjust,
+        "source": "raw",
+        "factor_last": None,
+        "factor_steps": 0,
+        "fallback_rows": 0,
+        "reason": "",
+    }
+    if asset_type == "index" and adjust != "none":
+        adjust = "none"
+        meta["adjust"] = "none"
+        meta["reason"] = "index_has_no_factor"
+
+    if adjust == "none":
+        frame = _normalise_bars(
+            _read_bars(code, asset_type, "none", selected, start=start, end=end, engine=engine)
+        )
+        frame.attrs.update(meta)
+        return frame, meta
+
+    if adjust == "hfq":
+        # 方案 A 只落阶梯因子、不再写 hfq 行；先读存量 hfq 兜底。
+        frame = _normalise_bars(
+            _read_bars(code, asset_type, "hfq", selected, start=start, end=end, engine=engine)
+        )
+        if frame.empty:
+            frame = _normalise_bars(
+                _read_bars(code, asset_type, "none", selected, start=start, end=end, engine=engine)
+            )
+            meta.update(adjust="none", reason="no_hfq")
+        else:
+            meta["source"] = "stored"
+        frame.attrs.update(meta)
+        return frame, meta
+
+    raw = _normalise_bars(
+        _read_bars(code, asset_type, "none", selected, start=start, end=end, engine=engine)
+    )
+    steps, status = _load_factor_info(code, asset_type, engine=engine)
+
+    if raw.empty:
+        stored = _normalise_bars(
+            _read_bars(code, asset_type, "qfq", selected, start=start, end=end, engine=engine)
+        )
+        if not stored.empty:
+            meta.update(adjust="qfq", source="stored", reason="no_raw")
+        else:
+            meta.update(adjust="none", source="empty", reason="no_raw_no_factor")
+        stored.attrs.update(meta)
+        return stored, meta
+
+    factor_ready = bool(len(steps)) or status in _FACTOR_READY_STATUSES
+    if factor_ready:
+        frame = apply_qfq(raw, steps if len(steps) else None)
+        if len(steps):
+            # apply_qfq 以「frame 内最后一天」的因子为锚；不同窗口会得到不同的
+            # qfq 水平（收益率不受影响，但跨窗口拼接会跳）。统一锚到阶梯最后一行。
+            anchor = float(steps.iloc[-1])
+            frame_anchor = float(factor_for([raw["trade_date"].max()], steps)[0])
+            ratio = frame_anchor / anchor if anchor > 0 and frame_anchor > 0 else 1.0
+            if abs(ratio - 1.0) > 1e-12:
+                for column in PRICE_COLUMNS:
+                    if column in frame.columns:
+                        frame[column] = frame[column] * ratio
+            meta["factor_last"] = anchor
+            meta["factor_steps"] = len(steps)
+        else:
+            meta["factor_last"] = 1.0
+        # raw 覆盖不到的早期日期（2000 年前）继续用存量 qfq 串起来。
+        older_end = raw["trade_date"].min().date() - timedelta(days=1)
+        stored = _normalise_bars(
+            _read_bars(
+                code,
+                asset_type,
+                "qfq",
+                selected,
+                start=start,
+                end=older_end,
+                engine=engine,
+            )
+        )
+        if not stored.empty:
+            frame = pd.concat([stored, frame], ignore_index=True)
+            meta["fallback_rows"] = len(stored)
+            meta["source"] = "raw+factor+legacy"
+        else:
+            meta["source"] = "raw+factor"
+        meta["adjust"] = "qfq"
+        frame.attrs.update(meta)
+        return frame, meta
+
+    # 因子还没重建：有存量 qfq 就先按存量（它有 qfq 语义），
+    # 否则退到不复权并如实标注——绝不拿未复权价冒充前复权。
+    stored = _normalise_bars(
+        _read_bars(code, asset_type, "qfq", selected, start=start, end=end, engine=engine)
+    )
+    if not stored.empty:
+        meta.update(adjust="qfq", source="stored", reason="factor_missing")
+    else:
+        stored = raw
+        meta.update(adjust="none", source="raw", reason="factor_missing")
+    stored.attrs.update(meta)
+    return stored, meta
+
 
 def load_price_frame(
     settings: AppSettings,
@@ -201,46 +444,32 @@ def load_price_frame(
     """
     code = normalize_code(code)
     asset_type = asset_type or resolve_asset_type(settings, code)
-    # **先记下调用方有没有显式指定口径**。下面会把 adjust 重新赋值，
-    # 之后就分不清"用户指定"与"我们推导"了——早先因此把显式传入的
-    # hfq 覆盖成库里的 none（测试 test_explicit_adjust_still_wins 抓到的）。
-    explicit = adjust is not None
+    # **先记下调用方请求的口径**：下面 load_bars 可能回退，之后就分不清
+    # "用户指定"与"我们推导"了——早先因此把显式传入的 hfq 覆盖成库里的 none。
     adjust = adjust or adjust_for_asset(asset_type, settings.strategy.adjust)
     requested_adjust = adjust
-    # 库里实际存了哪个口径就用哪个（仅在**未显式指定**时才校正）
-    adjust = _resolve_adjust(code, adjust, own=not explicit, asset_type=asset_type)
-    stmt = text(
-        """
-        SELECT trade_date, open, high, low, close, volume, amount
-        FROM daily_bars
-        WHERE code = :code AND adjust = :adjust AND asset_type = :asset_type
-        """
-        + (" AND trade_date >= :start" if start else "")
-        + (" AND trade_date <= :end" if end else "")
-        + " ORDER BY trade_date"
-    )
-    params = {"code": code, "adjust": adjust, "asset_type": asset_type}
 
-    if start:
-        params["start"] = start
-    if end:
-        params["end"] = end
-
-    frame = read_df(stmt, params)
+    # 方案 A（2026-11-24）：前复权不再依赖库里预存的 qfq 行，而是
+    # raw(adjust='none') × 阶梯因子 / 最后因子 现算；算不了的区间
+    # （2000 年前、因子未重建）回退存量 qfq，读不到再退不复权。
+    frame, meta = load_bars(code, asset_type, start=start, end=end, adjust=adjust)
+    adjust = str(meta.get("adjust") or adjust)
     if frame.empty and adjust != "none":
-        # 显式要 qfq、但库里只有 none 时，早先会返回空序列（静默"没有信号"）。
-        # 这里退到库里实际存在的口径，并把回退写进 attrs / 回测 notes。
-        fallback = _resolve_adjust(code, adjust, own=True, asset_type=asset_type)
-        if fallback != adjust:
-            params["adjust"] = fallback
-            frame = read_df(stmt, params)
-            adjust = fallback
+        # 显式要 qfq、但库里既没有因子也没有存量 qfq 时退到不复权：
+        # 静默返回空序列会让调用方只看到"没有信号"。
+        fallback_frame, fallback_meta = load_bars(
+            code, asset_type, start=start, end=end, adjust="none"
+        )
+        if not fallback_frame.empty:
+            frame, meta, adjust = fallback_frame, fallback_meta, "none"
     # 复权口径不再静默：把「请求的口径 / 实际使用的口径 / 是否回退」挂在
     # frame.attrs 上，回测与报告可以直接读出来，不用只看日志。
     frame.attrs["adjust_requested"] = requested_adjust
     frame.attrs["adjust"] = adjust
     frame.attrs["adjust_fallback"] = bool(adjust != requested_adjust)
     frame.attrs["asset_type"] = asset_type
+    # 读取来源（raw+factor / stored / raw）与因子信息——回测 notes 与排障都靠它
+    frame.attrs.update(meta)
     if frame.empty:
         return frame
     frame["trade_date"] = pd.to_datetime(frame["trade_date"])

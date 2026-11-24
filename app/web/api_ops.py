@@ -117,9 +117,10 @@ def api_ops_data_status(request: Request) -> JSONResponse:
             def scalar(sql: str, **params: Any) -> Any:
                 return conn.execute(text(sql), params).scalar()
 
-            stock_latest = scalar("select max(trade_date) from daily_bars where asset_type='stock' and adjust='qfq'")
+            # 方案 A：不复权日线是唯一价格来源（前复权在读取时现算）。
+            stock_latest = scalar("select max(trade_date) from daily_bars where asset_type='stock' and adjust='none'")
             stock_codes = scalar(
-                "select count(distinct code) from daily_bars where asset_type='stock' and adjust='qfq' and trade_date=:d",
+                "select count(distinct code) from daily_bars where asset_type='stock' and adjust='none' and trade_date=:d",
                 d=stock_latest,
             ) or 0
             stock_active = scalar("select count(*) from instruments where asset_type='stock' and status='active'") or 0
@@ -135,9 +136,9 @@ def api_ops_data_status(request: Request) -> JSONResponse:
                 }
             )
 
-            etf_latest = scalar("select max(trade_date) from daily_bars where asset_type='etf' and adjust='qfq'")
+            etf_latest = scalar("select max(trade_date) from daily_bars where asset_type='etf' and adjust='none'")
             etf_codes = scalar(
-                "select count(distinct code) from daily_bars where asset_type='etf' and adjust='qfq' and trade_date=:d",
+                "select count(distinct code) from daily_bars where asset_type='etf' and adjust='none' and trade_date=:d",
                 d=etf_latest,
             ) or 0
             etf_active = scalar("select count(*) from instruments where asset_type='etf' and status='active'") or 0

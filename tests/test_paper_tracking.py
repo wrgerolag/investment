@@ -71,49 +71,49 @@ def test_judge_order_directions():
 
 
 @pytest.mark.parametrize("code", ["000411", "000960", "000016"])
-def test_fund_order_forward_return_reads_daily_bars_only(code: str):
-    """场外基金已停用（ETF-only）：基金订单也只读 daily_bars，不再分流 fund_nav。
+def test_fund_order_forward_return_uses_adjusted_bars(monkeypatch, code: str):
+    """场外基金已停用（ETF-only）：订单前瞻收益走统一读层（raw × 阶梯因子现算）。
 
-    ``_order_forward_return`` 现在只有一条 daily_bars 查询路径，asset_type 只是
-    WHERE 条件之一；同码股票日线（9~10.5 元）就是它拿到的价，fund_nav 永远
-    不会再被查询。
+    asset_type 只是读层参数；同码股票/基金不再分流，数值一致。
     """
     import pandas as pd
 
     days = [date(2026, 10, 19), date(2026, 10, 20), date(2026, 10, 21), date(2026, 10, 22)]
+    called: list[tuple[str, str]] = []
 
-    def fake_read_df(sql, params=None, engine=None, parse_dates=None):
-        sql_text = str(sql)
-        assert "FROM fund_nav" not in sql_text, "场外基金已停用，不能再读 fund_nav"
-        assert "asset_type = :asset_type" in sql_text, "日线查询必须带 asset_type"
-        return pd.DataFrame({"trade_date": days, "close": [9.0, 9.5, 10.0, 10.5]})
+    def fake_load_bars(target, asset_type, **kwargs):
+        called.append((target, asset_type))
+        assert kwargs.get("adjust") == "qfq"
+        return (
+            pd.DataFrame({"trade_date": days, "close": [9.0, 9.5, 10.0, 10.5]}),
+            {"adjust": "qfq"},
+        )
 
-    fwd, status = pt._order_forward_return(
-        None, fake_read_df, lambda s: s, {}, code, days[2], 1, "fund"
-    )
+    monkeypatch.setattr(pt, "load_bars", fake_load_bars)
+    fwd, status = pt._order_forward_return(None, {}, code, days[2], 1, "fund")
     assert status == "ok"
     assert fwd == pytest.approx(10.5 / 10.0 - 1)
     assert pt.judge_order(fwd, "buy", status=status) == "right"
+    assert called == [(code, "fund")]
 
-    # 同一个 code 按 stock 取：走同一条 daily_bars 路径，数值一致
-    stock_fwd, stock_status = pt._order_forward_return(
-        None, fake_read_df, lambda s: s, {}, code, days[2], 1, "stock"
-    )
+    # 同一个 code 按 stock 取：同一读层、数值一致
+    called.clear()
+    stock_fwd, stock_status = pt._order_forward_return(None, {}, code, days[2], 1, "stock")
     assert stock_status == "ok"
     assert stock_fwd == pytest.approx(10.5 / 10.0 - 1)
     assert stock_fwd == fwd
+    assert called == [(code, "stock")]
 
 
-def test_fund_order_without_bars_is_no_data_not_pending():
+def test_fund_order_without_bars_is_no_data_not_pending(monkeypatch):
     """基金没有日线行情时必须显式 no_data（已无 fund_nav 兜底），不能默默 pending。"""
     import pandas as pd
 
-    def empty_read_df(sql, params=None, engine=None, parse_dates=None):
-        return pd.DataFrame(columns=["trade_date", "close"])
+    def empty_load_bars(target, asset_type, **kwargs):
+        return pd.DataFrame(columns=["trade_date", "close"]), {"adjust": "qfq"}
 
-    fwd, status = pt._order_forward_return(
-        None, empty_read_df, lambda s: s, {}, "009267", date(2026, 10, 19), 1, "fund"
-    )
+    monkeypatch.setattr(pt, "load_bars", empty_load_bars)
+    fwd, status = pt._order_forward_return(None, {}, "009267", date(2026, 10, 19), 1, "fund")
     assert fwd is None
     assert status == "no_data"
     assert pt.judge_order(fwd, "buy", status=status) == "no_data"

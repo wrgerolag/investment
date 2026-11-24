@@ -189,6 +189,39 @@ daily_bars = Table(
 )
 
 # ---------------------------------------------------------------------------
+# 后复权阶梯因子（方案 A，迁移 040）
+# ---------------------------------------------------------------------------
+adj_factor_step = Table(
+    "adj_factor_step",
+    metadata,
+    Column("code", String(32), nullable=False, comment="标的代码"),
+    Column("asset_type", String(16), nullable=False, comment="行情归属：stock/etf"),
+    Column("trade_date", Date, nullable=False, comment="除权除息日（该日起启用新因子）"),
+    Column("hfq_factor", Numeric(24, 12), nullable=False, comment="累计后复权因子 backAdjustFactor"),
+    Column("src", String(24), nullable=False, server_default="baostock", comment="来源"),
+    Column("updated_at", TIMESTAMP, server_default=func.now()),
+    PrimaryKeyConstraint("code", "asset_type", "trade_date", name="pk_adj_factor_step"),
+    Index("idx_adj_factor_step_code", "code", "asset_type", "trade_date"),
+    comment="后复权阶梯因子（只在除权除息日一行；qfq 由读取层现算）",
+)
+
+adj_factor_build = Table(
+    "adj_factor_build",
+    metadata,
+    Column("code", String(32), nullable=False),
+    Column("asset_type", String(16), nullable=False),
+    Column("status", String(16), nullable=False, server_default="pending", comment="done/no_events/unsupported/error"),
+    Column("n_steps", Integer, nullable=False, server_default="0", comment="阶梯行数"),
+    Column("first_date", Date),
+    Column("last_date", Date),
+    Column("note", Text),
+    Column("attempts", Integer, nullable=False, server_default="0"),
+    Column("updated_at", TIMESTAMP, server_default=func.now()),
+    PrimaryKeyConstraint("code", "asset_type", name="pk_adj_factor_build"),
+    comment="阶梯因子重建台账（断点续跑与异常定位）",
+)
+
+# ---------------------------------------------------------------------------
 # 迁移归档台账（回滚唯一依据，不参与任何业务读取）
 # ---------------------------------------------------------------------------
 daily_bars_volume_archive = Table(
@@ -999,6 +1032,8 @@ ALL_TABLES: dict[str, Table] = {
         instrument_delistings,
         trade_calendar,
         daily_bars,
+        adj_factor_step,
+        adj_factor_build,
         daily_bars_volume_archive,
         daily_bars_nan_archive,
         daily_bars_none_archive,
@@ -1099,6 +1134,8 @@ __all__ = [
     "daily_bars_volume_archive",
     "daily_bars_nan_archive",
     "daily_bars_none_archive",
+    "adj_factor_step",
+    "adj_factor_build",
     "sync_state_none_archive",
     "sync_state",
     "portfolio",

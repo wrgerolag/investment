@@ -161,6 +161,7 @@ from fastapi.responses import JSONResponse
 from loguru import logger
 from sqlalchemy import text
 
+from app.analysis.prices import load_bars
 from app.config import normalize_code
 from app.db import read_df
 from app.web.api import _jsonable, fail, ok
@@ -361,15 +362,9 @@ def api_market_instruments(request: Request) -> JSONResponse:
 # ---------------------------------------------------------------------------
 
 
-def _load_bar_series(
-    code: str, adjust: str, days: int, asset_type: str = "stock"
-) -> dict[str, Any]:
-    """日线序列（逻辑与 `routes.market_page` 的 load() 一致）。
-
-    `asset_type` 必须与 `adjust` 一起下推：000905 的 none 是指数、
-    qfq 是股票，只按 code + adjust 取会在口径回退时读到另一类序列。
-    """
-    empty: dict[str, Any] = {
+def _empty_bar_series() -> dict[str, Any]:
+    """空 K 线序列（前端契约的形状，别改成 None）。"""
+    return {
         "mode": "bar",
         "dates": [],
         "candles": [],
@@ -377,37 +372,47 @@ def _load_bar_series(
         "volume": [],
         "ma": {"MA20": [], "MA60": []},
     }
-    frame = read_df(
-        text(
-            """
-            SELECT trade_date, open, high, low, close, volume
-            FROM daily_bars
-            WHERE code = :code AND adjust = :adjust AND asset_type = :asset_type
-            ORDER BY trade_date DESC LIMIT :limit
-            """
-        ),
-        {"code": code, "adjust": adjust, "asset_type": asset_type, "limit": days},
-    )
-    if frame.empty:
-        return empty
 
-    frame = frame.iloc[::-1].reset_index(drop=True)
+
+def _load_bar_series(
+    code: str, adjust: str, days: int, asset_type: str = "stock"
+) -> tuple[dict[str, Any], str]:
+    """日线序列 + 实际口径（方案 A：raw × 阶梯因子现算）。
+
+    `asset_type` 必须与 `adjust` 一起下推：000905 的 none 是指数、
+    qfq 是股票，只按 code + adjust 取会在口径回退时读到另一类序列。
+    """
+    if not code or days <= 0:
+        return _empty_bar_series(), adjust
+    frame, meta = load_bars(
+        code,
+        asset_type,
+        adjust=adjust,
+        columns=("open", "high", "low", "close", "volume"),
+    )
+    used_adjust = str(meta.get("adjust") or adjust)
+    if frame.empty:
+        return _empty_bar_series(), used_adjust
+    frame = frame.tail(days).reset_index(drop=True)
     dates = [str(d)[:10] for d in frame["trade_date"]]
     opens = [_f(v) for v in frame["open"]]
     closes = [_f(v) for v in frame["close"]]
     lows = [_f(v) for v in frame["low"]]
     highs = [_f(v) for v in frame["high"]]
     volumes = [_f(v, 0) for v in frame["volume"]]
-    return {
-        "mode": "bar",
-        "dates": dates,
-        "candles": [
-            [o, c, low, h] for o, c, low, h in zip(opens, closes, lows, highs, strict=False)
-        ],
-        "closes": closes,
-        "volume": volumes,
-        "ma": {"MA20": _ma_series(closes, 20), "MA60": _ma_series(closes, 60)},
-    }
+    return (
+        {
+            "mode": "bar",
+            "dates": dates,
+            "candles": [
+                [o, c, low, h] for o, c, low, h in zip(opens, closes, lows, highs, strict=False)
+            ],
+            "closes": closes,
+            "volume": volumes,
+            "ma": {"MA20": _ma_series(closes, 20), "MA60": _ma_series(closes, 60)},
+        },
+        used_adjust,
+    )
 
 
 
@@ -439,7 +444,7 @@ def api_market_klines(
                 "code": "",
                 "name": "",
                 "type": "stock",
-                **_load_bar_series("", "none", 0),
+                **_empty_bar_series(),
             }
             return ok(_clean("", payload))
 
@@ -450,12 +455,11 @@ def api_market_klines(
         from app.config import adjust_for_asset
 
         adjust = adjust_for_asset(selected_type, settings.strategy.adjust)
-        series = _load_bar_series(selected, adjust, days, selected_type)
+        series, adjust = _load_bar_series(selected, adjust, days, selected_type)
         if not series["dates"] and adjust != "none":
             # 存量过渡：M-12 之前同步的 ETF 只有 none 口径。
             # 回退到 none 并**如实标注 adjust=none**，不拿空图糊弄用户。
-            series = _load_bar_series(selected, "none", days, selected_type)
-            adjust = "none"
+            series, adjust = _load_bar_series(selected, "none", days, selected_type)
 
         payload = {
             "code": selected,
