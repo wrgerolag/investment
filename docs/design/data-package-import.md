@@ -339,6 +339,8 @@ app/data/import_pkg/
 4. 读层（提交 `6ab2e4c`）：`prices.load_bars()` 一处实现「raw + 因子现算 + 缺口回退」，`attrs` 记 `adjust/source/reason/factor_last/factor_steps/fallback_rows`；`market_score` / `signals` / `sim.engine` / `api_pages._load_bar_series` / `paper_tracking` 全改走它。指数无因子 → `none`；显式 `hfq` 无行时退 `none` 并标 `no_hfq`。
 5. 写库：`sync._adjust_for()` 恒返回 `none`，水位按 `none` 推进（`scripts/seed_raw_watermarks.py` 已给真库 7,681 只补种子）；`etf_backfill` 仍可写 qfq，仅作归档回退。
 
+**全量重建结果（2026-11-24 22:48）**：`scripts/rebuild_adjust_factors.py` 覆盖 7,539 个 `(code, asset_type)` 组合（处理 7,533，余 6 个已在冒烟阶段完成）：`done` 5,599（65,173 行阶梯；stock 5,450 只 / 64,382 行，etf 149 只 / 791 行）、`no_events` 1,940、`unsupported` 0、`error` 0，用时 111.5 分钟，摘要 `data/audit/rebuild_adjust_factors_20261124-224812.json`。`adj_factor_build` 对全部 pairs 无缺口；同时有「不复权行 + 因子就绪」的代码 7,306 只（done 5,400 + no_events 1,906），另有 214 只只有存量 qfq、继续走回退。因子日更水位已置 `2026-11-24`，`factor-sync` 返回「已是最新」。
+
 **回退规则**：raw 起点之前（2000 年前）或只有 qfq 没有 raw 的代码（214 只），`load_bars` 拼接存量 qfq 并把 `source` 标记为含 `legacy`；因子缺失且无存量 qfq 时返回不复权价并标 `source=raw`，由闸门决定是否 fail-closed——**任何路径都不出现裸 1.0 因子兜底**。
 
 **验收**：真库抽 50 只、近 3 年（2023-11～2026-11；48 只可算，000018/000038 无存量 qfq 可比），存量 qfq 与 `load_bars()` 现算口径的指标差异——**20 日动量 48/48 完全相等**（mean_abs = 0）；60 日波动 max_abs 1.1e-6（p90 = 0）；MACD max_abs 3.2e-6（p90 2.7e-8）；三指标超过 1% 的只数均为 0。四只样本到 4 位小数：000001 = 0.0911/0.1757/0.0153、510300 = −0.0383/0.1309/−0.0174、600519 = 0.1129/0.2062/0.0242、000002 = −0.1632/0.5185/−0.0493。全历史水平差只来自存量 qfq 的混合来源（000001 在 2020-12-31 有口径跳变），切读后消失。
