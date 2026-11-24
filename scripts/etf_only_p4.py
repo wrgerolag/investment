@@ -40,9 +40,12 @@ def _scalar(conn, sql: str) -> int:
 
 def _fund_codes_with_etf_bars(conn) -> list[str]:
     rows = conn.exec_driver_sql(
+        # 只统计「真正能被重标」的行：有些 fund 行旁边已经有一条同 code 的 etf 行，
+        # 直接 update 会撞 uq_universe_code_type(code, asset_type)，那些行只需删除。
         "select distinct u.code from universe u "
         "where u.asset_type = 'fund' "
         "and exists (select 1 from daily_bars d where d.code = u.code and d.asset_type = 'etf') "
+        "and not exists (select 1 from universe v where v.code = u.code and v.asset_type = 'etf') "
         "order by u.code"
     ).fetchall()
     return [row[0] for row in rows]
@@ -137,6 +140,9 @@ def _backup(conn, stamp: str) -> list[str]:
         with target.open("w", encoding="utf-8", newline="") as fh, raw.cursor() as cur:
             with cur.copy(f"COPY (SELECT * FROM {table}) TO STDOUT WITH CSV HEADER") as copy:
                 for chunk in copy:
+                    # psycopg3 的 COPY OUT 可能给 memoryview；两种都按字节解码。
+                    if isinstance(chunk, memoryview):
+                        chunk = chunk.tobytes()
                     fh.write(chunk.decode("utf-8") if isinstance(chunk, bytes) else chunk)
         written.append(str(target))
         print(f"  备份 {table} -> {target.name}")
@@ -149,13 +155,15 @@ def _apply(conn, plan: dict, settings) -> dict:
     retag = conn.exec_driver_sql(
         "update universe u set asset_type = 'etf' "
         "where u.asset_type = 'fund' "
-        "and exists (select 1 from daily_bars d where d.code = u.code and d.asset_type = 'etf')"
+        "and exists (select 1 from daily_bars d where d.code = u.code and d.asset_type = 'etf') "
+        "and not exists (select 1 from universe v where v.code = u.code and v.asset_type = 'etf')"
     )
     dropped_universe = conn.exec_driver_sql("delete from universe where asset_type = 'fund'")
     retag_inst = conn.exec_driver_sql(
         "update instruments i set asset_type = 'etf' "
         "where i.asset_type = 'fund' "
-        "and exists (select 1 from daily_bars d where d.code = i.code and d.asset_type = 'etf')"
+        "and exists (select 1 from daily_bars d where d.code = i.code and d.asset_type = 'etf') "
+        "and not exists (select 1 from instruments v where v.code = i.code and v.asset_type = 'etf')"
     )
     dropped_inst = conn.exec_driver_sql("delete from instruments where asset_type = 'fund'")
     trades = 0
@@ -183,16 +191,22 @@ def _apply(conn, plan: dict, settings) -> dict:
     if plan["liquidations"]:
         account_id = plan["liquidations"][0]["account_id"]
         total_net = Decimal(plan["total_net"])
+        # 两条 UPDATE，不能合成一条：同一条 UPDATE 里所有右值都读旧行，
+        # 把 equity = cash + 市值 写在 cash = cash + net 旁边，算出来的是
+        # 「旧现金 + 新持仓市值」，会把折现进来的钱悄悄从权益里丢掉。
+        conn.exec_driver_sql(
+            "update sim_account set cash = cash + %s, last_settle_date = %s, "
+            "notes = coalesce(notes, '') || ' | 2026-11-23 ETF-only P4：3 只场外按最后净值折现金' "
+            "where id = %s",
+            (total_net, plan["asof"], account_id),
+        )
         row = conn.exec_driver_sql(
-            "update sim_account set cash = cash + %s, "
-            "equity = cash + coalesce((select sum(p.shares * coalesce("
+            "update sim_account set equity = cash + coalesce((select sum(p.shares * coalesce("
             "    (select d.close from daily_bars d where d.code = p.code and d.asset_type = p.asset_type "
             "     order by d.trade_date desc limit 1), p.cost_price)) "
-            "  from sim_position p where p.account_id = sim_account.id), 0), "
-            "last_settle_date = %s, "
-            "notes = coalesce(notes, '') || ' | 2026-11-23 ETF-only P4：3 只场外按最后净值折现金' "
+            "  from sim_position p where p.account_id = sim_account.id), 0) "
             "where id = %s returning cash, equity",
-            (total_net, plan["asof"], account_id),
+            (account_id,),
         ).fetchone()
         updates.append({"account_id": account_id, "cash": str(row[0]), "equity": str(row[1])})
     return {

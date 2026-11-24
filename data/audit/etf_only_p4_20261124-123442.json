@@ -1,0 +1,98 @@
+{
+  "plan": {
+    "asof": "2026-11-23",
+    "fund_universe_rows": 28471,
+    "retag_codes": 4,
+    "fund_instrument_rows": 79,
+    "liquidations": [
+      {
+        "account_id": "F-pool-fund",
+        "code": "004726",
+        "name": "先锋聚优A",
+        "shares": "7298.000000",
+        "cost_price": "1.432946",
+        "open_date": "2026-11-16",
+        "nav_date": "2026-11-23",
+        "unit_nav": "1.424300",
+        "held_days": 7,
+        "fee_rate": "0.005",
+        "amount": "10394.54",
+        "fee": "51.97",
+        "net": "10342.57",
+        "cost": "10457.64",
+        "pnl": "-115.07"
+      },
+      {
+        "account_id": "F-pool-fund",
+        "code": "009893",
+        "name": "大摩优悦安和混合A",
+        "shares": "11826.910000",
+        "cost_price": "0.884224",
+        "open_date": "2026-11-16",
+        "nav_date": "2026-11-23",
+        "unit_nav": "0.878300",
+        "held_days": 7,
+        "fee_rate": "0.005",
+        "amount": "10387.58",
+        "fee": "51.94",
+        "net": "10335.64",
+        "cost": "10457.64",
+        "pnl": "-122.00"
+      },
+      {
+        "account_id": "F-pool-fund",
+        "code": "014867",
+        "name": "大摩优悦安和混合C",
+        "shares": "12075.800000",
+        "cost_price": "0.866000",
+        "open_date": "2026-11-16",
+        "nav_date": "2026-11-23",
+        "unit_nav": "0.861500",
+        "held_days": 7,
+        "fee_rate": "0.005",
+        "amount": "10403.30",
+        "fee": "52.02",
+        "net": "10351.28",
+        "cost": "10457.64",
+        "pnl": "-106.36"
+      }
+    ],
+    "total_net": "31029.49",
+    "account": {
+      "id": "F-pool-fund",
+      "cash": "53941.655593",
+      "equity": "93686.766504",
+      "peak_equity": "100000.000000"
+    }
+  },
+  "result": {
+    "stamp": "20261124-123442",
+    "backups": [
+      "D:\\code\\investment\\data\\backups\\etf_only_p4_20261124-123442_universe.csv",
+      "D:\\code\\investment\\data\\backups\\etf_only_p4_20261124-123442_instruments.csv",
+      "D:\\code\\investment\\data\\backups\\etf_only_p4_20261124-123442_sim_position.csv",
+      "D:\\code\\investment\\data\\backups\\etf_only_p4_20261124-123442_sim_account.csv",
+      "D:\\code\\investment\\data\\backups\\etf_only_p4_20261124-123442_sim_trade.csv",
+      "D:\\code\\investment\\data\\backups\\etf_only_p4_20261124-123442_fund_nav.csv"
+    ],
+    "universe_retagged": 4,
+    "universe_deleted": 28467,
+    "instruments_retagged": 3,
+    "instruments_deleted": 76,
+    "trades": 3,
+    "positions_deleted": 3,
+    "accounts": [
+      {
+        "account_id": "F-pool-fund",
+        "cash": "84971.145593",
+        "equity": "63495.155593"
+      }
+    ]
+  },
+  "verify": {
+    "universe_fund": 0,
+    "instruments_fund": 0,
+    "sim_position_fund": 0,
+    "fund_universe_with_bars": 0
+  }
+}
