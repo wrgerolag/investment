@@ -350,7 +350,7 @@ config.py ─► db.py ─► models.py        （配置 → 连接/事务/迁�
 - **R7 ETF-only**：**已完成**（2026-11-24）。P0/P1/P2（`c020484`）→ P3 拆实现（指标上移 `81aaee5`，其余代码路径本日删除，`fund.py` 收成 145 行兼容桩）→ P4 数据处置（`bac8ba3`：universe / instruments / sim_position 的 fund 行清零，F 账户 3 只场外按最后净值折现金 net 31,029.49、现金 53,941.66 → 84,971.15、权益重估 94,524.65）→ P5 删表（`039_drop_fund_tables.sql` 已应用：`fund_nav` / `fund_profile` / `fund_peer_rank` 三表 DROP、`sync_state` 的 fund 水位清空，CSV 归档在 `data/backups/`）。验收：`pytest` 全绿、`app/` 只剩历史注释提到三表、`afc doctor` 通过。
 - **R8 模拟仓实验臂**：**已完成**（2026-11-24）。038 迁移已应用（`sim_experiment` / `sim_experiment_arm` / `sim_arm_metrics`），CLI `afc sim-lab {new,arm,run,evaluate,show}` 可用；`compare_accounts` 已过滤 `kind='production'`；每臂跑完自动追加 `data/trials.jsonl`（`kind=sim_experiment`，`ff01549`）。Web 侧补齐：`GET /api/sim/lab/experiments`、`GET /api/sim/lab/run/status`、`GET /api/sim/lab/experiments/{id}`、`POST .../run`（后台单例线程，先做存在性检查再启动）、`POST .../evaluate`（同步）；Sim.tsx 新增「策略实验 · 预注册」卡片（列表 + 运行 + 评估；运行中 2 秒轮询、空闲不轮询）。测试：`tests/test_sim_lab.py`、`tests/test_api_lab.py`。
 - **R9 回测边界**：已完成（`afc backtest`）。显式给 `--start/--end` 且区间与 holdout（2025-01-01~2026-10-15）重叠时**直接拒绝**（退出码 2），要放行必须加 `--allow-holdout --purpose <用途>`，放行即写 `data/holdout_access.log` 并盖章；不传区间 = 看曲线，照常跑但头部明确写「不构成样本外证据」；每次运行登记 `data/trials.jsonl`（显式区间计 `param_trial` 进族规模，默认区间计 `evaluation`）。守卫测试：`tests/test_backtest_holdout.py` 三条。
-- **W1 基线**（`afc baseline capture/update`）、**036 身份**、**037 导入框架**已完成；037 的全量股票日 K 正在灌入（数据包约 1,750 万行，进度见 `data/audit/import_stock.log`）。
+- **W1 基线**（`afc baseline capture/update`）、**036 身份**、**037 导入**已完成：27 个年份 16,512,412 行不复权日 K、17,994,237 行股票因子、1,730,193 行 ETF 日线、1,545,059 行 ETF 因子落库，十条校验 10 PASS / 0 FAIL。**切读暂缓**：2026-11-24 双读比对未通过——数据商的「后复权因子」不满足累计因子不变量（无公司行动时仍逐日变化、与收益负相关），按 `raw×f/f_last` 重算会把因子噪声注入全部指标，详见 [data-package-import.md](design/data-package-import.md) §7.2。
 
 **明确不建议做的事**（写出来，防止下一轮又想起来）：
 
@@ -430,7 +430,7 @@ config.py ─► db.py ─► models.py        （配置 → 连接/事务/迁�
 | `docs/CHARTER.md`（本文） | **[现行·总纲]** | 目的、边界、设计、现状、缺点 |
 | `docs/VISION.md` | **[现行·方向]** | 竞品地图、五条长期可用标准、12 个月路线、明确不做 |
 | `docs/REFACTOR-DESIGN.md` | **[现行·设计]** | 三个概念（身份/账本/决策）的单一出处、迁移 036-037、基线与提交纪律 |
-| `docs/design/data-package-import.md` | **[设计·未实施]** | 数据包字段契约、单位、复权口径、迁移 037、导入器与十条校验 |
+| `docs/design/data-package-import.md` | **[设计·037 已实施；切读暂缓]** | 数据包字段契约、单位、复权口径、迁移 037、导入器与十条校验；§7.2 双读未通过 |
 | `docs/design/etf-only-migration.md` | **[设计·未实施]** | 场外基金撤除 P0-P5 的分文件动作、数据处置与验收 |
 | `docs/design/sim-experiment-lab.md` | **[设计·未实施]** | 模拟仓实验臂：表 038、多臂编排、统一评估、预算与登记 |
 | `README.md` | [现行·手册] | 安装、配置、命令、页面、排查 |
