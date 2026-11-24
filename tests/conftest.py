@@ -157,12 +157,12 @@ def sqlite_bars_table() -> Table:
         Column("code", String(32), primary_key=True),
         Column("trade_date", Date, primary_key=True),
         Column("adjust", String(8), primary_key=True),
-        Column("asset_type", String(16)),
+        Column("asset_type", String(16), nullable=False),
         Column("open", Numeric(20, 6)),
         Column("close", Numeric(20, 6)),
         Column("volume", Numeric(24, 2)),
         Column("source", String(32)),
-        UniqueConstraint("code", "trade_date", "adjust", name="uq_test_bars"),
+        UniqueConstraint("asset_type", "code", "trade_date", "adjust", name="uq_test_bars"),
     )
 
 

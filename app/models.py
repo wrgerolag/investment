@@ -179,7 +179,17 @@ daily_bars = Table(
     ),
     Column("source", String(32), nullable=True, comment="数据来源标识"),
     Column("updated_at", TIMESTAMP, server_default=func.now(), comment="更新时间"),
-    UniqueConstraint("code", "trade_date", "adjust", name="uq_daily_bars_code_date_adjust"),
+    # 唯一键含 asset_type（036）：同码可以同时是股票与指数（000905），只按
+    # code+trade_date+adjust 去重会把两套行情合并。写入方必须按这四列做
+    # ON CONFLICT —— 只列三列会报「没有匹配 ON CONFLICT 说明的唯一约束」。
+    Index(
+        "ux_daily_bars_asset_code_date_adjust",
+        "asset_type",
+        "code",
+        "trade_date",
+        "adjust",
+        unique=True,
+    ),
     CheckConstraint("adjust IN ('qfq','hfq','none')", name="ck_daily_bars_adjust"),
     CheckConstraint("asset_type IN ('stock','etf','index')", name="ck_daily_bars_asset_type"),
     CheckConstraint("asset_type IS NOT NULL", name="ck_daily_bars_asset_type_not_null"),
@@ -1068,7 +1078,7 @@ ALL_TABLES: dict[str, Table] = {
 CONFLICT_KEYS: dict[str, list[str]] = {
     "instruments": ["code"],
     "trade_calendar": ["trade_date"],
-    "daily_bars": ["code", "trade_date", "adjust"],
+    "daily_bars": ["asset_type", "code", "trade_date", "adjust"],
     "sync_state": ["code", "data_type", "adjust"],
     "portfolio": ["code", "asset_type"],
     "signals": ["trade_date", "code", "signal_type", "strategy"],
@@ -1097,7 +1107,7 @@ CONFLICT_KEYS: dict[str, list[str]] = {
 IMMUTABLE_COLS: dict[str, set[str]] = {
     "instruments": {"code", "created_at"},
     "trade_calendar": {"trade_date"},
-    "daily_bars": {"code", "trade_date", "adjust"},
+    "daily_bars": {"asset_type", "code", "trade_date", "adjust"},
     "sync_state": {"code", "data_type", "adjust"},
     "portfolio": {"id", "code", "asset_type", "created_at"},
     "signals": {"id", "trade_date", "code", "signal_type", "strategy", "created_at"},

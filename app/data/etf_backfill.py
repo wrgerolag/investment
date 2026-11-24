@@ -810,7 +810,9 @@ def _save_bars(settings: AppSettings, code: str, frame: pd.DataFrame, *, adjust:
             written += upsert(
                 daily_bars,
                 chunk,
-                ["code", "trade_date", "adjust"],
+                # 036 起的唯一键含 asset_type（同码股票/指数可以并存）；
+                # 方案 A 后 qfq 行只作归档回退，正常增量由 sync 写 none。
+                ["asset_type", "code", "trade_date", "adjust"],
                 ["open", "high", "low", "close", "volume", "amount", "source"],
                 conn=conn,
             )

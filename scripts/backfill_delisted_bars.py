@@ -225,7 +225,7 @@ def write_code(
                 VALUES
                     (:code, :trade_date, :open, :high, :low, :close, :volume, :amount,
                      :pct_chg, 'qfq', 'stock', :source)
-                ON CONFLICT (code, trade_date, adjust) DO UPDATE SET
+                ON CONFLICT (asset_type, code, trade_date, adjust) DO UPDATE SET
                     open = EXCLUDED.open, high = EXCLUDED.high,
                     low = EXCLUDED.low, close = EXCLUDED.close,
                     volume = EXCLUDED.volume, amount = EXCLUDED.amount,

@@ -837,6 +837,34 @@ def sync(
         raise typer.Exit(code=1)
 
 
+@app.command("factor-sync")
+def factor_sync(
+    config: Annotated[Path | None, typer.Option("--config", "-c")] = None,
+    days: Annotated[int, typer.Option("--days", help="最多补多少个工作日（默认 30）")] = 30,
+    end: Annotated[str | None, typer.Option("--end", help="截止日 YYYY-MM-DD（默认今天）")] = None,
+) -> None:
+    """补齐全市场的除权除息阶梯因子（方案 A：前复权在读取层现算）。
+
+    每个工作日调用一次 baostock 的全市场接口（`query_daily_adjust_factor`），
+    水位记在 sync_state（code=__adj_factor__）。某天失败时水位不推进，重跑即续。
+    """
+    import json as _json
+
+    settings = _settings(config)
+    target = _parse_date(end)
+    _ensure_schema(settings)
+    from app.data.factor import logout_source, maintain_daily_factors
+    from app.db import get_engine
+
+    try:
+        summary = maintain_daily_factors(get_engine(settings), end=target, max_days=days)
+    finally:
+        logout_source()
+    typer.echo(_json.dumps(summary, ensure_ascii=False, default=str, indent=2))
+    if summary.get("errors"):
+        raise typer.Exit(code=1)
+
+
 @app.command("update")
 def update(
     config: Annotated[Path | None, typer.Option("--config", "-c")] = None,

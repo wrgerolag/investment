@@ -245,6 +245,15 @@ def main(argv: list[str] | None = None) -> int:
         "failed": failed[:200],
         "dry_run": args.dry_run,
     }
+    # 全量重建已经把事件抓到 end，日更水位直接推到 end，下次只补新增事件。
+    if not args.dry_run:
+        try:
+            from app.data.factor import save_sync_day
+
+            save_sync_day(engine, end)
+        except Exception as exc:  # noqa: BLE001 - 水位写失败不影响重建结果
+            print(f"注意：日更水位写入失败（{exc}），下次日更会重扫最近 7 天", flush=True)
+
     out_dir = ROOT / "data" / "audit"
     out_dir.mkdir(parents=True, exist_ok=True)
     out_path = out_dir / f"rebuild_adjust_factors_{datetime.now():%Y%m%d-%H%M%S}.json"

@@ -59,11 +59,11 @@ class TestUpsertStatementShape:
         # 复刻 upsert 内部的语句构造（不执行，只编译）
         stmt = pg_insert(daily_bars).values(rows)
         stmt = stmt.on_conflict_do_update(
-            index_elements=["code", "trade_date", "adjust"],
+            index_elements=["asset_type", "code", "trade_date", "adjust"],
             set_={"close": stmt.excluded.close},
         )
         sql = self._compile(stmt)
-        assert "ON CONFLICT (code, trade_date, adjust) DO UPDATE" in sql
+        assert "ON CONFLICT (asset_type, code, trade_date, adjust) DO UPDATE" in sql
         assert "SET close = excluded.close" in sql
         assert upsert is not None  # 确认可导入
 
@@ -73,11 +73,11 @@ class TestUpsertStatementShape:
         from app.models import daily_bars
 
         stmt = pg_insert(daily_bars).values(
-            [{"code": "000001", "trade_date": date(2024, 1, 2), "adjust": "qfq", "close": 1.5}]
+            [{"asset_type": "stock", "code": "000001", "trade_date": date(2024, 1, 2), "adjust": "qfq", "close": 1.5}]
         )
-        stmt = stmt.on_conflict_do_nothing(index_elements=["code", "trade_date", "adjust"])
+        stmt = stmt.on_conflict_do_nothing(index_elements=["asset_type", "code", "trade_date", "adjust"])
         sql = self._compile(stmt)
-        assert "ON CONFLICT (code, trade_date, adjust) DO NOTHING" in sql
+        assert "ON CONFLICT (asset_type, code, trade_date, adjust) DO NOTHING" in sql
 
 
 class TestUpsertHelpers:
@@ -117,13 +117,13 @@ class TestUpsertHelpers:
         from app.db import _prepare_rows
 
         rows = [
-            {"code": "000001", "trade_date": date(2024, 1, 2), "adjust": "qfq", "close": 10.0},
-            {"code": "000001", "trade_date": date(2024, 1, 3), "adjust": "qfq"},  # 没有 close
+            {"asset_type": "stock", "code": "000001", "trade_date": date(2024, 1, 2), "adjust": "qfq", "close": 10.0},
+            {"asset_type": "stock", "code": "000001", "trade_date": date(2024, 1, 3), "adjust": "qfq"},  # 没有 close
         ]
         cleaned = _prepare_rows(sqlite_bars_table, rows)
         assert len({frozenset(r) for r in cleaned}) == 1
         affected = execute_upsert(
-            sqlite_engine, sqlite_bars_table, cleaned, ["code", "trade_date", "adjust"], ["close"]
+            sqlite_engine, sqlite_bars_table, cleaned, ["asset_type", "code", "trade_date", "adjust"], ["close"]
         )
         assert affected == 2
 
@@ -132,8 +132,9 @@ class TestUpsertHelpers:
         from app.models import daily_bars
 
         rows = _bars_frame()
-        cols = _default_update_cols(daily_bars, ["code", "trade_date", "adjust"], rows)
-        assert "code" not in cols and "trade_date" not in cols and "adjust" not in cols
+        cols = _default_update_cols(daily_bars, ["asset_type", "code", "trade_date", "adjust"], rows)
+        assert "asset_type" not in cols and "code" not in cols
+        assert "trade_date" not in cols and "adjust" not in cols
         assert "close" in cols and "open" in cols
 
     def test_upsert_rejects_empty_conflict_cols(self) -> None:
@@ -147,14 +148,14 @@ class TestUpsertHelpers:
         from app.db import upsert
         from app.models import daily_bars
 
-        assert upsert(daily_bars, [], ["code", "trade_date", "adjust"]) == 0
+        assert upsert(daily_bars, [], ["asset_type", "code", "trade_date", "adjust"]) == 0
 
     def test_upsert_rejects_all_unknown_columns(self) -> None:
         from app.db import upsert
         from app.models import daily_bars
 
         with pytest.raises(ValueError, match="合法列"):
-            upsert(daily_bars, [{"nope": 1, "other": 2}], ["code", "trade_date", "adjust"])
+            upsert(daily_bars, [{"nope": 1, "other": 2}], ["asset_type", "code", "trade_date", "adjust"])
 
     def test_chunked_splits_batches(self) -> None:
         from app.utils.retry import chunked
@@ -175,7 +176,7 @@ class TestIdempotentWriteSemantics:
     def test_first_write_inserts(self, sqlite_engine, sqlite_bars_table: Table) -> None:
         rows = _bars_frame()
         affected = execute_upsert(
-            sqlite_engine, sqlite_bars_table, rows, ["code", "trade_date", "adjust"], ["open", "close", "volume"]
+            sqlite_engine, sqlite_bars_table, rows, ["asset_type", "code", "trade_date", "adjust"], ["open", "close", "volume"]
         )
         assert affected == 3
         with sqlite_engine.connect() as conn:
@@ -189,7 +190,7 @@ class TestIdempotentWriteSemantics:
                 sqlite_engine,
                 sqlite_bars_table,
                 rows,
-                ["code", "trade_date", "adjust"],
+                ["asset_type", "code", "trade_date", "adjust"],
                 ["open", "close", "volume"],
             )
         with sqlite_engine.connect() as conn:
@@ -198,10 +199,10 @@ class TestIdempotentWriteSemantics:
 
     def test_conflict_updates_value(self, sqlite_engine, sqlite_bars_table: Table) -> None:
         rows = _bars_frame()
-        execute_upsert(sqlite_engine, sqlite_bars_table, rows, ["code", "trade_date", "adjust"], ["close"])
+        execute_upsert(sqlite_engine, sqlite_bars_table, rows, ["asset_type", "code", "trade_date", "adjust"], ["close"])
         # 同一主键写入新值 -> 应更新而不是报错或新增
         updated = [{**rows[0], "close": 99.99}]
-        execute_upsert(sqlite_engine, sqlite_bars_table, updated, ["code", "trade_date", "adjust"], ["close"])
+        execute_upsert(sqlite_engine, sqlite_bars_table, updated, ["asset_type", "code", "trade_date", "adjust"], ["close"])
         with sqlite_engine.connect() as conn:
             row = conn.execute(
                 select(sqlite_bars_table.c.close).where(
@@ -215,12 +216,12 @@ class TestIdempotentWriteSemantics:
 
     def test_do_nothing_keeps_original(self, sqlite_engine, sqlite_bars_table: Table) -> None:
         rows = _bars_frame()
-        execute_upsert(sqlite_engine, sqlite_bars_table, rows, ["code", "trade_date", "adjust"], ["close"])
+        execute_upsert(sqlite_engine, sqlite_bars_table, rows, ["asset_type", "code", "trade_date", "adjust"], ["close"])
         execute_upsert(
             sqlite_engine,
             sqlite_bars_table,
             [{**rows[0], "close": 1.0}],
-            ["code", "trade_date", "adjust"],
+            ["asset_type", "code", "trade_date", "adjust"],
             [],  # 空更新列 -> DO NOTHING
         )
         with sqlite_engine.connect() as conn:
@@ -235,9 +236,9 @@ class TestIdempotentWriteSemantics:
     def test_different_adjust_is_separate_row(self, sqlite_engine, sqlite_bars_table: Table) -> None:
         """复权口径属于主键的一部分：qfq 与 none 必须各存一行。"""
         rows = _bars_frame()
-        execute_upsert(sqlite_engine, sqlite_bars_table, rows, ["code", "trade_date", "adjust"], ["close"])
+        execute_upsert(sqlite_engine, sqlite_bars_table, rows, ["asset_type", "code", "trade_date", "adjust"], ["close"])
         none_rows = [{**r, "adjust": "none"} for r in rows]
-        execute_upsert(sqlite_engine, sqlite_bars_table, none_rows, ["code", "trade_date", "adjust"], ["close"])
+        execute_upsert(sqlite_engine, sqlite_bars_table, none_rows, ["asset_type", "code", "trade_date", "adjust"], ["close"])
         with sqlite_engine.connect() as conn:
             total = conn.execute(select(func.count()).select_from(sqlite_bars_table)).scalar()
         assert total == 6
@@ -261,7 +262,7 @@ class TestUpsertReturnValue:
         from app.db import upsert
 
         with sqlite_engine.begin() as conn:
-            written = upsert(sqlite_bars_table, _bars_frame(), ["code", "trade_date", "adjust"], conn=conn)
+            written = upsert(sqlite_bars_table, _bars_frame(), ["asset_type", "code", "trade_date", "adjust"], conn=conn)
         assert written == 3, "首次写入 3 行就必须返回 3，不能是 0"
 
     def test_repeat_write_returns_affected_not_zero(self, sqlite_engine, sqlite_bars_table: Table) -> None:
@@ -270,8 +271,8 @@ class TestUpsertReturnValue:
 
         rows = _bars_frame()
         with sqlite_engine.begin() as conn:
-            upsert(sqlite_bars_table, rows, ["code", "trade_date", "adjust"], conn=conn)
-            again = upsert(sqlite_bars_table, rows, ["code", "trade_date", "adjust"], conn=conn)
+            upsert(sqlite_bars_table, rows, ["asset_type", "code", "trade_date", "adjust"], conn=conn)
+            again = upsert(sqlite_bars_table, rows, ["asset_type", "code", "trade_date", "adjust"], conn=conn)
         assert again == 3
         with sqlite_engine.connect() as conn:
             total = conn.execute(select(func.count()).select_from(sqlite_bars_table)).scalar()
@@ -283,10 +284,10 @@ class TestUpsertReturnValue:
 
         rows = _bars_frame()
         with sqlite_engine.begin() as conn:
-            upsert(sqlite_bars_table, rows, ["code", "trade_date", "adjust"], conn=conn)
+            upsert(sqlite_bars_table, rows, ["asset_type", "code", "trade_date", "adjust"], conn=conn)
             mixed = [*rows[:2], {**rows[0], "trade_date": date(2024, 1, 5)}]
             inserted = upsert(
-                sqlite_bars_table, mixed, ["code", "trade_date", "adjust"], conn=conn, do_nothing=True
+                sqlite_bars_table, mixed, ["asset_type", "code", "trade_date", "adjust"], conn=conn, do_nothing=True
             )
         assert inserted == 1, "2 条已存在 + 1 条新增 → 只应报 1"
         with sqlite_engine.connect() as conn:
@@ -303,7 +304,7 @@ class TestUpsertReturnValue:
         ]
         with sqlite_engine.begin() as conn:
             written = upsert(
-                sqlite_bars_table, rows, ["code", "trade_date", "adjust"], conn=conn, chunk_size=2
+                sqlite_bars_table, rows, ["asset_type", "code", "trade_date", "adjust"], conn=conn, chunk_size=2
             )
         assert written == 7
 
@@ -353,20 +354,20 @@ class TestPostgresUpsert:
         assert count_rows() == 0
 
         with pg_engine.begin() as conn:
-            first = upsert(daily_bars, rows, ["code", "trade_date", "adjust"], conn=conn)
+            first = upsert(daily_bars, rows, ["asset_type", "code", "trade_date", "adjust"], conn=conn)
         assert count_rows() == 3, "首次写入应产生 3 行"
         assert first == 3, "首次写入的返回值应为 3"
 
         # 同一份数据再写一次：不新增行，但受影响行数仍是 3
         with pg_engine.begin() as conn:
-            again = upsert(daily_bars, rows, ["code", "trade_date", "adjust"], conn=conn)
+            again = upsert(daily_bars, rows, ["asset_type", "code", "trade_date", "adjust"], conn=conn)
         assert count_rows() == 3, "重复写入不得产生重复行"
         assert again == 3
 
         # 冲突时应更新字段值而不是报错
         updated = [{**rows[0], "close": 99.99}]
         with pg_engine.begin() as conn:
-            changed = upsert(daily_bars, updated, ["code", "trade_date", "adjust"], conn=conn)
+            changed = upsert(daily_bars, updated, ["asset_type", "code", "trade_date", "adjust"], conn=conn)
         assert changed == 1
         with pg_engine.connect() as conn:
             value = conn.execute(

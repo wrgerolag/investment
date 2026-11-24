@@ -198,7 +198,7 @@ config.py ─► db.py ─► models.py        （配置 → 连接/事务/迁�
 | --- | --- | --- |
 | **水位（watermark）** | "截至这天数据已确认完整"，缺口/重试/跳过三件事共用一个语义 | 语义分裂会永远追不上或永久丢数据（PLAN.md:70） |
 | **缺尾三档** | 全缺→保守停；缺 1 天→推进并留说明；缺多天→保守停 | 区分"数据源故障"与"披露延迟"（PLAN.md:71） |
-| **复权单点定义** | `adjust_for_asset()` 一处决定 ETF=qfq / 指数=none；不复权不冒充前复权 | 同一标的两个主键会让口径随源漂移（PLAN.md:72-73） |
+| **复权单点定义** | 库里只存不复权价；`adjust_for_asset()` 只表达「请求口径」，`prices.load_bars()` 一处用阶梯因子现算前复权；指数无因子=none | 单一价格来源 + 口径可验证（旧 qfq 混合来源产生水平跳变） |
 | **fail-closed 闸门** | 池子不齐返回 409，**不缩小池子、不回退旧快照**；只有逐标的 `unknown` 才卡 | "看起来是新的"比"明确过期"危险（spec.md:25,91-96） |
 | **幂等 upsert** | `ON CONFLICT`，重复运行行数不变（实测二次 sync 写入 0 行） | 断点续跑的前提（PLAN.md:61,261） |
 | **长任务隔离** | 独立小连接池 + `batch_size` 分批提交 + 心跳/看门狗 | 全市场同步 1~1.5 小时，不能拖垮页面 |
@@ -350,7 +350,7 @@ config.py ─► db.py ─► models.py        （配置 → 连接/事务/迁�
 - **R7 ETF-only**：**已完成**（2026-11-24）。P0/P1/P2（`c020484`）→ P3 拆实现（指标上移 `81aaee5`，其余代码路径本日删除，`fund.py` 收成 145 行兼容桩）→ P4 数据处置（`bac8ba3`：universe / instruments / sim_position 的 fund 行清零，F 账户 3 只场外按最后净值折现金 net 31,029.49、现金 53,941.66 → 84,971.15、权益重估 94,524.65）→ P5 删表（`039_drop_fund_tables.sql` 已应用：`fund_nav` / `fund_profile` / `fund_peer_rank` 三表 DROP、`sync_state` 的 fund 水位清空，CSV 归档在 `data/backups/`）。验收：`pytest` 全绿、`app/` 只剩历史注释提到三表、`afc doctor` 通过。
 - **R8 模拟仓实验臂**：**已完成**（2026-11-24）。038 迁移已应用（`sim_experiment` / `sim_experiment_arm` / `sim_arm_metrics`），CLI `afc sim-lab {new,arm,run,evaluate,show}` 可用；`compare_accounts` 已过滤 `kind='production'`；每臂跑完自动追加 `data/trials.jsonl`（`kind=sim_experiment`，`ff01549`）。Web 侧补齐：`GET /api/sim/lab/experiments`、`GET /api/sim/lab/run/status`、`GET /api/sim/lab/experiments/{id}`、`POST .../run`（后台单例线程，先做存在性检查再启动）、`POST .../evaluate`（同步）；Sim.tsx 新增「策略实验 · 预注册」卡片（列表 + 运行 + 评估；运行中 2 秒轮询、空闲不轮询）。测试：`tests/test_sim_lab.py`、`tests/test_api_lab.py`。
 - **R9 回测边界**：已完成（`afc backtest`）。显式给 `--start/--end` 且区间与 holdout（2025-01-01~2026-10-15）重叠时**直接拒绝**（退出码 2），要放行必须加 `--allow-holdout --purpose <用途>`，放行即写 `data/holdout_access.log` 并盖章；不传区间 = 看曲线，照常跑但头部明确写「不构成样本外证据」；每次运行登记 `data/trials.jsonl`（显式区间计 `param_trial` 进族规模，默认区间计 `evaluation`）。守卫测试：`tests/test_backtest_holdout.py` 三条。
-- **W1 基线**（`afc baseline capture/update`）、**036 身份**、**037 导入**已完成：27 个年份 16,512,412 行不复权日 K、17,994,237 行股票因子、1,730,193 行 ETF 日线、1,545,059 行 ETF 因子落库，十条校验 10 PASS / 0 FAIL。**切读暂缓**：2026-11-24 双读比对未通过——数据商的「后复权因子」不满足累计因子不变量（无公司行动时仍逐日变化、与收益负相关），按 `raw×f/f_last` 重算会把因子噪声注入全部指标，详见 [data-package-import.md](design/data-package-import.md) §7.2。已定位可验证替代来源：baostock 的「后复权/不复权」比值是阶梯因子（000002 在 728 个交易日仅 1 次变化），用其重算的前复权价与库内旧 qfq 相对差中位数 9.3e-8；全市场重建尚未执行，切读仍冻结。
+- **W1 基线**（`afc baseline capture/update`）、**036 身份**、**037 导入**、**037 切读（方案 A）**已完成：27 个年份 16,512,412 行不复权日 K、17,994,237 行股票因子、1,730,193 行 ETF 日线、1,545,059 行 ETF 因子落库，十条校验 10 PASS / 0 FAIL。2026-11-24 双读发现厂商「后复权因子」不满足累计因子不变量（无公司行动时仍逐日变化、与收益负相关，见 [data-package-import.md](design/data-package-import.md) §7.2）；改用 baostock 的除权事件阶梯因子（迁移 040、`afc factor-sync`、`scripts/rebuild_adjust_factors.py`），读层 `prices.load_bars()` 改为「不复权 + 因子现算」、写库只存不复权（`6ab2e4c`），3 年指标与存量 qfq 一致到 4 位小数；旧 qfq 行保留作回退（raw 起点前与 214 只无 raw 的代码仍用它），详见 §7.3。同期修掉 036 遗留的 `daily_bars` 三列 `ON CONFLICT` 缺陷（真实同步一直失败）。
 
 **明确不建议做的事**（写出来，防止下一轮又想起来）：
 
@@ -393,7 +393,7 @@ config.py ─► db.py ─► models.py        （配置 → 连接/事务/迁�
 | index | 9,627 | 3 | 2005-01-04 |
 
 - 交易日历只到 2018-01-01 起（至 2027-12-31），2020-01-01~2026-11-23 实际开市 1,669 天 → **实际回测起点卡在 2018-01-02**。
-- 复权：股票 100% qfq、ETF 99.9999% qfq、指数 none；**bar 级 qfq 缺口为 0**。
+- 复权（2026-11-24 方案 A 后）：`daily_bars` 只存不复权价，前复权由 `prices.load_bars()` 用 `adj_factor_step` 现算；指数无因子（none）。旧 qfq 行保留作回退，不再参与计算。
 - 覆盖：3,556 只 2020 年前上市的股票，2020-2026 日线覆盖率中位数 1.000、p10 1.000，<98% 仅 18 只。
 - 存活：`instruments` 有 244 只 delisted（universe 中 224 只仍标可交易），合计 212,604 行历史行情——**存活偏差在数据层已修了一半**。
 - ETF 宽度是瓶颈：2020 年只有 284 只、2021 年 546 只，横截面因子很单薄。
@@ -430,7 +430,7 @@ config.py ─► db.py ─► models.py        （配置 → 连接/事务/迁�
 | `docs/CHARTER.md`（本文） | **[现行·总纲]** | 目的、边界、设计、现状、缺点 |
 | `docs/VISION.md` | **[现行·方向]** | 竞品地图、五条长期可用标准、12 个月路线、明确不做 |
 | `docs/REFACTOR-DESIGN.md` | **[现行·设计]** | 三个概念（身份/账本/决策）的单一出处、迁移 036-037、基线与提交纪律 |
-| `docs/design/data-package-import.md` | **[设计·037 已实施；切读暂缓]** | 数据包字段契约、单位、复权口径、迁移 037、导入器与十条校验；§7.2 双读未通过 |
+| `docs/design/data-package-import.md` | **[设计·037 已实施；方案 A 已切读]** | 数据包字段契约、单位、复权口径、迁移 037/040、导入器与十条校验；§7.2 厂商因子未通过、§7.3 方案 A |
 | `docs/design/etf-only-migration.md` | **[设计·未实施]** | 场外基金撤除 P0-P5 的分文件动作、数据处置与验收 |
 | `docs/design/sim-experiment-lab.md` | **[设计·未实施]** | 模拟仓实验臂：表 038、多臂编排、统一评估、预算与登记 |
 | `README.md` | [现行·手册] | 安装、配置、命令、页面、排查 |

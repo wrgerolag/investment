@@ -646,7 +646,9 @@ class DataSynchronizer:
                 bar.code = code
         rows = self._bar_rows(fetch_result.bars, adjust, asset_type)
         table = daily_bars
-        conflict = ["code", "trade_date", "adjust"]
+        # 唯一键含 asset_type（036）：漏掉它会在真库上报「没有匹配
+        # ON CONFLICT 说明的唯一约束」，而单测用的是自建 SQLite 表看不到。
+        conflict = ["asset_type", "code", "trade_date", "adjust"]
 
         result.fetched = len(rows)
         result.source = fetch_result.source
@@ -936,13 +938,15 @@ class DataSynchronizer:
     # -- sync_state 维护 ----------------------------------------------------
 
     def _stored_max_date(self, code: str, data_type: str, adjust: str | None) -> date | None:
-        """库内该标的已存行情的最大日期（用于禁止水位写回起始日）。"""
+        """库内该标的已存行情的最大日期（用于禁止水位写回起始日）。
+
+        不按 adjust 过滤：方案 A 之后新写入只有 none，但库里可能还留着切换前的
+        qfq 行；这条查询只关心「有没有行情、到哪天」，口径由 `_adjust_for` 决定。
+        """
+        del adjust, data_type  # 保留参数：调用点仍按 (code, data_type, adjust) 传
         with self.engine.connect() as conn:
             value = conn.execute(
-                select(func.max(daily_bars.c.trade_date)).where(
-                    daily_bars.c.code == code,
-                    daily_bars.c.adjust == (adjust or "qfq"),
-                )
+                select(func.max(daily_bars.c.trade_date)).where(daily_bars.c.code == code)
             ).scalar()
         return value if isinstance(value, date) else None
 
@@ -1171,16 +1175,14 @@ class DataSynchronizer:
     # -- 任务组装 -----------------------------------------------------------
 
     def _adjust_for(self, asset_type: str) -> str:
-        """复权口径：委托 `adjust_for_asset`（单一真源，M-12）。
+        """写库口径：方案 A 之后 daily_bars **只存不复权价**（指数本来就是）。
 
-        ETF 从 2026-10-23 起按配置口径（默认 qfq）——ETF 有年度分红，
-        一律 none 会让除息日在指标上制造假跌。只有指数保持 none。
-        存量 ETF 数据还是 none 键：重新同步后自动补 qfq 键
-        （`missing_days` 按 (code, adjust) 判增量，会整段重抓一次）。
+        复权由读取层用 adj_factor_step 现算（app.data.factor + prices.load_bars），
+        所以这里一律请求 none，不再写 qfq 行；增量水位也按 none 独立推进。
+        ETF 的年度分红不再依赖「源给的 qfq」，而是由阶梯因子折算。
         """
-        from app.config import adjust_for_asset
-
-        return adjust_for_asset(asset_type, self.settings.strategy.adjust)
+        del asset_type  # 保留参数：调用点按资产类型传，指数与股票/ETF 同一口径
+        return "none"
 
     #: 可同步的资产类型（ETF-only 后场外基金已停用）。
     #: `instruments` 若残留 fund 行，`data_type_of("fund")` 会直接 raise，

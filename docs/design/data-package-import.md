@@ -127,11 +127,13 @@
    - 理由：后复权因子锚点固定，历史行永不因新分红而改写；前复权因子末日锚 1.0，**每来一次分红整段历史都变**，一旦入库存的就是不可复现的价格。
 2. **前复权现算**：`qfq(t) = raw(t) × hfq(t) / hfq(last_trade_date)`，只在读取层出现，不落库。
 3. **禁止**把厂商 `前复权因子` 导入任何表；仅归档 zip 原文备查。
-4. `adjust_for_asset()` 改为返回 `'none'`（配合 REFACTOR-DESIGN §3 D2），`app/data/sync.py:1196-1198` 因为委托这一个函数，改一处即全链路切到不复权。
+4. `adjust_for_asset()` 改为返回 `'none'`（配合 REFACTOR-DESIGN §3 D2），`app/data/sync.py:1196-1198` 因为委托这一个函数，改一处即全链路切到不复权。**实施偏差（2026-11-24）**：实际保留 `adjust_for_asset()` 作为「请求口径」（股票/ETF=qfq、指数=none），写库由 `sync._adjust_for()` 单独恒返回 `none`；现算统一在 `prices.load_bars()`，这样调用方不必区分读写两套语义。
 
 > 口径切换会让所有历史回测数字发生变化——这是**发现**不是 bug。切换时必须在 `trials.jsonl` 追加一条 `basis_switch` 记录（日期、旧口径、新口径、影响样本数），否则与 CHARTER M2「假设登记册」冲突。
 
-> **2026-11-24 双读实测（§7.2）**：数据商提供的「后复权因子」不满足累计因子的基本不变量（无公司行动的区间仍在逐日变化，且与价格收益负相关、压缩波动）。在拿到可验证的因子来源之前，决策 2/4 冻结：`adjust_for_asset()` 仍返回 `qfq`，切读不执行。
+> **2026-11-24 双读实测（§7.2）**：数据商提供的「后复权因子」不满足累计因子的基本不变量（无公司行动的区间仍在逐日变化，且与价格收益负相关、压缩波动）。
+>
+> **同日方案 A 落地（§7.3）**：因子来源换成 baostock 的除权事件阶梯因子，读层由 `prices.load_bars()` 现算前复权，写库只存不复权价；决策 2/4 恢复执行。
 
 ---
 
@@ -261,7 +263,7 @@ app/data/import_pkg/
 
 ---
 
-## 7 校验清单（十条 + 双读 §7.2，全绿才允许切换）
+## 7 校验清单（十条 + 双读 §7.2-7.3；方案 A 已于 2026-11-24 切读）
 
 | # | 断言 | 判据 |
 |---|---|---|
@@ -274,7 +276,7 @@ app/data/import_pkg/
 | 7 | 因子锚点/方向 | 首行 = 1.0（容差 1e-9）；非正因子 = 0；**末日因子 > 首日的票占比 > 90%**（前复权文件会掉到 0）。逐日因子不要求单调，见 §7.1 |
 | 8 | ETF 上限下界 | `limit_up/limit_down` 非空率 > 90%（实测 93.7%，缺的行多数连 `nav` 也没给）；`nav` 与 `close` 偏离 > 20% 的日占比 < 2% |
 | 9 | 覆盖不塌陷 | 年度代码数环比不低于 95%（2025→2026 实测 5,718→5,605 = −2%） |
-| 10 | 与现有库的差异**记录**（不是判负） | 抽 50 只、近 3 年，比较 `raw×hfq(t)/hfq(last)` 与库内 `qfq`，输出差异分布到 `data/reports/adj_basis_diff_YYYYMMDD.csv` |
+| 10 | 与现有库的差异**记录**（不是判负） | 抽 50 只、近 3 年，比较 `raw×hfq(t)/hfq(last)` 与库内 `qfq`，输出差异分布到 `data/reports/adj_basis_diff_YYYYMMDD.csv`（2026-11-24 起厂商因子作废、改用 baostock 阶梯因子，见 §7.3） |
 
 > 第 10 条的意义：**不要用「与旧库一致」当验收标准**，旧库 qfq 本身口径不明（三种口径并存）。这项校验产出的是切换影响面，不是错误数。
 
@@ -321,7 +323,27 @@ app/data/import_pkg/
 3. 导入侧待办：因子应校验「无公司行动的区间恒定、累计因子不下降」；本次已入库的 1,953 万行因子保留（行数/锚点校验仍有效），但标记为不可用于切读。
 4. 已知覆盖差异（不是本次阻塞原因）：8 只无 pkg 日线；旧 qfq 比因子晚 1~3 个交易日（比对时已对齐）。
 
-**替代来源探针（2026-11-24）**：baostock 的「后复权价 / 不复权价」是阶梯序列——000002 在 728 个交易日的窗口里只有 1 次变化（2025-01-09，−1.18%），000001 有 6 次（全部上调）；用它重算前复权价并与库内旧 qfq 比，47/50 只的价格相对差中位数 9.3e-8、p90 4.2e-7、最大 1.1e-4（000002 因这处公司行动差 1.19%）。说明旧 qfq 与 baostock 的复权口径一致，baostock 可作为可验证的阶梯因子来源。全市场重建（5,853 只股票 + 3,181 只 ETF，每只 2 次查询）尚未执行，切读仍冻结。
+**替代来源探针（2026-11-24）**：baostock 的「后复权价 / 不复权价」是阶梯序列——000002 在 728 个交易日的窗口里只有 1 次变化（2025-01-09，−1.18%），000001 有 6 次（全部上调）；用它重算前复权价并与库内旧 qfq 比，47/50 只的价格相对差中位数 9.3e-8、p90 4.2e-7、最大 1.1e-4（000002 因这处公司行动差 1.19%）。说明旧 qfq 与 baostock 的复权口径一致，baostock 可作为可验证的阶梯因子来源。**2026-11-24 方案 A 已按此来源全量重建并切读，见 §7.3。**
+
+### 7.3 方案 A：改用 baostock 阶梯因子并切读（2026-11-24）
+
+**决策**：厂商因子作废；改用 baostock 的除权事件因子重建阶梯，读层改为 `raw×f/f_last` 现算，写库只存不复权价；旧 qfq 行保留作回退/归档，不删。
+
+**因子来源**：`bs.query_adjust_factor(code)` 只在除权除息日返回一行（`dividOperateDate` / `backAdjustFactor`），语义经实测 `hfq_close = raw_close × backAdjustFactor` 精确到 6 位小数。因子会下降（000002 在 2025-01-09 −1.18%），**不做 cumulative-max 修复**，只记录。无事件标的（多数 ETF）记 `no_events` 并按因子 1.0 处理。北交所返回 `10004011`，记 `unsupported`，该代码继续用存量 qfq 回退。
+
+**落地**：
+
+1. 迁移 `040_adjust_factor_step.sql`：`adj_factor_step`（PK `code+asset_type+trade_date`，`hfq_factor`，**只存阶梯行**）与 `adj_factor_build` 台账（status `done/no_events/unsupported/error`、n_steps、first/last、attempts）。
+2. `app/data/factor.py`：`load_steps` / `save_steps` / `factor_for`（`merge_asof(direction="backward")`）/ `apply_qfq`（锚 = 窗口内最后一天的因子）。日更 `maintain_daily_factors` 用 `bs.query_daily_adjust_factor(date)` 一次取全市场当日除权事件，水位存 `sync_state(__adj_factor__, adj_factor, none)`；CLI `afc factor-sync`，每日数据任务与 Web 全量刷新都会调用。
+3. `scripts/rebuild_adjust_factors.py`：全市场断点续跑（台账跳过 done/no_events/unsupported，`--force` 重跑，每码最多 3 次重试，空结果不删既有阶梯）。全量重建完成后 `adj_factor_build` 的 done+no_events 应≈7,533（北交所 `unsupported`、无事件 ETF `no_events`）。
+4. 读层（提交 `6ab2e4c`）：`prices.load_bars()` 一处实现「raw + 因子现算 + 缺口回退」，`attrs` 记 `adjust/source/reason/factor_last/factor_steps/fallback_rows`；`market_score` / `signals` / `sim.engine` / `api_pages._load_bar_series` / `paper_tracking` 全改走它。指数无因子 → `none`；显式 `hfq` 无行时退 `none` 并标 `no_hfq`。
+5. 写库：`sync._adjust_for()` 恒返回 `none`，水位按 `none` 推进（`scripts/seed_raw_watermarks.py` 已给真库 7,681 只补种子）；`etf_backfill` 仍可写 qfq，仅作归档回退。
+
+**回退规则**：raw 起点之前（2000 年前）或只有 qfq 没有 raw 的代码（214 只），`load_bars` 拼接存量 qfq 并把 `source` 标记为含 `legacy`；因子缺失且无存量 qfq 时返回不复权价并标 `source=raw`，由闸门决定是否 fail-closed——**任何路径都不出现裸 1.0 因子兜底**。
+
+**验收**：真库抽 50 只、近 3 年（2023-11～2026-11；48 只可算，000018/000038 无存量 qfq 可比），存量 qfq 与 `load_bars()` 现算口径的指标差异——**20 日动量 48/48 完全相等**（mean_abs = 0）；60 日波动 max_abs 1.1e-6（p90 = 0）；MACD max_abs 3.2e-6（p90 2.7e-8）；三指标超过 1% 的只数均为 0。四只样本到 4 位小数：000001 = 0.0911/0.1757/0.0153、510300 = −0.0383/0.1309/−0.0174、600519 = 0.1129/0.2062/0.0242、000002 = −0.1632/0.5185/−0.0493。全历史水平差只来自存量 qfq 的混合来源（000001 在 2020-12-31 有口径跳变），切读后消失。
+
+**同期修掉的阻塞缺陷**：`daily_bars` 唯一索引在 036 已变成 `(asset_type, code, trade_date, adjust)`，而 models / sync / etf_backfill / 脚本仍用三列 `ON CONFLICT`，真实同步一直报「没有匹配 ON CONFLICT 说明的唯一约束」；单测用自建 SQLite 三列表看不到。已全部改成四列，并核对真库 `pg_indexes`。
 
 ---
 
@@ -333,9 +355,9 @@ app/data/import_pkg/
 ### 切换四步（每步可停）
 
 1. **影子导入**：`src='pkg'` 写入 `daily_bars(adjust='none')`，读取路径不动（仍在读 qfq）。
-2. **双读比对**：对 50 只票跑 3 种指标（20 日动量、60 日波动、MACD），分别用「旧 qfq」和「pkg 重算 qfq」，输出差异表。差异应只来自复权口径。**（2026-11-24 已执行：未通过，见 §7.2。）**
-3. **切读**（**冻结**：§7.2 未通过，因子语义澄清前不执行）：`adjust_for_asset()` 返回 `'none'`；读取层（`app/db.py` 的 bars 查询 + `adjust_for_asset` 消费方）在 SQL 里 `LEFT JOIN adj_factor` 现算，或在 Python 侧乘。**业务代码不出现裸 `1.0` 因子兜底**：缺因子时返回缺口标记，由 `gates` 决定是否 fail-closed。
-4. **保留旧行**：`adjust='qfq'` 的行不删，标 `src='legacy-qfq'`，3 个月后由归档脚本移入 `daily_bars_legacy`（新表）或直接 `DELETE`（有 `pg_dump` 备份）。
+2. **双读比对**：对 50 只票跑 3 种指标（20 日动量、60 日波动、MACD），分别用「旧 qfq」和「pkg 重算 qfq」，输出差异表。差异应只来自复权口径。**（2026-11-24 已执行：pkg 因子未通过，见 §7.2；改用 baostock 阶梯因子后通过，见 §7.3。）**
+3. **切读**（**已执行 2026-11-24，方案 A**）：库里只存不复权价；读取层统一走 `prices.load_bars()`，用 `adj_factor_step` 的阶梯因子 `raw×f/f_last` 现算（见 §7.3）。`adjust_for_asset()` 保留为请求口径（股票/ETF=qfq、指数=none），由 `load_bars` 决定是否现算。**业务代码不出现裸 `1.0` 因子兜底**：缺因子时回退存量 qfq 或退不复权价并如实标注，由 `gates` 决定是否 fail-closed。
+4. **保留旧行**（**已执行**）：`adjust='qfq'` 的行不删、不改写；`load_bars` 只在 raw 起点之前拼接它们并标 `source=...legacy`，raw 之后的 qfq 行不参与计算。3 个月后（2027-02 起）再由归档脚本移入 `daily_bars_legacy`（新表）或直接 `DELETE`（有 `pg_dump` 备份）。
 
 回滚：`import_run` 可按 `src='pkg'` 精确 `DELETE`；代码 `git revert`；`adjust_for_asset` 改回 `'qfq'` 即恢复旧读。
 
@@ -344,7 +366,8 @@ app/data/import_pkg/
 ## 9 增量策略
 
 - 包是**一次性快照**（2026-11-20 止），不是订阅。
-- 2026-11-21 之后仍由现有采集器写入；切换后它们因 `adjust_for_asset()` 返回 `'none'` 自动改写不复权行，**不会与包冲突**（同 adjust='none'，ON CONFLICT 更新 `src='sync'`）。
+- 2026-11-21 之后仍由现有采集器写入；`sync._adjust_for()` 已恒返回 `'none'`，写入不复权行，**不会与包冲突**（同 adjust='none'，ON CONFLICT 更新 `src='sync'`）；水位也按 `none` 推进。
+- 因子增量：每日用 `bs.query_daily_adjust_factor(date)` 取全市场当日除权事件，按 `(code, asset_type, trade_date)` upsert 进 `adj_factor_step`，只写阶梯行；水位在 `sync_state(__adj_factor__, adj_factor, none)`。
 - 季度性重导：厂商出新年份 zip 时，按 `import_run(kind, source_path)` 幂等跳过已完成文件；新年份 zip 增量追加。
 - 若厂商给出「每日增量包」，则改 `--incremental` 模式，只处理 `trade_date > max(import_run)` 的行，接口不变。
 
@@ -368,7 +391,7 @@ app/data/import_pkg/
 2. 不导入 B 股（包内没有）。
 3. 不用厂商前复权因子（§4 决策）。
 4. 不因为有了估值比率就做「PE/PB 选股」——**估值比率可以进特征，但不能进结论**，因为包内没有财务报表，无法验证比率的分母口径。
-5. 不删旧 qfq 行（至少 3 个月内）。
+5. 不删旧 qfq 行（至少 3 个月内；2026-11-24 切读后它们只作回退/归档，不参与计算）。
 6. 不改 `001–035` 任何迁移文件（只新增 037）。
 ---
 
@@ -389,4 +412,6 @@ app/data/import_pkg/
    - `db.writer()` 里 `conn.commit()` 对 DBAPI 连接是空操作 → 整批数据静默回滚，而 `import_run`（另一条连接）照样写 done；改为 `raw.commit()`。**这个坑最危险：日志显示 written=N，库里却是 0 行。**
    - `ImportResult.status` 默认值就是 `dry_run`，写库路径没改状态 → 台账永远记成 dry_run、幂等跳过失效；改为 `dry_run` 显式字段 + `finish()` 推导 done/partial。
    - 逐成员 INSERT 太慢：2000.zip（131k 行 / 873 成员）单事务要 90s，因为每条 INSERT 都重新探测 1,900 万行索引；改成「整年 COPY 进暂存表 + 一条 INSERT ... SELECT ... ON CONFLICT」，2020.zip 902,851 行降到 109s（约 8.3k 行/秒，4 并发约 15 分钟跑完全部年份）。
+7. **2026-11-24 方案 A 切换**（详见 §7.3）：新增迁移 `040_adjust_factor_step.sql` 与 `app/data/factor.py`；全市场因子用 `scripts/rebuild_adjust_factors.py` 从 baostock 重建；`prices.load_bars()` 切到 raw+因子现算（`6ab2e4c`）；`sync` 改存不复权并把水位种子到 `none`；新增日更 `afc factor-sync`。厂商 `adj_factor` 表保留但不再被读取层使用。
+8. **同轮修掉 036 遗留的唯一键缺陷**：写入方 `ON CONFLICT` 全部改成 `(asset_type, code, trade_date, adjust)`，真库同步恢复可用。
 

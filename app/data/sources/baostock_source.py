@@ -216,6 +216,45 @@ class BaostockSource(BaseSource):
                 out.append((day, factor))
         return sorted(out, key=lambda item: item[0])
 
+    def fetch_daily_adjust_factors(self, day: date) -> list[tuple[str, date, Decimal]]:
+        """某一天**全市场**的除权除息事件（`query_daily_adjust_factor`）。
+
+        与 `fetch_adjust_factors` 同一份字段，但按日期取全市场：
+        返回 [(baostock 代码, 除权除息日, 累计后复权因子)]，北交所（bj.）跳过。
+        每天一次调用即可拿到当天所有阶梯变化，日更维护只花 1 次配额。
+        """
+        import baostock as bs
+
+        self.login()
+        with _BS_LOCK:
+            GLOBAL_LIMITER.acquire()
+            result = bs.query_daily_adjust_factor(date=day.strftime("%Y-%m-%d"))
+            error_code = getattr(result, "error_code", "1")
+            if error_code != "0":
+                self._logged_in = False
+                raise SourceError(
+                    f"baostock 每日复权因子查询错误：{error_code} {result.error_msg}"
+                )
+            names = list(result.fields)
+            rows: list[list[str]] = []
+            while result.next():
+                rows.append(result.get_row_data())
+
+        out: list[tuple[str, date, Decimal]] = []
+        for record in (dict(zip(names, row)) for row in rows):
+            symbol = str(record.get("code") or "").strip()
+            if not symbol or symbol.startswith("bj."):
+                # 北交所 baostock 不支持（10004011），这里直接跳过。
+                continue
+            try:
+                trade_date = date.fromisoformat(str(record.get("dividOperateDate") or "")[:10])
+                factor = Decimal(str(record.get("backAdjustFactor") or ""))
+            except (TypeError, ValueError):
+                continue
+            if factor > 0:
+                out.append((symbol, trade_date, factor))
+        return out
+
     # -- 名称 ---------------------------------------------------------------
 
     def fetch_instruments(self, asset_type: str = "stock") -> list[InstrumentInfo]:

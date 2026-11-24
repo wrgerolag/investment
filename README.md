@@ -1929,7 +1929,7 @@ python -m app.cli llm eval --record          # 评估 + 登记试验
 from app.db import upsert
 from app.models import daily_bars
 
-upsert(daily_bars, rows, ["code", "trade_date", "adjust"], conn=conn)
+upsert(daily_bars, rows, ["asset_type", "code", "trade_date", "adjust"], conn=conn)
 # -> INSERT INTO daily_bars (...) VALUES (...)
 #    ON CONFLICT (code, trade_date, adjust) DO UPDATE SET ...
 ```

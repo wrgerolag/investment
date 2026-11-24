@@ -5,7 +5,7 @@
 现在口径按资产类型分流：指数 none，ETF 按配置（默认 qfq）。
 
 两条硬约束：
-1. 写库与读库同口径（`adjust_for_asset` 是唯一真源）；
+1. 写库只存不复权价，前复权在读取层用阶梯因子现算（方案 A，2026-11-24）；
 2. **不支持复权的兜底链路不许冒充**——拿不复权数据贴 qfq 标签
    会让全部指标建立在假价格上且无人知晓。
 """
@@ -42,16 +42,17 @@ class TestAdjustForAsset:
 
 
 class TestSyncAdjustDelegates:
-    """sync 的写库口径必须委托同一真源，不能再抄一份规则。"""
+    """sync 的写库口径：方案 A 之后一律存不复权价，复权在读取层现算。"""
 
-    def test_sync_etf_uses_configured_adjust(self) -> None:
+    def test_sync_always_writes_raw_after_plan_a(self) -> None:
         from app.data.sync import DataSynchronizer
 
         sync = DataSynchronizer.__new__(DataSynchronizer)
+        # 配置仍是 qfq（读取层偏好），但写库口径不受它影响
         sync.settings = type("S", (), {"strategy": type("T", (), {"adjust": "qfq"})()})()
-        assert sync._adjust_for("etf") == "qfq"
+        assert sync._adjust_for("etf") == "none"
         assert sync._adjust_for("index") == "none"
-        assert sync._adjust_for("stock") == "qfq"
+        assert sync._adjust_for("stock") == "none"
 
 
 class TestEtfSourceNoImpersonation:

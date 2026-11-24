@@ -455,6 +455,17 @@ def job_update_market_data(settings: AppSettings) -> dict[str, Any] | None:
 
         summary = report.summary()
         summary["清除缓存"] = cleared
+
+        # 方案 A：前复权在读取层用阶梯因子现算，所以除权除息事件必须跟上。
+        # 每天一次全市场调用（baostock query_daily_adjust_factor）；失败只告警，
+        # 不能拖垮行情更新——因子缺口会让新除息日的价格偏高一点，但行情本身可用。
+        try:
+            from app.data.factor import maintain_daily_factors
+            from app.db import get_engine
+
+            summary["复权因子"] = maintain_daily_factors(get_engine(settings))
+        except Exception as exc:  # noqa: BLE001 - 因子维护失败不影响行情
+            logger.warning(f"复权因子日更失败（不影响行情）：{type(exc).__name__}: {exc}")
         return summary
 
     return _guarded("增量更新行情", run)

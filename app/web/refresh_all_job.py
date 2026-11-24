@@ -287,9 +287,20 @@ class RefreshAllManager:
         ok = len(report.succeeded)
         failed = len(report.failed)
         skipped = len([r for r in report.results if r.status == "skipped"])
+        # 方案 A：复权因子随行情一起日更（全市场一次调用，失败只告警）
+        factor_note = ""
+        try:
+            from app.data.factor import maintain_daily_factors
+            from app.db import get_engine
+
+            factor = maintain_daily_factors(get_engine(settings))
+            factor_note = f"、复权因子 {factor.get('events', 0)} 条"
+        except Exception as exc:  # noqa: BLE001 - 因子失败不影响行情结果
+            logger.warning(f"[一键刷新] 复权因子日更失败：{type(exc).__name__}: {exc}")
+            factor_note = "、复权因子失败"
         return (
             f"更新 {ok} 只、失败 {failed} 只、跳过 {skipped} 只"
-            f"（目标日 {report.target_date or '未知'}）"
+            f"（目标日 {report.target_date or '未知'}）{factor_note}"
         )
 
     def _step_universe_stock(self, settings: AppSettings) -> str:
