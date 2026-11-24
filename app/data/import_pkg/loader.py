@@ -1075,7 +1075,11 @@ def _factor_member_rows(
     preview: list[dict[str, Any]],
     member: str,
 ) -> list[tuple[Any, ...]]:
-    """一个因子成员 -> 行元组。前复权文件/负因子立即抛 ForwardAdjustRejected。"""
+    """一个因子成员 -> 行元组。
+
+    整份文件是前复权 → ForwardAdjustRejected（文件级，调用方直接放弃整包）；
+    单个成员里有非正因子 → SchemaError（成员级，记进 errors 后跳过该成员）。
+    """
     asset_type, src = _factor_asset(kind)
     date_kind = "etf" if kind == KIND_ETF_FACTOR else "stock"
     rows: list[tuple[Any, ...]] = []

@@ -232,8 +232,11 @@ def test_factor_rejects_non_positive_value_and_missing_code_column():
         ("股票代码", "交易日期", "复权因子"),
         [{"股票代码": "000001.SZ", "交易日期": "1991-04-03", "复权因子": "-0.0679"}],
     )
-    with pytest.raises(ForwardAdjustRejected):
+    # 2026-11-24 改口径：非正因子是「该成员的数据缺陷」，抛成员级 SchemaError
+    # 让 loader 跳过这个成员；ForwardAdjustRejected 只留给「整份文件是前复权」。
+    with pytest.raises(SchemaError) as excinfo:
         list(schema_factor.iter_rows(bad, asset_type="stock", src="pkg:stock-factor", kind="stock"))
+    assert not isinstance(excinfo.value, ForwardAdjustRejected)
 
     missing = _table(("交易日期", "复权因子"), [{"交易日期": "1991-04-03", "复权因子": "1.0"}])
     with pytest.raises(SchemaError, match="代码列"):
@@ -328,6 +331,29 @@ def test_insert_from_stage_dedupes_before_upsert():
     assert "DISTINCT ON (code, trade_date)" in cursor.sql, "必须先去重再 upsert"
     assert "ORDER BY code, trade_date, ctid DESC" in cursor.sql, "重复行要取最后进暂存表的那条"
     assert "ON CONFLICT (code, trade_date) DO UPDATE SET close = EXCLUDED.close" in cursor.sql
+
+
+# ---------------------------------------------------------------------------
+# 后复权文件里的个别负因子：只跳成员，不整包拒绝
+# （2026-11-24 实测：厂商后复权 zip 里 000004.SZ 从 2026-06-23 起因子变负）
+# ---------------------------------------------------------------------------
+
+
+def test_negative_hfq_factor_is_member_level_schema_error():
+    from app.data.import_pkg import schema_factor
+
+    header = ["股票代码", "交易日期", "复权因子"]
+    with pytest.raises(SchemaError) as excinfo:
+        schema_factor.normalize_row(
+            ["000004.SZ", "2026-06-23", "-11.612903225806452"],
+            header,
+            asset_type="stock",
+            src=schema_factor.SRC_STOCK,
+            kind="stock",
+        )
+    assert not isinstance(excinfo.value, ForwardAdjustRejected), (
+        "负因子是成员级数据缺陷，抛 ForwardAdjustRejected 会让整包回滚"
+    )
 
 
 def test_reader_date_formats():

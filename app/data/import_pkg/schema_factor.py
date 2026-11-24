@@ -151,8 +151,14 @@ def normalize_row(
     if factor is None:
         raise SchemaError(f"复权因子为空：{normalized} {trade_date}")
     if factor <= 0:
-        raise ForwardAdjustRejected(
-            f"因子非正（{normalized} {trade_date} = {factor}）：前复权文件必须拒绝（设计 §4）"
+        # 注意：这里抛 SchemaError 而不是 ForwardAdjustRejected。
+        # ForwardAdjustRejected 是「整份文件是前复权」的文件级拒绝；而厂商的
+        # 后复权文件里也可能出现个别成员的负值（实测 000004.SZ 从 2026-06-23
+        # 起因子变负，是数据包缺陷）。那种情况只应跳过该成员、写进 errors，
+        # 不能让一个坏成员把整包 5,961 个成员全部回滚。
+        raise SchemaError(
+            f"因子非正（{normalized} {trade_date} = {factor}）：后复权因子应恒正，"
+            "该成员数据缺陷，跳过（不猜测修正）"
         )
     return FactorRow(
         code=normalized,
