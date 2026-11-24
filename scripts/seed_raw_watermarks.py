@@ -63,6 +63,9 @@ def main() -> int:
         {
             "code": str(row["code"]),
             "data_type": data_type_of(str(row["asset_type"])),
+            # 必须显式写 none：sync_state.adjust 的 server_default 是 'qfq'，
+            # 漏掉就会插进 qfq 键（或被 ON CONFLICT 吞掉），水位等于没种。
+            "adjust": "none",
             "last_date": row["last_date"],
         }
         for row in rows
