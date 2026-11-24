@@ -302,6 +302,9 @@ python scripts/import_holdings.py --snapshot data/holdings_snapshot.json --date 
 # --- 回测 / 基金 ---
 python -m app.cli backtest 000001 --strategy dual-ma --fast 20 --slow 60
 python -m app.cli backtest 510300 --strategy grid
+
+# 逐笔事后评价（成交口径为主、信号口径对照；写 data/reports/trade_review_*.{md,csv,json}）
+python scripts/trade_review.py --horizons 1,5,20
 python -m app.cli fund-screen                 # 已停用（ETF-only）：执行即退出码 2
 python -m app.cli fund-test 110022            # 已停用（同上）
 python -m app.cli fund rank                   # 已停用：同类排名不再入库

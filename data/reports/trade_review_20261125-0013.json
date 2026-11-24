@@ -1,0 +1,976 @@
+{
+  "generated_at": "2026-11-25 00:13:32",
+  "meta": {
+    "n_trades": 515,
+    "n_priced": 503,
+    "n_unpriced": 12,
+    "codes": {
+      "004726": {
+        "adjust": null,
+        "reason": "no_price_series",
+        "asset_type": ""
+      },
+      "009267": {
+        "adjust": null,
+        "reason": "no_price_series",
+        "asset_type": ""
+      },
+      "009893": {
+        "adjust": null,
+        "reason": "no_price_series",
+        "asset_type": ""
+      },
+      "014867": {
+        "adjust": null,
+        "reason": "no_price_series",
+        "asset_type": ""
+      },
+      "110022": {
+        "adjust": null,
+        "reason": "no_price_series",
+        "asset_type": ""
+      },
+      "159509": {
+        "adjust": "qfq",
+        "asset_type": "etf",
+        "median_abs_gap": 0.0004999913563683012,
+        "basis_ok": true,
+        "n_trades": 2,
+        "candidates": [
+          {
+            "adjust": "qfq",
+            "median_abs_gap": 0.0004999913563683012
+          },
+          {
+            "adjust": "raw",
+            "median_abs_gap": 0.0004999913563683012
+          }
+        ],
+        "series_start": "2023-08-08",
+        "series_end": "2026-11-20",
+        "source": "raw+factor",
+        "reason": ""
+      },
+      "159915": {
+        "adjust": "qfq",
+        "asset_type": "etf",
+        "median_abs_gap": 0.0004999999999999449,
+        "basis_ok": true,
+        "n_trades": 291,
+        "candidates": [
+          {
+            "adjust": "qfq",
+            "median_abs_gap": 0.0004999999999999449
+          },
+          {
+            "adjust": "raw",
+            "median_abs_gap": 0.0004999999999999449
+          }
+        ],
+        "series_start": "2011-12-09",
+        "series_end": "2026-11-20",
+        "source": "raw+factor",
+        "reason": ""
+      },
+      "161725": {
+        "adjust": null,
+        "reason": "no_price_series",
+        "asset_type": ""
+      },
+      "510050": {
+        "adjust": "qfq",
+        "asset_type": "etf",
+        "median_abs_gap": 0.0004997655983287608,
+        "basis_ok": true,
+        "n_trades": 56,
+        "candidates": [
+          {
+            "adjust": "qfq",
+            "median_abs_gap": 0.0004997655983287608
+          },
+          {
+            "adjust": "raw",
+            "median_abs_gap": 0.06095465891472868
+          }
+        ],
+        "series_start": "2005-02-23",
+        "series_end": "2026-11-24",
+        "source": "raw+factor",
+        "reason": ""
+      },
+      "510300": {
+        "adjust": "qfq",
+        "asset_type": "etf",
+        "median_abs_gap": 0.0053990448120112555,
+        "basis_ok": true,
+        "n_trades": 39,
+        "candidates": [
+          {
+            "adjust": "qfq",
+            "median_abs_gap": 0.0053990448120112555
+          },
+          {
+            "adjust": "raw",
+            "median_abs_gap": 0.05703994638069709
+          }
+        ],
+        "series_start": "2012-05-28",
+        "series_end": "2026-11-24",
+        "source": "raw+factor",
+        "reason": ""
+      },
+      "510500": {
+        "adjust": "raw",
+        "asset_type": "etf",
+        "median_abs_gap": 0.0005000811820100592,
+        "basis_ok": true,
+        "n_trades": 37,
+        "candidates": [
+          {
+            "adjust": "raw",
+            "median_abs_gap": 0.0005000811820100592
+          },
+          {
+            "adjust": "qfq",
+            "median_abs_gap": 0.6597199166433216
+          }
+        ],
+        "series_start": "2013-03-15",
+        "series_end": "2026-11-24",
+        "source": "raw",
+        "reason": ""
+      },
+      "513290": {
+        "adjust": "qfq",
+        "asset_type": "etf",
+        "median_abs_gap": 0.0004999999999999449,
+        "basis_ok": true,
+        "n_trades": 1,
+        "candidates": [
+          {
+            "adjust": "qfq",
+            "median_abs_gap": 0.0004999999999999449
+          },
+          {
+            "adjust": "raw",
+            "median_abs_gap": 0.0004999999999999449
+          }
+        ],
+        "series_start": "2022-08-29",
+        "series_end": "2026-11-24",
+        "source": "raw+factor",
+        "reason": ""
+      },
+      "588000": {
+        "adjust": "qfq",
+        "asset_type": "etf",
+        "median_abs_gap": 0.0004999999999999449,
+        "basis_ok": true,
+        "n_trades": 66,
+        "candidates": [
+          {
+            "adjust": "qfq",
+            "median_abs_gap": 0.0004999999999999449
+          },
+          {
+            "adjust": "raw",
+            "median_abs_gap": 0.0004999999999999449
+          }
+        ],
+        "series_start": "2020-11-16",
+        "series_end": "2026-11-24",
+        "source": "raw+factor",
+        "reason": ""
+      },
+      "588170": {
+        "adjust": "qfq",
+        "asset_type": "etf",
+        "median_abs_gap": 0.000500000000000056,
+        "basis_ok": true,
+        "n_trades": 2,
+        "candidates": [
+          {
+            "adjust": "qfq",
+            "median_abs_gap": 0.000500000000000056
+          },
+          {
+            "adjust": "raw",
+            "median_abs_gap": 0.000500000000000056
+          }
+        ],
+        "series_start": "2025-04-08",
+        "series_end": "2026-11-20",
+        "source": "raw+factor",
+        "reason": ""
+      },
+      "588710": {
+        "adjust": "qfq",
+        "asset_type": "etf",
+        "median_abs_gap": 0.0004993272193229981,
+        "basis_ok": true,
+        "n_trades": 2,
+        "candidates": [
+          {
+            "adjust": "qfq",
+            "median_abs_gap": 0.0004993272193229981
+          },
+          {
+            "adjust": "raw",
+            "median_abs_gap": 0.0004993272193229981
+          }
+        ],
+        "series_start": "2025-06-04",
+        "series_end": "2026-11-20",
+        "source": "raw+factor",
+        "reason": ""
+      },
+      "589020": {
+        "adjust": "qfq",
+        "asset_type": "etf",
+        "median_abs_gap": 0.0004996894409937669,
+        "basis_ok": true,
+        "n_trades": 2,
+        "candidates": [
+          {
+            "adjust": "qfq",
+            "median_abs_gap": 0.0004996894409937669
+          },
+          {
+            "adjust": "raw",
+            "median_abs_gap": 0.0004996894409937669
+          }
+        ],
+        "series_start": "2025-09-04",
+        "series_end": "2026-11-20",
+        "source": "raw+factor",
+        "reason": ""
+      },
+      "601728": {
+        "adjust": "qfq",
+        "asset_type": "stock",
+        "median_abs_gap": 0.04836415362731139,
+        "basis_ok": false,
+        "n_trades": 1,
+        "candidates": [
+          {
+            "adjust": "qfq",
+            "median_abs_gap": 0.04836415362731139
+          },
+          {
+            "adjust": "raw",
+            "median_abs_gap": 0.04836415362731139
+          }
+        ],
+        "series_start": "2021-08-20",
+        "series_end": "2026-11-24",
+        "source": "raw+factor",
+        "reason": ""
+      },
+      "601816": {
+        "adjust": "qfq",
+        "asset_type": "stock",
+        "median_abs_gap": 0.0,
+        "basis_ok": true,
+        "n_trades": 1,
+        "candidates": [
+          {
+            "adjust": "qfq",
+            "median_abs_gap": 0.0
+          },
+          {
+            "adjust": "raw",
+            "median_abs_gap": 0.0
+          }
+        ],
+        "series_start": "2020-01-16",
+        "series_end": "2026-11-24",
+        "source": "raw+factor",
+        "reason": ""
+      },
+      "601985": {
+        "adjust": "qfq",
+        "asset_type": "stock",
+        "median_abs_gap": 0.0010224948875255935,
+        "basis_ok": true,
+        "n_trades": 1,
+        "candidates": [
+          {
+            "adjust": "qfq",
+            "median_abs_gap": 0.0010224948875255935
+          },
+          {
+            "adjust": "raw",
+            "median_abs_gap": 0.0010224948875255935
+          }
+        ],
+        "series_start": "2015-06-10",
+        "series_end": "2026-11-24",
+        "source": "raw+factor",
+        "reason": ""
+      },
+      "603276": {
+        "adjust": "qfq",
+        "asset_type": "stock",
+        "median_abs_gap": 0.010329975518125367,
+        "basis_ok": true,
+        "n_trades": 2,
+        "candidates": [
+          {
+            "adjust": "qfq",
+            "median_abs_gap": 0.010329975518125367
+          },
+          {
+            "adjust": "raw",
+            "median_abs_gap": 0.010329975518125367
+          }
+        ],
+        "series_start": "2023-09-25",
+        "series_end": "2026-11-24",
+        "source": "raw+factor",
+        "reason": ""
+      }
+    },
+    "horizons": [
+      1,
+      5,
+      20
+    ]
+  },
+  "summary": {
+    "n_trades": 515,
+    "horizons": {
+      "1": {
+        "fill": {
+          "n_scored": 503,
+          "right": 248,
+          "wrong": 255,
+          "hit_rate": 0.493,
+          "wilson95": [
+            0.4496,
+            0.5366
+          ],
+          "n_returns": 503,
+          "mean_return": 0.001821,
+          "mean_signed": -0.000761,
+          "median_signed": -0.000245,
+          "pending": 0,
+          "no_data": 12
+        },
+        "signal": {
+          "n_scored": 503,
+          "right": 193,
+          "wrong": 310,
+          "hit_rate": 0.3837,
+          "wilson95": [
+            0.3422,
+            0.4269
+          ],
+          "n_returns": 503,
+          "mean_return": null,
+          "mean_signed": -0.005212,
+          "median_signed": -0.003569,
+          "pending": 0,
+          "no_data": 12
+        },
+        "flips": 253,
+        "by_side": {
+          "buy": {
+            "n_trades": 189,
+            "fill": {
+              "n_scored": 183,
+              "right": 98,
+              "wrong": 85,
+              "hit_rate": 0.5355,
+              "wilson95": [
+                0.4633,
+                0.6063
+              ],
+              "n_returns": 183,
+              "mean_return": 0.001457,
+              "mean_signed": 0.001457,
+              "median_signed": 0.001024,
+              "pending": 0,
+              "no_data": 6
+            },
+            "signal": {
+              "n_scored": 183,
+              "right": 79,
+              "wrong": 104,
+              "hit_rate": 0.4317,
+              "wilson95": [
+                0.3621,
+                0.5041
+              ],
+              "n_returns": 183,
+              "mean_return": null,
+              "mean_signed": -0.006842,
+              "median_signed": -0.002196,
+              "pending": 0,
+              "no_data": 6
+            }
+          },
+          "sell": {
+            "n_trades": 326,
+            "fill": {
+              "n_scored": 320,
+              "right": 150,
+              "wrong": 170,
+              "hit_rate": 0.4688,
+              "wilson95": [
+                0.4148,
+                0.5235
+              ],
+              "n_returns": 320,
+              "mean_return": 0.00203,
+              "mean_signed": -0.00203,
+              "median_signed": -0.000834,
+              "pending": 0,
+              "no_data": 6
+            },
+            "signal": {
+              "n_scored": 320,
+              "right": 114,
+              "wrong": 206,
+              "hit_rate": 0.3563,
+              "wilson95": [
+                0.3058,
+                0.4101
+              ],
+              "n_returns": 320,
+              "mean_return": null,
+              "mean_signed": -0.004279,
+              "median_signed": -0.00502,
+              "pending": 0,
+              "no_data": 6
+            }
+          }
+        },
+        "by_account": {
+          "A-trend-guard": {
+            "n_trades": 76,
+            "fill": {
+              "n_scored": 76,
+              "right": 38,
+              "wrong": 38,
+              "hit_rate": 0.5,
+              "wilson95": [
+                0.3903,
+                0.6097
+              ],
+              "n_returns": 76,
+              "mean_return": 0.009983,
+              "mean_signed": -0.001227,
+              "median_signed": 0.000234,
+              "pending": 0,
+              "no_data": 0
+            }
+          },
+          "B-inv-vol": {
+            "n_trades": 56,
+            "fill": {
+              "n_scored": 56,
+              "right": 30,
+              "wrong": 26,
+              "hit_rate": 0.5357,
+              "wilson95": [
+                0.407,
+                0.6598
+              ],
+              "n_returns": 56,
+              "mean_return": -0.00065,
+              "mean_signed": -0.000431,
+              "median_signed": 0.001178,
+              "pending": 0,
+              "no_data": 0
+            }
+          },
+          "C-dual-momentum": {
+            "n_trades": 357,
+            "fill": {
+              "n_scored": 357,
+              "right": 177,
+              "wrong": 180,
+              "hit_rate": 0.4958,
+              "wilson95": [
+                0.4443,
+                0.5474
+              ],
+              "n_returns": 357,
+              "mean_return": 0.000644,
+              "mean_signed": 0.000152,
+              "median_signed": -4.2e-05,
+              "pending": 0,
+              "no_data": 0
+            }
+          },
+          "E-advice": {
+            "n_trades": 11,
+            "fill": {
+              "n_scored": 5,
+              "right": 2,
+              "wrong": 3,
+              "hit_rate": 0.4,
+              "wilson95": [
+                0.1176,
+                0.7693
+              ],
+              "n_returns": 5,
+              "mean_return": -0.006362,
+              "mean_signed": -0.02547,
+              "median_signed": -0.047771,
+              "pending": 0,
+              "no_data": 6
+            }
+          },
+          "F-pool-fund": {
+            "n_trades": 15,
+            "fill": {
+              "n_scored": 9,
+              "right": 1,
+              "wrong": 8,
+              "hit_rate": 0.1111,
+              "wilson95": [
+                0.0199,
+                0.435
+              ],
+              "n_returns": 9,
+              "mean_return": -0.000477,
+              "mean_signed": -0.021389,
+              "median_signed": -0.015682,
+              "pending": 0,
+              "no_data": 6
+            }
+          }
+        }
+      },
+      "5": {
+        "fill": {
+          "n_scored": 494,
+          "right": 240,
+          "wrong": 254,
+          "hit_rate": 0.4858,
+          "wilson95": [
+            0.442,
+            0.5298
+          ],
+          "n_returns": 494,
+          "mean_return": 0.004487,
+          "mean_signed": -0.003246,
+          "median_signed": -0.001354,
+          "pending": 9,
+          "no_data": 12
+        },
+        "signal": {
+          "n_scored": 498,
+          "right": 224,
+          "wrong": 274,
+          "hit_rate": 0.4498,
+          "wilson95": [
+            0.4067,
+            0.4937
+          ],
+          "n_returns": 498,
+          "mean_return": null,
+          "mean_signed": -0.007517,
+          "median_signed": -0.00527,
+          "pending": 5,
+          "no_data": 12
+        },
+        "flips": 106,
+        "by_side": {
+          "buy": {
+            "n_trades": 189,
+            "fill": {
+              "n_scored": 179,
+              "right": 92,
+              "wrong": 87,
+              "hit_rate": 0.514,
+              "wilson95": [
+                0.4412,
+                0.5861
+              ],
+              "n_returns": 179,
+              "mean_return": 0.001713,
+              "mean_signed": 0.001713,
+              "median_signed": 0.001685,
+              "pending": 4,
+              "no_data": 6
+            },
+            "signal": {
+              "n_scored": 179,
+              "right": 82,
+              "wrong": 97,
+              "hit_rate": 0.4581,
+              "wilson95": [
+                0.3868,
+                0.5312
+              ],
+              "n_returns": 179,
+              "mean_return": null,
+              "mean_signed": -0.005534,
+              "median_signed": -0.004208,
+              "pending": 4,
+              "no_data": 6
+            }
+          },
+          "sell": {
+            "n_trades": 326,
+            "fill": {
+              "n_scored": 315,
+              "right": 148,
+              "wrong": 167,
+              "hit_rate": 0.4698,
+              "wilson95": [
+                0.4154,
+                0.525
+              ],
+              "n_returns": 315,
+              "mean_return": 0.006064,
+              "mean_signed": -0.006064,
+              "median_signed": -0.001591,
+              "pending": 5,
+              "no_data": 6
+            },
+            "signal": {
+              "n_scored": 319,
+              "right": 142,
+              "wrong": 177,
+              "hit_rate": 0.4451,
+              "wilson95": [
+                0.3916,
+                0.5
+              ],
+              "n_returns": 319,
+              "mean_return": null,
+              "mean_signed": -0.00863,
+              "median_signed": -0.006408,
+              "pending": 1,
+              "no_data": 6
+            }
+          }
+        },
+        "by_account": {
+          "A-trend-guard": {
+            "n_trades": 76,
+            "fill": {
+              "n_scored": 76,
+              "right": 37,
+              "wrong": 39,
+              "hit_rate": 0.4868,
+              "wilson95": [
+                0.3778,
+                0.5971
+              ],
+              "n_returns": 76,
+              "mean_return": 0.007158,
+              "mean_signed": -0.003448,
+              "median_signed": -0.002644,
+              "pending": 0,
+              "no_data": 0
+            }
+          },
+          "B-inv-vol": {
+            "n_trades": 56,
+            "fill": {
+              "n_scored": 56,
+              "right": 28,
+              "wrong": 28,
+              "hit_rate": 0.5,
+              "wilson95": [
+                0.3733,
+                0.6267
+              ],
+              "n_returns": 56,
+              "mean_return": 0.001618,
+              "mean_signed": 0.000434,
+              "median_signed": 0.00022,
+              "pending": 0,
+              "no_data": 0
+            }
+          },
+          "C-dual-momentum": {
+            "n_trades": 357,
+            "fill": {
+              "n_scored": 357,
+              "right": 175,
+              "wrong": 182,
+              "hit_rate": 0.4902,
+              "wilson95": [
+                0.4387,
+                0.5419
+              ],
+              "n_returns": 357,
+              "mean_return": 0.005887,
+              "mean_signed": -0.00237,
+              "median_signed": -0.001247,
+              "pending": 0,
+              "no_data": 0
+            }
+          },
+          "E-advice": {
+            "n_trades": 11,
+            "fill": {
+              "n_scored": 0,
+              "right": 0,
+              "wrong": 0,
+              "hit_rate": null,
+              "wilson95": null,
+              "n_returns": 0,
+              "mean_return": null,
+              "mean_signed": null,
+              "median_signed": null,
+              "pending": 5,
+              "no_data": 6
+            }
+          },
+          "F-pool-fund": {
+            "n_trades": 15,
+            "fill": {
+              "n_scored": 5,
+              "right": 0,
+              "wrong": 5,
+              "hit_rate": 0.0,
+              "wilson95": [
+                0.0,
+                0.4345
+              ],
+              "n_returns": 5,
+              "mean_return": -0.10396,
+              "mean_signed": -0.10396,
+              "median_signed": -0.117005,
+              "pending": 4,
+              "no_data": 6
+            }
+          }
+        }
+      },
+      "20": {
+        "fill": {
+          "n_scored": 491,
+          "right": 239,
+          "wrong": 252,
+          "hit_rate": 0.4868,
+          "wilson95": [
+            0.4428,
+            0.5309
+          ],
+          "n_returns": 491,
+          "mean_return": 0.017685,
+          "mean_signed": -0.009135,
+          "median_signed": -0.00387,
+          "pending": 12,
+          "no_data": 12
+        },
+        "signal": {
+          "n_scored": 491,
+          "right": 220,
+          "wrong": 271,
+          "hit_rate": 0.4481,
+          "wilson95": [
+            0.4047,
+            0.4923
+          ],
+          "n_returns": 491,
+          "mean_return": null,
+          "mean_signed": -0.013313,
+          "median_signed": -0.009189,
+          "pending": 12,
+          "no_data": 12
+        },
+        "flips": 69,
+        "by_side": {
+          "buy": {
+            "n_trades": 189,
+            "fill": {
+              "n_scored": 176,
+              "right": 102,
+              "wrong": 74,
+              "hit_rate": 0.5795,
+              "wilson95": [
+                0.5057,
+                0.65
+              ],
+              "n_returns": 176,
+              "mean_return": 0.011926,
+              "mean_signed": 0.011926,
+              "median_signed": 0.011169,
+              "pending": 7,
+              "no_data": 6
+            },
+            "signal": {
+              "n_scored": 176,
+              "right": 91,
+              "wrong": 85,
+              "hit_rate": 0.517,
+              "wilson95": [
+                0.4436,
+                0.5897
+              ],
+              "n_returns": 176,
+              "mean_return": null,
+              "mean_signed": 0.006351,
+              "median_signed": 0.008421,
+              "pending": 7,
+              "no_data": 6
+            }
+          },
+          "sell": {
+            "n_trades": 326,
+            "fill": {
+              "n_scored": 315,
+              "right": 137,
+              "wrong": 178,
+              "hit_rate": 0.4349,
+              "wilson95": [
+                0.3813,
+                0.4901
+              ],
+              "n_returns": 315,
+              "mean_return": 0.020903,
+              "mean_signed": -0.020903,
+              "median_signed": -0.014251,
+              "pending": 5,
+              "no_data": 6
+            },
+            "signal": {
+              "n_scored": 315,
+              "right": 129,
+              "wrong": 186,
+              "hit_rate": 0.4095,
+              "wilson95": [
+                0.3566,
+                0.4646
+              ],
+              "n_returns": 315,
+              "mean_return": null,
+              "mean_signed": -0.0243,
+              "median_signed": -0.01581,
+              "pending": 5,
+              "no_data": 6
+            }
+          }
+        },
+        "by_account": {
+          "A-trend-guard": {
+            "n_trades": 76,
+            "fill": {
+              "n_scored": 76,
+              "right": 35,
+              "wrong": 41,
+              "hit_rate": 0.4605,
+              "wilson95": [
+                0.3531,
+                0.5718
+              ],
+              "n_returns": 76,
+              "mean_return": 0.011637,
+              "mean_signed": -0.006788,
+              "median_signed": -0.002923,
+              "pending": 0,
+              "no_data": 0
+            }
+          },
+          "B-inv-vol": {
+            "n_trades": 56,
+            "fill": {
+              "n_scored": 56,
+              "right": 27,
+              "wrong": 29,
+              "hit_rate": 0.4821,
+              "wilson95": [
+                0.3567,
+                0.6099
+              ],
+              "n_returns": 56,
+              "mean_return": 0.003593,
+              "mean_signed": -0.00458,
+              "median_signed": -0.004899,
+              "pending": 0,
+              "no_data": 0
+            }
+          },
+          "C-dual-momentum": {
+            "n_trades": 357,
+            "fill": {
+              "n_scored": 355,
+              "right": 177,
+              "wrong": 178,
+              "hit_rate": 0.4986,
+              "wilson95": [
+                0.4469,
+                0.5503
+              ],
+              "n_returns": 355,
+              "mean_return": 0.023057,
+              "mean_signed": -0.008805,
+              "median_signed": -0.002013,
+              "pending": 2,
+              "no_data": 0
+            }
+          },
+          "E-advice": {
+            "n_trades": 11,
+            "fill": {
+              "n_scored": 0,
+              "right": 0,
+              "wrong": 0,
+              "hit_rate": null,
+              "wilson95": null,
+              "n_returns": 0,
+              "mean_return": null,
+              "mean_signed": null,
+              "median_signed": null,
+              "pending": 5,
+              "no_data": 6
+            }
+          },
+          "F-pool-fund": {
+            "n_trades": 15,
+            "fill": {
+              "n_scored": 4,
+              "right": 0,
+              "wrong": 4,
+              "hit_rate": 0.0,
+              "wilson95": [
+                0.0,
+                0.4899
+              ],
+              "n_returns": 4,
+              "mean_return": -0.146812,
+              "mean_signed": -0.146812,
+              "median_signed": -0.161877,
+              "pending": 5,
+              "no_data": 6
+            }
+          }
+        }
+      }
+    },
+    "fill_gap": {
+      "n": 503,
+      "median_abs": 0.0005,
+      "p90_abs": 0.000503,
+      "n_over_2pct": 13
+    },
+    "entry_gap": {
+      "n": 503,
+      "mean": -0.000799,
+      "median": 0.001363,
+      "median_abs": 0.011919,
+      "by_side": {
+        "buy": {
+          "n": 183,
+          "mean": -0.007433,
+          "median": -0.002873,
+          "favorable_share": 0.5902
+        },
+        "sell": {
+          "n": 320,
+          "mean": 0.002995,
+          "median": 0.00421,
+          "favorable_share": 0.6156
+        }
+      }
+    }
+  }
+}
