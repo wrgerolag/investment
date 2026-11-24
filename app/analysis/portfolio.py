@@ -213,6 +213,7 @@ def latest_price_rows(
                 SELECT DISTINCT ON (code) code, trade_date, close, source
                 FROM daily_bars
                 WHERE code = ANY(:codes) AND asset_type = :asset_type
+                  AND adjust = 'none'  -- 方案 A：最新价用不复权价（qfq 只作历史回退）
                 ORDER BY code, trade_date DESC
                 """
             )

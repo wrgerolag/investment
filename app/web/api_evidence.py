@@ -452,6 +452,7 @@ def _positions_with_prices(settings: Any, positions: list[dict[str, Any]]) -> li
                 f"""
                 SELECT DISTINCT ON (code) code, close AS price, trade_date AS price_date
                 FROM daily_bars WHERE asset_type = :kind AND code IN ({names})
+                  AND adjust = 'none'  -- 方案 A：最新价用不复权价（qfq 只作历史回退）
                 ORDER BY code, trade_date DESC
                 """  # noqa: S608 - 占位符由本函数生成，值全部走参数
             ),
