@@ -427,7 +427,12 @@ def maintain_daily_factors(
 
 
 def factor_for(dates: Iterable[Any], steps: pd.Series | None) -> np.ndarray:
-    """取每个日期「不晚于该日」的最近阶梯因子；早于首个阶梯或没有阶梯时取 1.0。"""
+    """取每个日期「不晚于该日」的最近阶梯因子。
+
+    早于首个阶梯的日期用**首条阶梯因子**兜底，而不是 1.0：厂商（baostock）
+    的因子表可能从首个可追溯事件才开始，把此前视作 1.0 会在首条阶梯当天
+    造出一个量级为 f1/f_last 的假跳变（510500 曾出现 −67% 的一天）。
+    """
     values = pd.to_datetime(pd.Series(list(dates)), errors="coerce")
     n = len(values)
     out = np.ones(n, dtype="float64")
@@ -449,8 +454,9 @@ def factor_for(dates: Iterable[Any], steps: pd.Series | None) -> np.ndarray:
     if left.empty:
         return out
     merged = pd.merge_asof(left, right, on="trade_date", direction="backward")
+    baseline = float(right["factor"].iloc[0])
     out[merged["pos"].to_numpy(dtype="int64")] = (
-        merged["factor"].fillna(1.0).to_numpy(dtype="float64")
+        merged["factor"].fillna(baseline).to_numpy(dtype="float64")
     )
     return out
 

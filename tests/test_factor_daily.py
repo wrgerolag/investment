@@ -10,6 +10,8 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
+import numpy as np
+import pandas as pd
 import pytest
 from sqlalchemy import (
     TIMESTAMP,
@@ -231,6 +233,51 @@ class TestStepStorage:
         _add_instrument(engine, "159915", "stock")  # 故意与代码段冲突
         types = factor.resolve_asset_types(engine, ["159915", "510300"])
         assert types == {"159915": "stock", "510300": "etf"}
+
+
+class TestFactorBaseline:
+    """首条阶梯之前的因子：用首条阶梯因子兜底，而不是 1.0。"""
+
+    @staticmethod
+    def _steps(data: dict[str, float]) -> pd.Series:
+        return pd.Series(
+            list(data.values()),
+            index=pd.to_datetime(list(data)),
+            dtype="float64",
+        )
+
+    def test_dates_before_first_step_use_first_factor(self) -> None:
+        steps = self._steps({"2024-01-10": 2.0, "2024-02-01": 2.2})
+        got = factor.factor_for(["2024-01-05", "2024-01-10", "2024-02-01"], steps)
+        assert list(got) == pytest.approx([2.0, 2.0, 2.2])
+
+    def test_first_step_is_continuous_in_apply_qfq(self) -> None:
+        steps = self._steps({"2024-01-03": 2.0})
+        frame = pd.DataFrame(
+            {
+                "trade_date": pd.to_datetime(["2024-01-02", "2024-01-03", "2024-01-04"]),
+                "open": [10.0, 10.0, 10.0],
+                "high": [10.0, 10.0, 10.0],
+                "low": [10.0, 10.0, 10.0],
+                "close": [10.0, 10.0, 10.0],
+                "pre_close": [10.0, 10.0, 10.0],
+            }
+        )
+        out = factor.apply_qfq(frame, steps)
+        assert list(out["close"]) == pytest.approx([10.0, 10.0, 10.0])
+        assert float(out["close"].pct_change().abs().max()) < 1e-12
+        assert out.attrs["factor_last"] == pytest.approx(2.0)
+
+    def test_unit_first_step_still_means_one(self) -> None:
+        steps = self._steps({"2024-01-02": 1.0, "2024-01-04": 1.02})
+        got = factor.factor_for(["2023-12-29", "2024-01-02", "2024-01-04"], steps)
+        assert list(got) == pytest.approx([1.0, 1.0, 1.02])
+
+    def test_no_steps_means_one(self) -> None:
+        got = factor.factor_for(["2024-01-02", "2024-01-03"], None)
+        assert list(got) == pytest.approx([1.0, 1.0])
+        full = factor.factor_for(["2024-01-02"], self._steps({"2024-01-02": 1.0}))
+        assert float(np.max(full)) == pytest.approx(1.0)
 
 
 def test_steps_table_is_queryable_with_select(engine: Engine) -> None:
