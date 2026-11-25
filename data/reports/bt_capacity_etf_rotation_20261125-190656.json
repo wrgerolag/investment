@@ -1,0 +1,55 @@
+{
+  "policy": "etf_rotation",
+  "start": "2018-01-02",
+  "end": "2026-11-24",
+  "rows": [
+    {
+      "cash": 1000000.0,
+      "run_id": "8624ca0b028141d5a9d5691760722452",
+      "final_equity": 1251422.7,
+      "total_return": 0.251423,
+      "cagr": 0.026549,
+      "volatility": 0.179257,
+      "sharpe": 0.2359,
+      "max_drawdown": -0.402238,
+      "days": 2157,
+      "n_trades": 896,
+      "n_rejected": 11,
+      "total_fee": 16982.18,
+      "fee_bps": 158.87,
+      "return_delta_vs_base": 0.0
+    },
+    {
+      "cash": 10000000.0,
+      "run_id": "3c245889b9e0491da1e7e9636966922f",
+      "final_equity": 15241860.57,
+      "total_return": 0.524186,
+      "cagr": 0.050471,
+      "volatility": 0.163008,
+      "sharpe": 0.3837,
+      "max_drawdown": -0.315005,
+      "days": 2157,
+      "n_trades": 948,
+      "n_rejected": 2,
+      "total_fee": 155107.24,
+      "fee_bps": 124.86,
+      "return_delta_vs_base": 0.272763
+    },
+    {
+      "cash": 100000000.0,
+      "run_id": "886ff9fa2ee348ee9b5e09f7d6f042c4",
+      "final_equity": 115248524.39,
+      "total_return": 0.152485,
+      "cagr": 0.016719,
+      "volatility": 0.121288,
+      "sharpe": 0.1974,
+      "max_drawdown": -0.306692,
+      "days": 2157,
+      "n_trades": 848,
+      "n_rejected": 1,
+      "total_fee": 682924.36,
+      "fee_bps": 67.2,
+      "return_delta_vs_base": -0.098938
+    }
+  ]
+}

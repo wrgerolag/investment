@@ -1,0 +1,140 @@
+{
+  "policy": "stock_momentum",
+  "start": "2023-01-03",
+  "end": "2026-11-24",
+  "select": "sharpe",
+  "rows": [
+    {
+      "combo": {
+        "top_k": 20,
+        "mom_window": 126
+      },
+      "params": {
+        "top_k": 20,
+        "mom_window": 126
+      },
+      "run_id": "322ce12e22da43f9a985af3de1258c62",
+      "final_equity": 510370.2,
+      "total_return": -0.48963,
+      "cagr": -0.164677,
+      "volatility": 0.272855,
+      "sharpe": -0.5238,
+      "max_drawdown": -0.526161,
+      "days": 942,
+      "n_trades": 1135,
+      "n_rejected": 61,
+      "total_fee": 14652.99,
+      "fee_bps": 204.42
+    },
+    {
+      "combo": {
+        "top_k": 20,
+        "mom_window": 252
+      },
+      "params": {
+        "top_k": 20,
+        "mom_window": 252
+      },
+      "run_id": "adff63968b344eecbbec8efd2d994404",
+      "final_equity": 531504.76,
+      "total_return": -0.468495,
+      "cagr": -0.15556,
+      "volatility": 0.26415,
+      "sharpe": -0.5087,
+      "max_drawdown": -0.491817,
+      "days": 942,
+      "n_trades": 850,
+      "n_rejected": 148,
+      "total_fee": 10823.17,
+      "fee_bps": 154.32
+    },
+    {
+      "combo": {
+        "top_k": 30,
+        "mom_window": 126
+      },
+      "params": {
+        "top_k": 30,
+        "mom_window": 126
+      },
+      "run_id": "389cd06a1aa840ddb85ee1dbc6b771a5",
+      "final_equity": 502910.66,
+      "total_return": -0.497089,
+      "cagr": -0.16796,
+      "volatility": 0.291607,
+      "sharpe": -0.4852,
+      "max_drawdown": -0.558053,
+      "days": 942,
+      "n_trades": 1612,
+      "n_rejected": 140,
+      "total_fee": 18338.02,
+      "fee_bps": 265.41
+    },
+    {
+      "combo": {
+        "top_k": 30,
+        "mom_window": 252
+      },
+      "params": {
+        "top_k": 30,
+        "mom_window": 252
+      },
+      "run_id": "5b8b0eb0fd1245f7bad99527fda01984",
+      "final_equity": 496267.37,
+      "total_return": -0.503733,
+      "cagr": -0.170915,
+      "volatility": 0.276364,
+      "sharpe": -0.5405,
+      "max_drawdown": -0.529254,
+      "days": 942,
+      "n_trades": 1310,
+      "n_rejected": 217,
+      "total_fee": 14462.37,
+      "fee_bps": 209.37
+    },
+    {
+      "combo": {
+        "top_k": 50,
+        "mom_window": 126
+      },
+      "params": {
+        "top_k": 50,
+        "mom_window": 126
+      },
+      "run_id": "03a5deccfdd948cb8c8e471dcb0d5633",
+      "final_equity": 524750.1,
+      "total_return": -0.47525,
+      "cagr": -0.158444,
+      "volatility": 0.285105,
+      "sharpe": -0.4623,
+      "max_drawdown": -0.554801,
+      "days": 942,
+      "n_trades": 2445,
+      "n_rejected": 246,
+      "total_fee": 23589.34,
+      "fee_bps": 305.61
+    },
+    {
+      "combo": {
+        "top_k": 50,
+        "mom_window": 252
+      },
+      "params": {
+        "top_k": 50,
+        "mom_window": 252
+      },
+      "run_id": "9da1d7b405b045428439c8d96f166343",
+      "final_equity": 548666.12,
+      "total_return": -0.451334,
+      "cagr": -0.148351,
+      "volatility": 0.24377,
+      "sharpe": -0.5371,
+      "max_drawdown": -0.480733,
+      "days": 942,
+      "n_trades": 2038,
+      "n_rejected": 399,
+      "total_fee": 18663.62,
+      "fee_bps": 255.05
+    }
+  ]
+}

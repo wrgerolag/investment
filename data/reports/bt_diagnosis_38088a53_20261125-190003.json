@@ -1,0 +1,4164 @@
+{
+  "generated_at": "2026-11-25T19:00:01",
+  "meta": {
+    "run_id": "38088a53eba44240bc4b0c0b0bb88b3b",
+    "name": "stock-mom-3y",
+    "policy": "stock_momentum",
+    "params": {
+      "top_k": 30
+    },
+    "start_date": "2023-01-03",
+    "end_date": "2026-11-24",
+    "cash_start": 1000000.0,
+    "benchmark": "510300",
+    "code_version": "0.1.0"
+  },
+  "panel": {
+    "dates": 985,
+    "codes": 5974,
+    "by_asset_type": {
+      "stock": 5974
+    },
+    "start": "2023-01-03",
+    "end": "2027-01-22"
+  },
+  "metrics": {
+    "start": "2023-01-03",
+    "end": "2026-11-24",
+    "days": 942,
+    "years": 3.738,
+    "cash_start": 1000000.0,
+    "equity_final": 496267.367531,
+    "total_return": -0.503732632469,
+    "cagr": -0.17091490146557176,
+    "volatility": 0.2763642441644269,
+    "sharpe": -0.5405325640584129,
+    "sortino": -0.8106369143020619,
+    "max_drawdown": -0.5292542026047455,
+    "calmar": -0.3229353694772895,
+    "monthly_win_rate": 0.43478260869565216,
+    "n_months": 46,
+    "turnover_annual": 10.042422612226353,
+    "avg_positions": 25.266738660907127,
+    "avg_exposure": 0.86876805486317,
+    "n_orders": 1527,
+    "n_filled": 1310,
+    "n_rejected": 217,
+    "n_buy": 724,
+    "n_sell": 586,
+    "gross_amount": 25930183.350399002,
+    "total_fee": 14462.368781,
+    "fee_bps": 209.37397565644707,
+    "fee_bps_turnover": 5.577426347344922,
+    "avg_trade_amount": 19794.033091907637,
+    "avg_holding_days": 52.94,
+    "median_holding_days": 45.5,
+    "n_closed_lots": 784,
+    "yearly": {
+      "2023": -0.283152646773,
+      "2024": -0.1632256760832983,
+      "2025": 0.09650881384483068,
+      "2026": -0.24548381501600747
+    },
+    "benchmark": {
+      "total_return": 0.11152800000000007,
+      "cagr": 0.028689815558607945,
+      "volatility": 0.17524556080150067,
+      "beta": 0.9721318161811396,
+      "alpha": -0.19180087216326688,
+      "correlation": 0.6164393147699887,
+      "tracking_error": 0.21766467059503497,
+      "information_ratio": -0.8867623913065371,
+      "excess_return": -0.6152606324690001,
+      "yearly": {
+        "2023": -0.10005600000000003,
+        "2024": 0.17407527579493842,
+        "2025": 0.20841243912087992,
+        "2026": -0.1294498559301258
+      },
+      "start": "2023-01-03",
+      "end": "2026-11-24"
+    }
+  },
+  "exposure": {
+    "avg_exposure": 0.8687680548631689,
+    "full_in_share": 0.6125265392781316,
+    "empty_share": 0.016985138004246284,
+    "by_year": [
+      {
+        "year": 2023,
+        "return": -0.283152646773,
+        "avg_exposure": 0.8873460963684568,
+        "min_exposure": 0.0,
+        "max_exposure": 0.9901391137742478
+      },
+      {
+        "year": 2024,
+        "return": -0.14564834518951386,
+        "avg_exposure": 0.9503563976191777,
+        "min_exposure": 0.7286260494150621,
+        "max_exposure": 0.9963951085598072
+      },
+      {
+        "year": 2025,
+        "return": 0.09959348632436416,
+        "avg_exposure": 0.9164377614180655,
+        "min_exposure": 0.8592589723900348,
+        "max_exposure": 0.9952029403915981
+      },
+      {
+        "year": 2026,
+        "return": -0.24872359663244215,
+        "avg_exposure": 0.7021447819139888,
+        "min_exposure": 0.4224881259613601,
+        "max_exposure": 0.8707696134674446
+      }
+    ],
+    "max_drawdown": -0.5292542026047455,
+    "mdd_peak": "2023-02-14",
+    "mdd_trough": "2026-11-20",
+    "mdd_peak_equity": 1014501.62
+  },
+  "regime": {
+    "total_days": 942,
+    "rows": [
+      {
+        "regime": "no_rebalance",
+        "days": 895,
+        "share": 0.9501061571125266,
+        "avg_gross": 0.0,
+        "avg_targets": 0.0,
+        "avg_fills": 1.4636871508379887,
+        "turnover": 36.771357
+      },
+      {
+        "regime": "normal",
+        "days": 47,
+        "share": 0.049893842887473464,
+        "avg_gross": 0.9809655731914894,
+        "avg_targets": 27.0,
+        "avg_fills": 0.0,
+        "turnover": 0.0
+      }
+    ]
+  },
+  "orders": {
+    "n_orders": 1527,
+    "n_filled": 1310,
+    "n_rejected": 217,
+    "by_status": {
+      "filled": 1310,
+      "below_lot": 215,
+      "dropped": 1,
+      "limit_up": 1
+    },
+    "by_side": {
+      "buy": 724,
+      "sell": 586
+    },
+    "rejected_by_reason": {
+      "rebalance": 217
+    },
+    "below_lot_share": 0.14079895219384414,
+    "fill_share": 0.8578912901113294
+  },
+  "costs": {
+    "amount": 25930183.350399002,
+    "commission": 6550.412083,
+    "stamp_tax": 7652.654861000001,
+    "transfer_fee": 259.301847,
+    "slippage_cost": 25029.207913,
+    "total_fee": 14462.368781000001,
+    "embedded_total": 39491.576694,
+    "fee_bps_of_amount": 5.577426347344922,
+    "slippage_bps_of_amount": 9.652537961176762,
+    "all_in_bps_of_amount": 15.229964308521684
+  },
+  "cost_by_year": [
+    {
+      "year": 2023,
+      "n_fills": 358,
+      "amount": 9253126.559876,
+      "total_fee": 5344.929683,
+      "slippage_cost": 10445.422197,
+      "embedded_bps": 17.064882640286292
+    },
+    {
+      "year": 2024,
+      "n_fills": 375,
+      "amount": 6969207.069441,
+      "total_fee": 3716.1289479999996,
+      "slippage_cost": 6864.314134,
+      "embedded_bps": 15.181702848798633
+    },
+    {
+      "year": 2025,
+      "n_fills": 339,
+      "amount": 5683663.795273,
+      "total_fee": 3144.077009,
+      "slippage_cost": 4797.000904,
+      "embedded_bps": 13.971758708888535
+    },
+    {
+      "year": 2026,
+      "n_fills": 238,
+      "amount": 4024185.925809,
+      "total_fee": 2257.233141,
+      "slippage_cost": 2922.4706779999997,
+      "embedded_bps": 12.871432668605392
+    }
+  ],
+  "execution": {
+    "buy": {
+      "n": 724,
+      "mean_bps": 8.3287262264141,
+      "median_bps": 5.000136791978305,
+      "p90_bps": 19.999835915452067,
+      "p10_bps": 4.999895018344747
+    },
+    "sell": {
+      "n": 586,
+      "mean_bps": -9.291803816455221,
+      "median_bps": -9.999848948054613,
+      "p90_bps": -4.999926527679555,
+      "p10_bps": -19.999925143838748
+    },
+    "by_year": [
+      {
+        "year": 2023,
+        "side": "buy",
+        "n": 215,
+        "mean_bps": 9.651162930683444
+      },
+      {
+        "year": 2023,
+        "side": "sell",
+        "n": 143,
+        "mean_bps": -11.153840685347989
+      },
+      {
+        "year": 2024,
+        "side": "buy",
+        "n": 196,
+        "mean_bps": 8.85203787342665
+      },
+      {
+        "year": 2024,
+        "side": "sell",
+        "n": 179,
+        "mean_bps": -9.804446799514958
+      },
+      {
+        "year": 2025,
+        "side": "buy",
+        "n": 183,
+        "mean_bps": 7.650277965021557
+      },
+      {
+        "year": 2025,
+        "side": "sell",
+        "n": 156,
+        "mean_bps": -8.14103246178257
+      },
+      {
+        "year": 2026,
+        "side": "buy",
+        "n": 130,
+        "mean_bps": 6.307672823356151
+      },
+      {
+        "year": 2026,
+        "side": "sell",
+        "n": 108,
+        "mean_bps": -7.638896085988329
+      }
+    ]
+  },
+  "attribution": {
+    "trades": [
+      {
+        "code": "300427",
+        "asset_type": "stock",
+        "pnl": -19432.63,
+        "n_lots": 1,
+        "bought": 50071.94,
+        "sold": 30675.29,
+        "avg_hold_days": 33.0
+      },
+      {
+        "code": "000721",
+        "asset_type": "stock",
+        "pnl": -18105.43,
+        "n_lots": 7,
+        "bought": 78473.79,
+        "sold": 60425.51,
+        "avg_hold_days": 95.4
+      },
+      {
+        "code": "603000",
+        "asset_type": "stock",
+        "pnl": -16377.37,
+        "n_lots": 4,
+        "bought": 43572.32,
+        "sold": 27213.83,
+        "avg_hold_days": 84.2
+      },
+      {
+        "code": "002866",
+        "asset_type": "stock",
+        "pnl": -16105.93,
+        "n_lots": 4,
+        "bought": 55649.57,
+        "sold": 39588.63,
+        "avg_hold_days": 74.8
+      },
+      {
+        "code": "001309",
+        "asset_type": "stock",
+        "pnl": -15497.55,
+        "n_lots": 4,
+        "bought": 114888.58,
+        "sold": 78050.15,
+        "avg_hold_days": 45.2
+      },
+      {
+        "code": "300561",
+        "asset_type": "stock",
+        "pnl": -14943.3,
+        "n_lots": 3,
+        "bought": 20895.84,
+        "sold": 5960.58,
+        "avg_hold_days": 74.3
+      },
+      {
+        "code": "603007",
+        "asset_type": "stock",
+        "pnl": -13891.59,
+        "n_lots": 2,
+        "bought": 30102.07,
+        "sold": 16223.76,
+        "avg_hold_days": 59.0
+      },
+      {
+        "code": "002150",
+        "asset_type": "stock",
+        "pnl": -13675.75,
+        "n_lots": 4,
+        "bought": 53055.07,
+        "sold": 39424.13,
+        "avg_hold_days": 112.8
+      },
+      {
+        "code": "603178",
+        "asset_type": "stock",
+        "pnl": -13232.45,
+        "n_lots": 5,
+        "bought": 38368.67,
+        "sold": 25154.06,
+        "avg_hold_days": 133.0
+      },
+      {
+        "code": "002868",
+        "asset_type": "stock",
+        "pnl": -12575.64,
+        "n_lots": 4,
+        "bought": 56717.45,
+        "sold": 44191.44,
+        "avg_hold_days": 106.8
+      },
+      {
+        "code": "001203",
+        "asset_type": "stock",
+        "pnl": -12397.82,
+        "n_lots": 2,
+        "bought": 33791.19,
+        "sold": 21409.29,
+        "avg_hold_days": 43.0
+      },
+      {
+        "code": "603196",
+        "asset_type": "stock",
+        "pnl": -11859.88,
+        "n_lots": 4,
+        "bought": 43199.98,
+        "sold": 31361.09,
+        "avg_hold_days": 81.2
+      },
+      {
+        "code": "603083",
+        "asset_type": "stock",
+        "pnl": -11700.27,
+        "n_lots": 8,
+        "bought": 68906.39,
+        "sold": 57255.32,
+        "avg_hold_days": 114.8
+      },
+      {
+        "code": "300799",
+        "asset_type": "stock",
+        "pnl": -11672.06,
+        "n_lots": 2,
+        "bought": 42181.19,
+        "sold": 30534.71,
+        "avg_hold_days": 118.0
+      },
+      {
+        "code": "600766",
+        "asset_type": "stock",
+        "pnl": -11361.5,
+        "n_lots": 3,
+        "bought": 41839.51,
+        "sold": 30518.84,
+        "avg_hold_days": 69.0
+      },
+      {
+        "code": "601858",
+        "asset_type": "stock",
+        "pnl": -11223.91,
+        "n_lots": 4,
+        "bought": 37585.28,
+        "sold": 26379.82,
+        "avg_hold_days": 168.0
+      },
+      {
+        "code": "001267",
+        "asset_type": "stock",
+        "pnl": -11038.46,
+        "n_lots": 2,
+        "bought": 48584.91,
+        "sold": 37575.62,
+        "avg_hold_days": 29.5
+      },
+      {
+        "code": "302132",
+        "asset_type": "stock",
+        "pnl": -10377.31,
+        "n_lots": 9,
+        "bought": 84426.09,
+        "sold": 74111.57,
+        "avg_hold_days": 221.3
+      },
+      {
+        "code": "300025",
+        "asset_type": "stock",
+        "pnl": -10361.2,
+        "n_lots": 3,
+        "bought": 66179.57,
+        "sold": 55878.07,
+        "avg_hold_days": 38.7
+      },
+      {
+        "code": "603556",
+        "asset_type": "stock",
+        "pnl": -10260.45,
+        "n_lots": 2,
+        "bought": 55743.06,
+        "sold": 45515.82,
+        "avg_hold_days": 41.5
+      },
+      {
+        "code": "603778",
+        "asset_type": "stock",
+        "pnl": -10238.67,
+        "n_lots": 2,
+        "bought": 22521.25,
+        "sold": 12293.85,
+        "avg_hold_days": 43.0
+      },
+      {
+        "code": "603918",
+        "asset_type": "stock",
+        "pnl": -10060.64,
+        "n_lots": 4,
+        "bought": 63720.32,
+        "sold": 53708.57,
+        "avg_hold_days": 50.8
+      },
+      {
+        "code": "601900",
+        "asset_type": "stock",
+        "pnl": -9697.03,
+        "n_lots": 3,
+        "bought": 55091.62,
+        "sold": 45439.27,
+        "avg_hold_days": 37.7
+      },
+      {
+        "code": "002969",
+        "asset_type": "stock",
+        "pnl": -9660.5,
+        "n_lots": 3,
+        "bought": 26352.44,
+        "sold": 16705.46,
+        "avg_hold_days": 67.7
+      },
+      {
+        "code": "688308",
+        "asset_type": "stock",
+        "pnl": -9075.85,
+        "n_lots": 1,
+        "bought": 18862.95,
+        "sold": 9797.1,
+        "avg_hold_days": 62.0
+      },
+      {
+        "code": "600818",
+        "asset_type": "stock",
+        "pnl": -8865.57,
+        "n_lots": 1,
+        "bought": 40898.24,
+        "sold": 32070.06,
+        "avg_hold_days": 61.0
+      },
+      {
+        "code": "002517",
+        "asset_type": "stock",
+        "pnl": -8772.27,
+        "n_lots": 3,
+        "bought": 66713.39,
+        "sold": 57995.79,
+        "avg_hold_days": 52.0
+      },
+      {
+        "code": "688248",
+        "asset_type": "stock",
+        "pnl": -8569.5,
+        "n_lots": 3,
+        "bought": 39050.93,
+        "sold": 30517.25,
+        "avg_hold_days": 59.7
+      },
+      {
+        "code": "300418",
+        "asset_type": "stock",
+        "pnl": -8543.16,
+        "n_lots": 3,
+        "bought": 26907.12,
+        "sold": 18387.53,
+        "avg_hold_days": 59.7
+      },
+      {
+        "code": "688195",
+        "asset_type": "stock",
+        "pnl": -8512.29,
+        "n_lots": 1,
+        "bought": 19122.56,
+        "sold": 10620.69,
+        "avg_hold_days": 33.0
+      },
+      {
+        "code": "002855",
+        "asset_type": "stock",
+        "pnl": -8503.35,
+        "n_lots": 5,
+        "bought": 33659.07,
+        "sold": 25173.55,
+        "avg_hold_days": 108.0
+      },
+      {
+        "code": "300345",
+        "asset_type": "stock",
+        "pnl": -7938.84,
+        "n_lots": 1,
+        "bought": 49825.45,
+        "sold": 41933.96,
+        "avg_hold_days": 61.0
+      },
+      {
+        "code": "002892",
+        "asset_type": "stock",
+        "pnl": -7858.17,
+        "n_lots": 1,
+        "bought": 27306.43,
+        "sold": 19463.19,
+        "avg_hold_days": 30.0
+      },
+      {
+        "code": "002865",
+        "asset_type": "stock",
+        "pnl": -7773.02,
+        "n_lots": 2,
+        "bought": 36706.36,
+        "sold": 28967.61,
+        "avg_hold_days": 47.5
+      },
+      {
+        "code": "300678",
+        "asset_type": "stock",
+        "pnl": -7765.45,
+        "n_lots": 5,
+        "bought": 38390.57,
+        "sold": 30645.75,
+        "avg_hold_days": 89.4
+      },
+      {
+        "code": "002761",
+        "asset_type": "stock",
+        "pnl": -7694.88,
+        "n_lots": 1,
+        "bought": 48175.06,
+        "sold": 40526.11,
+        "avg_hold_days": 33.0
+      },
+      {
+        "code": "002693",
+        "asset_type": "stock",
+        "pnl": -7535.85,
+        "n_lots": 2,
+        "bought": 18841.42,
+        "sold": 11316.34,
+        "avg_hold_days": 46.5
+      },
+      {
+        "code": "600129",
+        "asset_type": "stock",
+        "pnl": -7523.17,
+        "n_lots": 1,
+        "bought": 41088.69,
+        "sold": 33604.46,
+        "avg_hold_days": 29.0
+      },
+      {
+        "code": "002401",
+        "asset_type": "stock",
+        "pnl": -7518.27,
+        "n_lots": 2,
+        "bought": 59178.18,
+        "sold": 51708.4,
+        "avg_hold_days": 26.0
+      },
+      {
+        "code": "603119",
+        "asset_type": "stock",
+        "pnl": -7472.81,
+        "n_lots": 2,
+        "bought": 24586.41,
+        "sold": 17127.34,
+        "avg_hold_days": 161.5
+      },
+      {
+        "code": "300300",
+        "asset_type": "stock",
+        "pnl": -7470.56,
+        "n_lots": 2,
+        "bought": 33170.58,
+        "sold": 25723.13,
+        "avg_hold_days": 44.5
+      },
+      {
+        "code": "688631",
+        "asset_type": "stock",
+        "pnl": -7245.82,
+        "n_lots": 2,
+        "bought": 31058.26,
+        "sold": 23829.6,
+        "avg_hold_days": 49.5
+      },
+      {
+        "code": "300042",
+        "asset_type": "stock",
+        "pnl": -7183.74,
+        "n_lots": 2,
+        "bought": 49643.0,
+        "sold": 42490.93,
+        "avg_hold_days": 34.0
+      },
+      {
+        "code": "003018",
+        "asset_type": "stock",
+        "pnl": -6970.8,
+        "n_lots": 1,
+        "bought": 37719.93,
+        "sold": 9895.05,
+        "avg_hold_days": 63.0
+      },
+      {
+        "code": "688310",
+        "asset_type": "stock",
+        "pnl": -6928.21,
+        "n_lots": 1,
+        "bought": 35683.63,
+        "sold": 28775.09,
+        "avg_hold_days": 32.0
+      },
+      {
+        "code": "003021",
+        "asset_type": "stock",
+        "pnl": -6894.81,
+        "n_lots": 1,
+        "bought": 31844.81,
+        "sold": 24980.23,
+        "avg_hold_days": 29.0
+      },
+      {
+        "code": "300700",
+        "asset_type": "stock",
+        "pnl": -6811.83,
+        "n_lots": 2,
+        "bought": 48051.46,
+        "sold": 41286.33,
+        "avg_hold_days": 47.0
+      },
+      {
+        "code": "601918",
+        "asset_type": "stock",
+        "pnl": -6743.23,
+        "n_lots": 2,
+        "bought": 33865.94,
+        "sold": 27141.55,
+        "avg_hold_days": 105.5
+      },
+      {
+        "code": "300972",
+        "asset_type": "stock",
+        "pnl": -6740.25,
+        "n_lots": 6,
+        "bought": 67257.82,
+        "sold": 60568.45,
+        "avg_hold_days": 133.5
+      },
+      {
+        "code": "002975",
+        "asset_type": "stock",
+        "pnl": -6736.44,
+        "n_lots": 1,
+        "bought": 14065.03,
+        "sold": 7337.33,
+        "avg_hold_days": 33.0
+      },
+      {
+        "code": "002565",
+        "asset_type": "stock",
+        "pnl": -6633.07,
+        "n_lots": 3,
+        "bought": 40227.1,
+        "sold": 33621.18,
+        "avg_hold_days": 47.7
+      },
+      {
+        "code": "002177",
+        "asset_type": "stock",
+        "pnl": -6587.77,
+        "n_lots": 1,
+        "bought": 29331.16,
+        "sold": 22760.0,
+        "avg_hold_days": 38.0
+      },
+      {
+        "code": "002229",
+        "asset_type": "stock",
+        "pnl": -6559.41,
+        "n_lots": 7,
+        "bought": 41061.52,
+        "sold": 34534.72,
+        "avg_hold_days": 173.7
+      },
+      {
+        "code": "002008",
+        "asset_type": "stock",
+        "pnl": -6519.93,
+        "n_lots": 1,
+        "bought": 14907.45,
+        "sold": 8396.8,
+        "avg_hold_days": 33.0
+      },
+      {
+        "code": "002602",
+        "asset_type": "stock",
+        "pnl": -6407.53,
+        "n_lots": 5,
+        "bought": 43339.21,
+        "sold": 36965.53,
+        "avg_hold_days": 115.6
+      },
+      {
+        "code": "601567",
+        "asset_type": "stock",
+        "pnl": -6389.61,
+        "n_lots": 5,
+        "bought": 72291.79,
+        "sold": 65955.82,
+        "avg_hold_days": 57.8
+      },
+      {
+        "code": "300624",
+        "asset_type": "stock",
+        "pnl": -6275.45,
+        "n_lots": 6,
+        "bought": 65824.39,
+        "sold": 59594.33,
+        "avg_hold_days": 60.2
+      },
+      {
+        "code": "688183",
+        "asset_type": "stock",
+        "pnl": -6233.44,
+        "n_lots": 1,
+        "bought": 24604.95,
+        "sold": 18385.89,
+        "avg_hold_days": 90.0
+      },
+      {
+        "code": "000890",
+        "asset_type": "stock",
+        "pnl": -6183.01,
+        "n_lots": 1,
+        "bought": 18705.35,
+        "sold": 12533.73,
+        "avg_hold_days": 26.0
+      },
+      {
+        "code": "600312",
+        "asset_type": "stock",
+        "pnl": -6155.38,
+        "n_lots": 1,
+        "bought": 30616.43,
+        "sold": 24478.54,
+        "avg_hold_days": 24.0
+      },
+      {
+        "code": "000510",
+        "asset_type": "stock",
+        "pnl": -6125.48,
+        "n_lots": 2,
+        "bought": 21625.81,
+        "sold": 15513.24,
+        "avg_hold_days": 50.0
+      },
+      {
+        "code": "000779",
+        "asset_type": "stock",
+        "pnl": -6062.6,
+        "n_lots": 1,
+        "bought": 24385.1,
+        "sold": 18336.85,
+        "avg_hold_days": 29.0
+      },
+      {
+        "code": "002919",
+        "asset_type": "stock",
+        "pnl": -6010.12,
+        "n_lots": 2,
+        "bought": 38948.89,
+        "sold": 32960.58,
+        "avg_hold_days": 53.5
+      },
+      {
+        "code": "301225",
+        "asset_type": "stock",
+        "pnl": -5829.56,
+        "n_lots": 2,
+        "bought": 20101.16,
+        "sold": 14283.88,
+        "avg_hold_days": 44.0
+      },
+      {
+        "code": "300735",
+        "asset_type": "stock",
+        "pnl": -5812.14,
+        "n_lots": 2,
+        "bought": 22150.87,
+        "sold": 16352.07,
+        "avg_hold_days": 45.5
+      },
+      {
+        "code": "603688",
+        "asset_type": "stock",
+        "pnl": -5783.04,
+        "n_lots": 2,
+        "bought": 40807.49,
+        "sold": 35064.87,
+        "avg_hold_days": 47.5
+      },
+      {
+        "code": "605389",
+        "asset_type": "stock",
+        "pnl": -5778.5,
+        "n_lots": 1,
+        "bought": 43004.98,
+        "sold": 37269.12,
+        "avg_hold_days": 33.0
+      },
+      {
+        "code": "600239",
+        "asset_type": "stock",
+        "pnl": -5687.16,
+        "n_lots": 1,
+        "bought": 29773.74,
+        "sold": 24103.87,
+        "avg_hold_days": 38.0
+      },
+      {
+        "code": "000550",
+        "asset_type": "stock",
+        "pnl": -5684.61,
+        "n_lots": 1,
+        "bought": 15847.73,
+        "sold": 10173.31,
+        "avg_hold_days": 32.0
+      },
+      {
+        "code": "000536",
+        "asset_type": "stock",
+        "pnl": -5658.29,
+        "n_lots": 1,
+        "bought": 22511.25,
+        "sold": 16866.56,
+        "avg_hold_days": 23.0
+      },
+      {
+        "code": "600996",
+        "asset_type": "stock",
+        "pnl": -5609.95,
+        "n_lots": 2,
+        "bought": 37893.94,
+        "sold": 32326.64,
+        "avg_hold_days": 44.5
+      },
+      {
+        "code": "002141",
+        "asset_type": "stock",
+        "pnl": -5585.0,
+        "n_lots": 2,
+        "bought": 58050.99,
+        "sold": 52502.77,
+        "avg_hold_days": 48.5
+      },
+      {
+        "code": "603115",
+        "asset_type": "stock",
+        "pnl": -5480.98,
+        "n_lots": 1,
+        "bought": 12256.12,
+        "sold": 6783.61,
+        "avg_hold_days": 33.0
+      },
+      {
+        "code": "002094",
+        "asset_type": "stock",
+        "pnl": -5443.25,
+        "n_lots": 4,
+        "bought": 35033.51,
+        "sold": 29610.36,
+        "avg_hold_days": 83.8
+      },
+      {
+        "code": "688256",
+        "asset_type": "stock",
+        "pnl": -5426.79,
+        "n_lots": 1,
+        "bought": 16404.36,
+        "sold": 10993.67,
+        "avg_hold_days": 89.0
+      },
+      {
+        "code": "600206",
+        "asset_type": "stock",
+        "pnl": -5293.39,
+        "n_lots": 1,
+        "bought": 22336.21,
+        "sold": 17056.52,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "600178",
+        "asset_type": "stock",
+        "pnl": -5256.15,
+        "n_lots": 1,
+        "bought": 19448.28,
+        "sold": 14204.37,
+        "avg_hold_days": 30.0
+      },
+      {
+        "code": "003816",
+        "asset_type": "stock",
+        "pnl": -5239.69,
+        "n_lots": 2,
+        "bought": 61124.59,
+        "sold": 55923.42,
+        "avg_hold_days": 28.0
+      },
+      {
+        "code": "600589",
+        "asset_type": "stock",
+        "pnl": -5213.32,
+        "n_lots": 2,
+        "bought": 32899.67,
+        "sold": 27705.48,
+        "avg_hold_days": 45.5
+      },
+      {
+        "code": "600353",
+        "asset_type": "stock",
+        "pnl": -5203.74,
+        "n_lots": 1,
+        "bought": 49330.5,
+        "sold": 44176.38,
+        "avg_hold_days": 28.0
+      },
+      {
+        "code": "002521",
+        "asset_type": "stock",
+        "pnl": -5126.37,
+        "n_lots": 1,
+        "bought": 23233.6,
+        "sold": 18121.47,
+        "avg_hold_days": 59.0
+      },
+      {
+        "code": "000609",
+        "asset_type": "stock",
+        "pnl": -5014.34,
+        "n_lots": 2,
+        "bought": 56520.46,
+        "sold": 51542.41,
+        "avg_hold_days": 29.0
+      },
+      {
+        "code": "002165",
+        "asset_type": "stock",
+        "pnl": -5007.79,
+        "n_lots": 1,
+        "bought": 19682.99,
+        "sold": 14687.7,
+        "avg_hold_days": 56.0
+      },
+      {
+        "code": "000400",
+        "asset_type": "stock",
+        "pnl": -4893.73,
+        "n_lots": 1,
+        "bought": 32150.71,
+        "sold": 27275.88,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "002315",
+        "asset_type": "stock",
+        "pnl": -4864.64,
+        "n_lots": 1,
+        "bought": 28893.56,
+        "sold": 24046.18,
+        "avg_hold_days": 23.0
+      },
+      {
+        "code": "600550",
+        "asset_type": "stock",
+        "pnl": -4858.02,
+        "n_lots": 1,
+        "bought": 18489.24,
+        "sold": 13643.17,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "688608",
+        "asset_type": "stock",
+        "pnl": -4784.73,
+        "n_lots": 1,
+        "bought": 22405.54,
+        "sold": 17634.8,
+        "avg_hold_days": 56.0
+      },
+      {
+        "code": "300049",
+        "asset_type": "stock",
+        "pnl": -4784.31,
+        "n_lots": 3,
+        "bought": 61822.24,
+        "sold": 57094.14,
+        "avg_hold_days": 70.3
+      },
+      {
+        "code": "300781",
+        "asset_type": "stock",
+        "pnl": -4749.39,
+        "n_lots": 2,
+        "bought": 20567.33,
+        "sold": 15831.01,
+        "avg_hold_days": 46.5
+      },
+      {
+        "code": "601127",
+        "asset_type": "stock",
+        "pnl": -4746.26,
+        "n_lots": 2,
+        "bought": 27165.31,
+        "sold": 22435.49,
+        "avg_hold_days": 105.0
+      },
+      {
+        "code": "300492",
+        "asset_type": "stock",
+        "pnl": -4641.88,
+        "n_lots": 5,
+        "bought": 70524.88,
+        "sold": 65926.62,
+        "avg_hold_days": 63.8
+      },
+      {
+        "code": "603979",
+        "asset_type": "stock",
+        "pnl": -4514.15,
+        "n_lots": 1,
+        "bought": 29590.68,
+        "sold": 25094.33,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "000564",
+        "asset_type": "stock",
+        "pnl": -4483.65,
+        "n_lots": 1,
+        "bought": 18654.32,
+        "sold": 14182.91,
+        "avg_hold_days": 34.0
+      },
+      {
+        "code": "301217",
+        "asset_type": "stock",
+        "pnl": -4471.32,
+        "n_lots": 1,
+        "bought": 16596.23,
+        "sold": 12136.1,
+        "avg_hold_days": 62.0
+      },
+      {
+        "code": "002312",
+        "asset_type": "stock",
+        "pnl": -4402.19,
+        "n_lots": 1,
+        "bought": 19794.93,
+        "sold": 15405.6,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "002528",
+        "asset_type": "stock",
+        "pnl": -4324.21,
+        "n_lots": 1,
+        "bought": 17768.88,
+        "sold": 13463.26,
+        "avg_hold_days": 64.0
+      },
+      {
+        "code": "002402",
+        "asset_type": "stock",
+        "pnl": -4314.44,
+        "n_lots": 1,
+        "bought": 19882.93,
+        "sold": 15581.44,
+        "avg_hold_days": 63.0
+      },
+      {
+        "code": "002261",
+        "asset_type": "stock",
+        "pnl": -4309.18,
+        "n_lots": 2,
+        "bought": 29690.76,
+        "sold": 25399.53,
+        "avg_hold_days": 93.0
+      },
+      {
+        "code": "603728",
+        "asset_type": "stock",
+        "pnl": -4300.6,
+        "n_lots": 3,
+        "bought": 65046.95,
+        "sold": 60796.44,
+        "avg_hold_days": 64.0
+      },
+      {
+        "code": "301005",
+        "asset_type": "stock",
+        "pnl": -4265.88,
+        "n_lots": 2,
+        "bought": 24819.51,
+        "sold": 20569.12,
+        "avg_hold_days": 58.5
+      },
+      {
+        "code": "003032",
+        "asset_type": "stock",
+        "pnl": -4250.0,
+        "n_lots": 1,
+        "bought": 19593.79,
+        "sold": 15356.63,
+        "avg_hold_days": 37.0
+      },
+      {
+        "code": "605255",
+        "asset_type": "stock",
+        "pnl": -4226.22,
+        "n_lots": 2,
+        "bought": 22590.9,
+        "sold": 18379.06,
+        "avg_hold_days": 72.5
+      },
+      {
+        "code": "688258",
+        "asset_type": "stock",
+        "pnl": -4203.09,
+        "n_lots": 1,
+        "bought": 28498.22,
+        "sold": 24324.7,
+        "avg_hold_days": 29.0
+      },
+      {
+        "code": "600666",
+        "asset_type": "stock",
+        "pnl": -4184.36,
+        "n_lots": 1,
+        "bought": 32860.83,
+        "sold": 28710.46,
+        "avg_hold_days": 59.0
+      },
+      {
+        "code": "300377",
+        "asset_type": "stock",
+        "pnl": -4141.15,
+        "n_lots": 6,
+        "bought": 63106.54,
+        "sold": 59010.48,
+        "avg_hold_days": 51.7
+      },
+      {
+        "code": "300620",
+        "asset_type": "stock",
+        "pnl": -4116.87,
+        "n_lots": 1,
+        "bought": 18288.44,
+        "sold": 14190.91,
+        "avg_hold_days": 29.0
+      },
+      {
+        "code": "000158",
+        "asset_type": "stock",
+        "pnl": -4114.33,
+        "n_lots": 1,
+        "bought": 18072.07,
+        "sold": 13969.87,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "603701",
+        "asset_type": "stock",
+        "pnl": -4113.7,
+        "n_lots": 1,
+        "bought": 35849.8,
+        "sold": 31773.19,
+        "avg_hold_days": 33.0
+      },
+      {
+        "code": "301073",
+        "asset_type": "stock",
+        "pnl": -4092.65,
+        "n_lots": 2,
+        "bought": 37522.41,
+        "sold": 33468.56,
+        "avg_hold_days": 61.5
+      },
+      {
+        "code": "600843",
+        "asset_type": "stock",
+        "pnl": -4079.04,
+        "n_lots": 1,
+        "bought": 21290.64,
+        "sold": 17225.38,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "603122",
+        "asset_type": "stock",
+        "pnl": -4015.7,
+        "n_lots": 1,
+        "bought": 16388.19,
+        "sold": 12383.81,
+        "avg_hold_days": 28.0
+      },
+      {
+        "code": "688018",
+        "asset_type": "stock",
+        "pnl": -3998.6,
+        "n_lots": 2,
+        "bought": 25157.74,
+        "sold": 21179.94,
+        "avg_hold_days": 41.5
+      },
+      {
+        "code": "300757",
+        "asset_type": "stock",
+        "pnl": -3922.22,
+        "n_lots": 1,
+        "bought": 17051.98,
+        "sold": 13141.47,
+        "avg_hold_days": 90.0
+      },
+      {
+        "code": "600292",
+        "asset_type": "stock",
+        "pnl": -3916.43,
+        "n_lots": 1,
+        "bought": 20725.46,
+        "sold": 16822.6,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "688660",
+        "asset_type": "stock",
+        "pnl": -3882.62,
+        "n_lots": 2,
+        "bought": 17640.82,
+        "sold": 13770.22,
+        "avg_hold_days": 40.5
+      },
+      {
+        "code": "000973",
+        "asset_type": "stock",
+        "pnl": -3878.07,
+        "n_lots": 1,
+        "bought": 25735.77,
+        "sold": 21873.85,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "600186",
+        "asset_type": "stock",
+        "pnl": -3851.56,
+        "n_lots": 1,
+        "bought": 24360.55,
+        "sold": 20524.46,
+        "avg_hold_days": 62.0
+      },
+      {
+        "code": "300493",
+        "asset_type": "stock",
+        "pnl": -3808.12,
+        "n_lots": 2,
+        "bought": 15068.68,
+        "sold": 11271.31,
+        "avg_hold_days": 42.0
+      },
+      {
+        "code": "688382",
+        "asset_type": "stock",
+        "pnl": -3778.05,
+        "n_lots": 1,
+        "bought": 19264.63,
+        "sold": 15499.49,
+        "avg_hold_days": 38.0
+      },
+      {
+        "code": "300573",
+        "asset_type": "stock",
+        "pnl": -3757.82,
+        "n_lots": 3,
+        "bought": 63186.43,
+        "sold": 59468.95,
+        "avg_hold_days": 60.3
+      },
+      {
+        "code": "000657",
+        "asset_type": "stock",
+        "pnl": -3748.51,
+        "n_lots": 3,
+        "bought": 26118.89,
+        "sold": 22391.8,
+        "avg_hold_days": 197.7
+      },
+      {
+        "code": "600719",
+        "asset_type": "stock",
+        "pnl": -3727.07,
+        "n_lots": 1,
+        "bought": 15015.0,
+        "sold": 11298.69,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "002654",
+        "asset_type": "stock",
+        "pnl": -3643.69,
+        "n_lots": 3,
+        "bought": 52750.14,
+        "sold": 49141.51,
+        "avg_hold_days": 53.3
+      },
+      {
+        "code": "600654",
+        "asset_type": "stock",
+        "pnl": -3613.09,
+        "n_lots": 1,
+        "bought": 24630.31,
+        "sold": 21032.95,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "300765",
+        "asset_type": "stock",
+        "pnl": -3554.99,
+        "n_lots": 9,
+        "bought": 63425.85,
+        "sold": 59921.42,
+        "avg_hold_days": 122.6
+      },
+      {
+        "code": "603268",
+        "asset_type": "stock",
+        "pnl": -3550.35,
+        "n_lots": 1,
+        "bought": 34749.37,
+        "sold": 15704.28,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "002154",
+        "asset_type": "stock",
+        "pnl": -3527.34,
+        "n_lots": 1,
+        "bought": 40332.42,
+        "sold": 36828.86,
+        "avg_hold_days": 23.0
+      },
+      {
+        "code": "002128",
+        "asset_type": "stock",
+        "pnl": -3511.26,
+        "n_lots": 1,
+        "bought": 31223.12,
+        "sold": 27731.01,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "300085",
+        "asset_type": "stock",
+        "pnl": -3482.79,
+        "n_lots": 2,
+        "bought": 30654.32,
+        "sold": 27195.4,
+        "avg_hold_days": 76.5
+      },
+      {
+        "code": "002428",
+        "asset_type": "stock",
+        "pnl": -3422.15,
+        "n_lots": 1,
+        "bought": 17610.8,
+        "sold": 14200.9,
+        "avg_hold_days": 25.0
+      },
+      {
+        "code": "002583",
+        "asset_type": "stock",
+        "pnl": -3410.04,
+        "n_lots": 1,
+        "bought": 16208.1,
+        "sold": 12809.59,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "603958",
+        "asset_type": "stock",
+        "pnl": -3390.51,
+        "n_lots": 1,
+        "bought": 18209.1,
+        "sold": 14831.15,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "300401",
+        "asset_type": "stock",
+        "pnl": -3359.27,
+        "n_lots": 1,
+        "bought": 17656.5,
+        "sold": 14309.53,
+        "avg_hold_days": 32.0
+      },
+      {
+        "code": "000703",
+        "asset_type": "stock",
+        "pnl": -3323.6,
+        "n_lots": 1,
+        "bought": 24214.48,
+        "sold": 20906.54,
+        "avg_hold_days": 37.0
+      },
+      {
+        "code": "002549",
+        "asset_type": "stock",
+        "pnl": -3310.47,
+        "n_lots": 1,
+        "bought": 18805.44,
+        "sold": 15507.87,
+        "avg_hold_days": 28.0
+      },
+      {
+        "code": "603716",
+        "asset_type": "stock",
+        "pnl": -3285.34,
+        "n_lots": 1,
+        "bought": 13010.5,
+        "sold": 9735.13,
+        "avg_hold_days": 38.0
+      },
+      {
+        "code": "002759",
+        "asset_type": "stock",
+        "pnl": -3276.98,
+        "n_lots": 2,
+        "bought": 18065.03,
+        "sold": 14800.6,
+        "avg_hold_days": 42.0
+      },
+      {
+        "code": "600557",
+        "asset_type": "stock",
+        "pnl": -3225.17,
+        "n_lots": 1,
+        "bought": 40307.83,
+        "sold": 37125.16,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "603038",
+        "asset_type": "stock",
+        "pnl": -3155.97,
+        "n_lots": 1,
+        "bought": 17745.69,
+        "sold": 14602.17,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "600025",
+        "asset_type": "stock",
+        "pnl": -3150.09,
+        "n_lots": 1,
+        "bought": 28205.2,
+        "sold": 25072.9,
+        "avg_hold_days": 60.0
+      },
+      {
+        "code": "600611",
+        "asset_type": "stock",
+        "pnl": -3142.59,
+        "n_lots": 2,
+        "bought": 17648.38,
+        "sold": 14518.2,
+        "avg_hold_days": 77.0
+      },
+      {
+        "code": "600388",
+        "asset_type": "stock",
+        "pnl": -3090.46,
+        "n_lots": 1,
+        "bought": 49276.96,
+        "sold": 46238.2,
+        "avg_hold_days": 33.0
+      },
+      {
+        "code": "301292",
+        "asset_type": "stock",
+        "pnl": -3076.04,
+        "n_lots": 1,
+        "bought": 17310.65,
+        "sold": 14246.87,
+        "avg_hold_days": 26.0
+      },
+      {
+        "code": "000017",
+        "asset_type": "stock",
+        "pnl": -3062.34,
+        "n_lots": 1,
+        "bought": 18873.43,
+        "sold": 15824.16,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "002837",
+        "asset_type": "stock",
+        "pnl": -3050.85,
+        "n_lots": 2,
+        "bought": 43443.23,
+        "sold": 40422.99,
+        "avg_hold_days": 26.5
+      },
+      {
+        "code": "300913",
+        "asset_type": "stock",
+        "pnl": -3040.23,
+        "n_lots": 2,
+        "bought": 38108.88,
+        "sold": 35096.54,
+        "avg_hold_days": 27.0
+      },
+      {
+        "code": "000592",
+        "asset_type": "stock",
+        "pnl": -3038.98,
+        "n_lots": 2,
+        "bought": 19229.61,
+        "sold": 16203.89,
+        "avg_hold_days": 42.0
+      },
+      {
+        "code": "000958",
+        "asset_type": "stock",
+        "pnl": -3004.68,
+        "n_lots": 1,
+        "bought": 23797.04,
+        "sold": 20807.97,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "003004",
+        "asset_type": "stock",
+        "pnl": -2994.8,
+        "n_lots": 1,
+        "bought": 18018.0,
+        "sold": 15035.87,
+        "avg_hold_days": 25.0
+      },
+      {
+        "code": "000547",
+        "asset_type": "stock",
+        "pnl": -2977.93,
+        "n_lots": 1,
+        "bought": 19815.9,
+        "sold": 16851.57,
+        "avg_hold_days": 28.0
+      },
+      {
+        "code": "002077",
+        "asset_type": "stock",
+        "pnl": -2915.36,
+        "n_lots": 1,
+        "bought": 44891.85,
+        "sold": 42023.93,
+        "avg_hold_days": 59.0
+      },
+      {
+        "code": "603629",
+        "asset_type": "stock",
+        "pnl": -2912.87,
+        "n_lots": 1,
+        "bought": 13042.32,
+        "sold": 10139.62,
+        "avg_hold_days": 33.0
+      },
+      {
+        "code": "688221",
+        "asset_type": "stock",
+        "pnl": -2899.24,
+        "n_lots": 1,
+        "bought": 17208.6,
+        "sold": 14321.66,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "300803",
+        "asset_type": "stock",
+        "pnl": -2864.19,
+        "n_lots": 1,
+        "bought": 19691.45,
+        "sold": 16840.85,
+        "avg_hold_days": 28.0
+      },
+      {
+        "code": "300611",
+        "asset_type": "stock",
+        "pnl": -2749.58,
+        "n_lots": 1,
+        "bought": 11362.01,
+        "sold": 8621.82,
+        "avg_hold_days": 28.0
+      },
+      {
+        "code": "300255",
+        "asset_type": "stock",
+        "pnl": -2679.52,
+        "n_lots": 1,
+        "bought": 16038.01,
+        "sold": 13370.31,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "301035",
+        "asset_type": "stock",
+        "pnl": -2672.57,
+        "n_lots": 1,
+        "bought": 46339.18,
+        "sold": 43715.76,
+        "avg_hold_days": 28.0
+      },
+      {
+        "code": "300489",
+        "asset_type": "stock",
+        "pnl": -2648.05,
+        "n_lots": 1,
+        "bought": 13446.72,
+        "sold": 10809.18,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "600780",
+        "asset_type": "stock",
+        "pnl": -2607.38,
+        "n_lots": 1,
+        "bought": 45603.85,
+        "sold": 43044.95,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "601099",
+        "asset_type": "stock",
+        "pnl": -2563.97,
+        "n_lots": 1,
+        "bought": 33469.73,
+        "sold": 30926.53,
+        "avg_hold_days": 38.0
+      },
+      {
+        "code": "301396",
+        "asset_type": "stock",
+        "pnl": -2529.68,
+        "n_lots": 2,
+        "bought": 26513.62,
+        "sold": 24006.19,
+        "avg_hold_days": 29.5
+      },
+      {
+        "code": "300368",
+        "asset_type": "stock",
+        "pnl": -2528.97,
+        "n_lots": 1,
+        "bought": 17558.77,
+        "sold": 15042.48,
+        "avg_hold_days": 28.0
+      },
+      {
+        "code": "601921",
+        "asset_type": "stock",
+        "pnl": -2439.32,
+        "n_lots": 1,
+        "bought": 42605.0,
+        "sold": 40211.29,
+        "avg_hold_days": 28.0
+      },
+      {
+        "code": "688377",
+        "asset_type": "stock",
+        "pnl": -2416.43,
+        "n_lots": 1,
+        "bought": 48241.51,
+        "sold": 45876.41,
+        "avg_hold_days": 28.0
+      },
+      {
+        "code": "300857",
+        "asset_type": "stock",
+        "pnl": -2385.87,
+        "n_lots": 5,
+        "bought": 68767.2,
+        "sold": 66435.22,
+        "avg_hold_days": 62.6
+      },
+      {
+        "code": "002931",
+        "asset_type": "stock",
+        "pnl": -2353.47,
+        "n_lots": 1,
+        "bought": 16200.79,
+        "sold": 13859.38,
+        "avg_hold_days": 30.0
+      },
+      {
+        "code": "601398",
+        "asset_type": "stock",
+        "pnl": -2299.48,
+        "n_lots": 1,
+        "bought": 31792.04,
+        "sold": 29512.61,
+        "avg_hold_days": 24.0
+      },
+      {
+        "code": "002611",
+        "asset_type": "stock",
+        "pnl": -2253.21,
+        "n_lots": 1,
+        "bought": 19806.58,
+        "sold": 17567.33,
+        "avg_hold_days": 35.0
+      },
+      {
+        "code": "002650",
+        "asset_type": "stock",
+        "pnl": -2245.42,
+        "n_lots": 1,
+        "bought": 29715.31,
+        "sold": 27488.91,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "688578",
+        "asset_type": "stock",
+        "pnl": -2241.75,
+        "n_lots": 1,
+        "bought": 26082.82,
+        "sold": 23858.24,
+        "avg_hold_days": 32.0
+      },
+      {
+        "code": "603023",
+        "asset_type": "stock",
+        "pnl": -2236.44,
+        "n_lots": 1,
+        "bought": 40990.95,
+        "sold": 38779.29,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "603389",
+        "asset_type": "stock",
+        "pnl": -2229.2,
+        "n_lots": 3,
+        "bought": 54043.73,
+        "sold": 51850.97,
+        "avg_hold_days": 123.7
+      },
+      {
+        "code": "000007",
+        "asset_type": "stock",
+        "pnl": -2172.48,
+        "n_lots": 1,
+        "bought": 22815.54,
+        "sold": 20658.6,
+        "avg_hold_days": 32.0
+      },
+      {
+        "code": "001236",
+        "asset_type": "stock",
+        "pnl": -2128.84,
+        "n_lots": 1,
+        "bought": 39630.59,
+        "sold": 37525.88,
+        "avg_hold_days": 23.0
+      },
+      {
+        "code": "002518",
+        "asset_type": "stock",
+        "pnl": -2104.27,
+        "n_lots": 2,
+        "bought": 80127.16,
+        "sold": 78111.79,
+        "avg_hold_days": 32.5
+      },
+      {
+        "code": "002074",
+        "asset_type": "stock",
+        "pnl": -1998.49,
+        "n_lots": 1,
+        "bought": 33063.15,
+        "sold": 31085.51,
+        "avg_hold_days": 25.0
+      },
+      {
+        "code": "300359",
+        "asset_type": "stock",
+        "pnl": -1976.66,
+        "n_lots": 1,
+        "bought": 28506.25,
+        "sold": 26561.41,
+        "avg_hold_days": 28.0
+      },
+      {
+        "code": "603301",
+        "asset_type": "stock",
+        "pnl": -1959.65,
+        "n_lots": 1,
+        "bought": 24534.51,
+        "sold": 22591.39,
+        "avg_hold_days": 37.0
+      },
+      {
+        "code": "603960",
+        "asset_type": "stock",
+        "pnl": -1937.08,
+        "n_lots": 1,
+        "bought": 15162.96,
+        "sold": 13237.63,
+        "avg_hold_days": 35.0
+      },
+      {
+        "code": "300551",
+        "asset_type": "stock",
+        "pnl": -1851.17,
+        "n_lots": 1,
+        "bought": 26668.64,
+        "sold": 24835.14,
+        "avg_hold_days": 38.0
+      },
+      {
+        "code": "000062",
+        "asset_type": "stock",
+        "pnl": -1850.15,
+        "n_lots": 1,
+        "bought": 12032.86,
+        "sold": 10192.9,
+        "avg_hold_days": 55.0
+      },
+      {
+        "code": "600866",
+        "asset_type": "stock",
+        "pnl": -1850.06,
+        "n_lots": 1,
+        "bought": 22081.77,
+        "sold": 20247.03,
+        "avg_hold_days": 28.0
+      },
+      {
+        "code": "603893",
+        "asset_type": "stock",
+        "pnl": -1833.73,
+        "n_lots": 2,
+        "bought": 33105.7,
+        "sold": 31297.93,
+        "avg_hold_days": 28.5
+      },
+      {
+        "code": "300963",
+        "asset_type": "stock",
+        "pnl": -1830.18,
+        "n_lots": 1,
+        "bought": 11388.11,
+        "sold": 9567.81,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "002605",
+        "asset_type": "stock",
+        "pnl": -1828.08,
+        "n_lots": 1,
+        "bought": 29744.84,
+        "sold": 27936.01,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "002265",
+        "asset_type": "stock",
+        "pnl": -1786.32,
+        "n_lots": 2,
+        "bought": 17427.08,
+        "sold": 15658.74,
+        "avg_hold_days": 61.5
+      },
+      {
+        "code": "300984",
+        "asset_type": "stock",
+        "pnl": -1775.53,
+        "n_lots": 1,
+        "bought": 32472.86,
+        "sold": 30717.99,
+        "avg_hold_days": 28.0
+      },
+      {
+        "code": "603366",
+        "asset_type": "stock",
+        "pnl": -1758.95,
+        "n_lots": 1,
+        "bought": 16417.39,
+        "sold": 14670.92,
+        "avg_hold_days": 34.0
+      },
+      {
+        "code": "600530",
+        "asset_type": "stock",
+        "pnl": -1746.74,
+        "n_lots": 1,
+        "bought": 20062.04,
+        "sold": 18329.65,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "002432",
+        "asset_type": "stock",
+        "pnl": -1707.66,
+        "n_lots": 1,
+        "bought": 37506.74,
+        "sold": 35840.29,
+        "avg_hold_days": 28.0
+      },
+      {
+        "code": "600727",
+        "asset_type": "stock",
+        "pnl": -1635.04,
+        "n_lots": 1,
+        "bought": 21613.39,
+        "sold": 19993.54,
+        "avg_hold_days": 28.0
+      },
+      {
+        "code": "002625",
+        "asset_type": "stock",
+        "pnl": -1629.4,
+        "n_lots": 2,
+        "bought": 28253.88,
+        "sold": 26643.08,
+        "avg_hold_days": 74.5
+      },
+      {
+        "code": "601179",
+        "asset_type": "stock",
+        "pnl": -1600.09,
+        "n_lots": 1,
+        "bought": 34294.48,
+        "sold": 32716.08,
+        "avg_hold_days": 28.0
+      },
+      {
+        "code": "002849",
+        "asset_type": "stock",
+        "pnl": -1594.63,
+        "n_lots": 2,
+        "bought": 79540.98,
+        "sold": 78014.72,
+        "avg_hold_days": 29.5
+      },
+      {
+        "code": "002369",
+        "asset_type": "stock",
+        "pnl": -1583.66,
+        "n_lots": 1,
+        "bought": 16923.46,
+        "sold": 15352.63,
+        "avg_hold_days": 35.0
+      },
+      {
+        "code": "600889",
+        "asset_type": "stock",
+        "pnl": -1559.11,
+        "n_lots": 3,
+        "bought": 45104.97,
+        "sold": 43578.08,
+        "avg_hold_days": 59.7
+      },
+      {
+        "code": "000636",
+        "asset_type": "stock",
+        "pnl": -1555.64,
+        "n_lots": 1,
+        "bought": 16685.34,
+        "sold": 15142.42,
+        "avg_hold_days": 37.0
+      },
+      {
+        "code": "002488",
+        "asset_type": "stock",
+        "pnl": -1472.96,
+        "n_lots": 1,
+        "bought": 28975.76,
+        "sold": 27521.83,
+        "avg_hold_days": 28.0
+      },
+      {
+        "code": "300796",
+        "asset_type": "stock",
+        "pnl": -1450.78,
+        "n_lots": 2,
+        "bought": 49055.93,
+        "sold": 47663.29,
+        "avg_hold_days": 60.0
+      },
+      {
+        "code": "000903",
+        "asset_type": "stock",
+        "pnl": -1422.22,
+        "n_lots": 1,
+        "bought": 42336.29,
+        "sold": 40939.96,
+        "avg_hold_days": 38.0
+      },
+      {
+        "code": "300756",
+        "asset_type": "stock",
+        "pnl": -1394.06,
+        "n_lots": 1,
+        "bought": 29716.81,
+        "sold": 28342.21,
+        "avg_hold_days": 35.0
+      },
+      {
+        "code": "603326",
+        "asset_type": "stock",
+        "pnl": -1374.89,
+        "n_lots": 1,
+        "bought": 21891.06,
+        "sold": 20531.64,
+        "avg_hold_days": 23.0
+      },
+      {
+        "code": "600234",
+        "asset_type": "stock",
+        "pnl": -1348.24,
+        "n_lots": 1,
+        "bought": 28953.79,
+        "sold": 27624.64,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "601168",
+        "asset_type": "stock",
+        "pnl": -1339.57,
+        "n_lots": 1,
+        "bought": 32466.32,
+        "sold": 31147.64,
+        "avg_hold_days": 28.0
+      },
+      {
+        "code": "300010",
+        "asset_type": "stock",
+        "pnl": -1321.74,
+        "n_lots": 2,
+        "bought": 17260.63,
+        "sold": 15952.02,
+        "avg_hold_days": 49.5
+      },
+      {
+        "code": "002827",
+        "asset_type": "stock",
+        "pnl": -1316.43,
+        "n_lots": 2,
+        "bought": 24223.79,
+        "sold": 22924.05,
+        "avg_hold_days": 43.0
+      },
+      {
+        "code": "605488",
+        "asset_type": "stock",
+        "pnl": -1295.46,
+        "n_lots": 2,
+        "bought": 38958.77,
+        "sold": 37692.53,
+        "avg_hold_days": 47.0
+      },
+      {
+        "code": "300045",
+        "asset_type": "stock",
+        "pnl": -1290.53,
+        "n_lots": 6,
+        "bought": 27024.51,
+        "sold": 25762.11,
+        "avg_hold_days": 139.5
+      },
+      {
+        "code": "000429",
+        "asset_type": "stock",
+        "pnl": -1203.12,
+        "n_lots": 2,
+        "bought": 30863.4,
+        "sold": 29680.42,
+        "avg_hold_days": 42.0
+      },
+      {
+        "code": "002157",
+        "asset_type": "stock",
+        "pnl": -1183.67,
+        "n_lots": 1,
+        "bought": 32042.01,
+        "sold": 30879.09,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "001217",
+        "asset_type": "stock",
+        "pnl": -1173.73,
+        "n_lots": 1,
+        "bought": 16059.41,
+        "sold": 14898.28,
+        "avg_hold_days": 29.0
+      },
+      {
+        "code": "688091",
+        "asset_type": "stock",
+        "pnl": -1160.56,
+        "n_lots": 1,
+        "bought": 40108.74,
+        "sold": 38992.56,
+        "avg_hold_days": 33.0
+      },
+      {
+        "code": "002384",
+        "asset_type": "stock",
+        "pnl": -1158.45,
+        "n_lots": 1,
+        "bought": 20932.46,
+        "sold": 19789.1,
+        "avg_hold_days": 92.0
+      },
+      {
+        "code": "600396",
+        "asset_type": "stock",
+        "pnl": -1149.3,
+        "n_lots": 1,
+        "bought": 25945.92,
+        "sold": 24814.27,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "600992",
+        "asset_type": "stock",
+        "pnl": -1140.07,
+        "n_lots": 1,
+        "bought": 44894.72,
+        "sold": 43803.9,
+        "avg_hold_days": 28.0
+      },
+      {
+        "code": "301061",
+        "asset_type": "stock",
+        "pnl": -1132.29,
+        "n_lots": 2,
+        "bought": 50928.32,
+        "sold": 49831.45,
+        "avg_hold_days": 26.0
+      },
+      {
+        "code": "301205",
+        "asset_type": "stock",
+        "pnl": -1093.98,
+        "n_lots": 1,
+        "bought": 10435.78,
+        "sold": 9351.57,
+        "avg_hold_days": 90.0
+      },
+      {
+        "code": "000756",
+        "asset_type": "stock",
+        "pnl": -1079.53,
+        "n_lots": 4,
+        "bought": 73879.71,
+        "sold": 72888.79,
+        "avg_hold_days": 45.5
+      },
+      {
+        "code": "601028",
+        "asset_type": "stock",
+        "pnl": -1069.24,
+        "n_lots": 1,
+        "bought": 38437.31,
+        "sold": 37410.85,
+        "avg_hold_days": 28.0
+      },
+      {
+        "code": "000601",
+        "asset_type": "stock",
+        "pnl": -1045.37,
+        "n_lots": 2,
+        "bought": 29596.42,
+        "sold": 28575.62,
+        "avg_hold_days": 49.0
+      },
+      {
+        "code": "688428",
+        "asset_type": "stock",
+        "pnl": -1023.98,
+        "n_lots": 1,
+        "bought": 24104.08,
+        "sold": 23096.88,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "002290",
+        "asset_type": "stock",
+        "pnl": -1007.19,
+        "n_lots": 1,
+        "bought": 21558.56,
+        "sold": 20566.86,
+        "avg_hold_days": 35.0
+      },
+      {
+        "code": "688618",
+        "asset_type": "stock",
+        "pnl": -986.76,
+        "n_lots": 1,
+        "bought": 41002.9,
+        "sold": 40061.61,
+        "avg_hold_days": 32.0
+      },
+      {
+        "code": "603383",
+        "asset_type": "stock",
+        "pnl": -979.48,
+        "n_lots": 1,
+        "bought": 29522.91,
+        "sold": 28563.0,
+        "avg_hold_days": 38.0
+      },
+      {
+        "code": "600628",
+        "asset_type": "stock",
+        "pnl": -973.09,
+        "n_lots": 1,
+        "bought": 22489.84,
+        "sold": 21532.74,
+        "avg_hold_days": 34.0
+      },
+      {
+        "code": "601727",
+        "asset_type": "stock",
+        "pnl": -959.46,
+        "n_lots": 1,
+        "bought": 21029.95,
+        "sold": 20085.73,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "002336",
+        "asset_type": "stock",
+        "pnl": -883.8,
+        "n_lots": 1,
+        "bought": 25542.52,
+        "sold": 24676.3,
+        "avg_hold_days": 38.0
+      },
+      {
+        "code": "301511",
+        "asset_type": "stock",
+        "pnl": -849.51,
+        "n_lots": 2,
+        "bought": 20700.24,
+        "sold": 19865.86,
+        "avg_hold_days": 45.5
+      },
+      {
+        "code": "300433",
+        "asset_type": "stock",
+        "pnl": -839.31,
+        "n_lots": 1,
+        "bought": 26250.4,
+        "sold": 25429.05,
+        "avg_hold_days": 32.0
+      },
+      {
+        "code": "603322",
+        "asset_type": "stock",
+        "pnl": -791.85,
+        "n_lots": 1,
+        "bought": 27099.07,
+        "sold": 26338.82,
+        "avg_hold_days": 32.0
+      },
+      {
+        "code": "300903",
+        "asset_type": "stock",
+        "pnl": -775.54,
+        "n_lots": 1,
+        "bought": 24901.44,
+        "sold": 9375.31,
+        "avg_hold_days": 62.0
+      },
+      {
+        "code": "603099",
+        "asset_type": "stock",
+        "pnl": -745.5,
+        "n_lots": 1,
+        "bought": 18766.52,
+        "sold": 18035.22,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "300199",
+        "asset_type": "stock",
+        "pnl": -616.76,
+        "n_lots": 1,
+        "bought": 21220.6,
+        "sold": 20629.68,
+        "avg_hold_days": 28.0
+      },
+      {
+        "code": "601595",
+        "asset_type": "stock",
+        "pnl": -602.27,
+        "n_lots": 1,
+        "bought": 23009.52,
+        "sold": 22434.91,
+        "avg_hold_days": 32.0
+      },
+      {
+        "code": "002200",
+        "asset_type": "stock",
+        "pnl": -601.51,
+        "n_lots": 1,
+        "bought": 28747.18,
+        "sold": 28165.04,
+        "avg_hold_days": 28.0
+      },
+      {
+        "code": "300563",
+        "asset_type": "stock",
+        "pnl": -595.08,
+        "n_lots": 3,
+        "bought": 32364.93,
+        "sold": 31796.07,
+        "avg_hold_days": 59.3
+      },
+      {
+        "code": "688109",
+        "asset_type": "stock",
+        "pnl": -562.45,
+        "n_lots": 2,
+        "bought": 26236.83,
+        "sold": 25697.49,
+        "avg_hold_days": 29.0
+      },
+      {
+        "code": "688787",
+        "asset_type": "stock",
+        "pnl": -557.13,
+        "n_lots": 1,
+        "bought": 10892.78,
+        "sold": 10351.11,
+        "avg_hold_days": 28.0
+      },
+      {
+        "code": "002979",
+        "asset_type": "stock",
+        "pnl": -552.18,
+        "n_lots": 1,
+        "bought": 19521.1,
+        "sold": 18983.6,
+        "avg_hold_days": 35.0
+      },
+      {
+        "code": "600938",
+        "asset_type": "stock",
+        "pnl": -529.44,
+        "n_lots": 1,
+        "bought": 28803.8,
+        "sold": 28293.79,
+        "avg_hold_days": 32.0
+      },
+      {
+        "code": "300766",
+        "asset_type": "stock",
+        "pnl": -523.07,
+        "n_lots": 1,
+        "bought": 8336.17,
+        "sold": 7822.09,
+        "avg_hold_days": 35.0
+      },
+      {
+        "code": "002219",
+        "asset_type": "stock",
+        "pnl": -478.91,
+        "n_lots": 1,
+        "bought": 38678.64,
+        "sold": 38243.36,
+        "avg_hold_days": 28.0
+      },
+      {
+        "code": "002098",
+        "asset_type": "stock",
+        "pnl": -474.36,
+        "n_lots": 1,
+        "bought": 22415.73,
+        "sold": 21957.57,
+        "avg_hold_days": 28.0
+      },
+      {
+        "code": "601006",
+        "asset_type": "stock",
+        "pnl": -464.33,
+        "n_lots": 1,
+        "bought": 33764.68,
+        "sold": 33322.35,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "002262",
+        "asset_type": "stock",
+        "pnl": -451.88,
+        "n_lots": 1,
+        "bought": 44377.63,
+        "sold": 43975.16,
+        "avg_hold_days": 32.0
+      },
+      {
+        "code": "002317",
+        "asset_type": "stock",
+        "pnl": -410.83,
+        "n_lots": 1,
+        "bought": 22516.73,
+        "sold": 22133.26,
+        "avg_hold_days": 28.0
+      },
+      {
+        "code": "002186",
+        "asset_type": "stock",
+        "pnl": -400.72,
+        "n_lots": 1,
+        "bought": 29255.62,
+        "sold": 28889.08,
+        "avg_hold_days": 28.0
+      },
+      {
+        "code": "603031",
+        "asset_type": "stock",
+        "pnl": -363.04,
+        "n_lots": 1,
+        "bought": 32947.02,
+        "sold": 32605.61,
+        "avg_hold_days": 35.0
+      },
+      {
+        "code": "300175",
+        "asset_type": "stock",
+        "pnl": -331.67,
+        "n_lots": 1,
+        "bought": 9524.76,
+        "sold": 9202.79,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "300051",
+        "asset_type": "stock",
+        "pnl": -310.84,
+        "n_lots": 4,
+        "bought": 46710.03,
+        "sold": 46456.11,
+        "avg_hold_days": 58.8
+      },
+      {
+        "code": "600171",
+        "asset_type": "stock",
+        "pnl": -299.88,
+        "n_lots": 1,
+        "bought": 25613.55,
+        "sold": 25331.59,
+        "avg_hold_days": 26.0
+      },
+      {
+        "code": "300153",
+        "asset_type": "stock",
+        "pnl": -290.46,
+        "n_lots": 5,
+        "bought": 23191.39,
+        "sold": 22922.62,
+        "avg_hold_days": 181.8
+      },
+      {
+        "code": "300204",
+        "asset_type": "stock",
+        "pnl": -229.33,
+        "n_lots": 2,
+        "bought": 24200.09,
+        "sold": 23988.0,
+        "avg_hold_days": 59.5
+      },
+      {
+        "code": "688506",
+        "asset_type": "stock",
+        "pnl": -181.03,
+        "n_lots": 2,
+        "bought": 29791.25,
+        "sold": 29635.33,
+        "avg_hold_days": 31.5
+      },
+      {
+        "code": "301550",
+        "asset_type": "stock",
+        "pnl": -158.51,
+        "n_lots": 2,
+        "bought": 39360.66,
+        "sold": 39232.16,
+        "avg_hold_days": 30.5
+      },
+      {
+        "code": "603100",
+        "asset_type": "stock",
+        "pnl": -151.05,
+        "n_lots": 2,
+        "bought": 44028.95,
+        "sold": 43927.27,
+        "avg_hold_days": 46.0
+      },
+      {
+        "code": "002842",
+        "asset_type": "stock",
+        "pnl": -78.94,
+        "n_lots": 1,
+        "bought": 16006.25,
+        "sold": 15940.44,
+        "avg_hold_days": 61.0
+      },
+      {
+        "code": "002456",
+        "asset_type": "stock",
+        "pnl": -70.46,
+        "n_lots": 1,
+        "bought": 26169.08,
+        "sold": 26116.94,
+        "avg_hold_days": 30.0
+      },
+      {
+        "code": "300532",
+        "asset_type": "stock",
+        "pnl": -58.71,
+        "n_lots": 1,
+        "bought": 35643.8,
+        "sold": 35626.08,
+        "avg_hold_days": 28.0
+      },
+      {
+        "code": "301377",
+        "asset_type": "stock",
+        "pnl": 0.0,
+        "n_lots": 0,
+        "bought": 10146.93,
+        "sold": 0.0,
+        "avg_hold_days": null
+      },
+      {
+        "code": "301526",
+        "asset_type": "stock",
+        "pnl": 0.0,
+        "n_lots": 0,
+        "bought": 24671.33,
+        "sold": 0.0,
+        "avg_hold_days": null
+      },
+      {
+        "code": "603580",
+        "asset_type": "stock",
+        "pnl": 0.0,
+        "n_lots": 0,
+        "bought": 17010.5,
+        "sold": 0.0,
+        "avg_hold_days": null
+      },
+      {
+        "code": "300209",
+        "asset_type": "stock",
+        "pnl": 0.0,
+        "n_lots": 0,
+        "bought": 20454.22,
+        "sold": 0.0,
+        "avg_hold_days": null
+      },
+      {
+        "code": "000608",
+        "asset_type": "stock",
+        "pnl": 0.0,
+        "n_lots": 0,
+        "bought": 32656.62,
+        "sold": 0.0,
+        "avg_hold_days": null
+      },
+      {
+        "code": "688485",
+        "asset_type": "stock",
+        "pnl": 0.0,
+        "n_lots": 0,
+        "bought": 10371.18,
+        "sold": 0.0,
+        "avg_hold_days": null
+      },
+      {
+        "code": "603618",
+        "asset_type": "stock",
+        "pnl": 0.0,
+        "n_lots": 0,
+        "bought": 21021.51,
+        "sold": 0.0,
+        "avg_hold_days": null
+      },
+      {
+        "code": "002980",
+        "asset_type": "stock",
+        "pnl": 0.0,
+        "n_lots": 0,
+        "bought": 17358.67,
+        "sold": 0.0,
+        "avg_hold_days": null
+      },
+      {
+        "code": "603186",
+        "asset_type": "stock",
+        "pnl": 0.0,
+        "n_lots": 0,
+        "bought": 15015.5,
+        "sold": 0.0,
+        "avg_hold_days": null
+      },
+      {
+        "code": "688146",
+        "asset_type": "stock",
+        "pnl": 0.0,
+        "n_lots": 0,
+        "bought": 12962.48,
+        "sold": 0.0,
+        "avg_hold_days": null
+      },
+      {
+        "code": "300604",
+        "asset_type": "stock",
+        "pnl": 0.0,
+        "n_lots": 0,
+        "bought": 17180.59,
+        "sold": 0.0,
+        "avg_hold_days": null
+      },
+      {
+        "code": "300179",
+        "asset_type": "stock",
+        "pnl": 0.0,
+        "n_lots": 0,
+        "bought": 18349.17,
+        "sold": 0.0,
+        "avg_hold_days": null
+      },
+      {
+        "code": "002242",
+        "asset_type": "stock",
+        "pnl": 0.0,
+        "n_lots": 0,
+        "bought": 19359.68,
+        "sold": 0.0,
+        "avg_hold_days": null
+      },
+      {
+        "code": "301086",
+        "asset_type": "stock",
+        "pnl": 0.0,
+        "n_lots": 0,
+        "bought": 12550.27,
+        "sold": 0.0,
+        "avg_hold_days": null
+      },
+      {
+        "code": "002491",
+        "asset_type": "stock",
+        "pnl": 0.0,
+        "n_lots": 0,
+        "bought": 17909.95,
+        "sold": 0.0,
+        "avg_hold_days": null
+      },
+      {
+        "code": "301308",
+        "asset_type": "stock",
+        "pnl": 0.0,
+        "n_lots": 0,
+        "bought": 21402.34,
+        "sold": 0.0,
+        "avg_hold_days": null
+      },
+      {
+        "code": "603358",
+        "asset_type": "stock",
+        "pnl": 28.29,
+        "n_lots": 1,
+        "bought": 33754.81,
+        "sold": 33805.34,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "300218",
+        "asset_type": "stock",
+        "pnl": 64.05,
+        "n_lots": 1,
+        "bought": 31656.05,
+        "sold": 31741.29,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "002951",
+        "asset_type": "stock",
+        "pnl": 66.94,
+        "n_lots": 1,
+        "bought": 19099.08,
+        "sold": 19180.8,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "002535",
+        "asset_type": "stock",
+        "pnl": 90.32,
+        "n_lots": 2,
+        "bought": 52696.25,
+        "sold": 52823.52,
+        "avg_hold_days": 30.0
+      },
+      {
+        "code": "688110",
+        "asset_type": "stock",
+        "pnl": 114.45,
+        "n_lots": 1,
+        "bought": 18025.4,
+        "sold": 18154.11,
+        "avg_hold_days": 56.0
+      },
+      {
+        "code": "300641",
+        "asset_type": "stock",
+        "pnl": 132.3,
+        "n_lots": 5,
+        "bought": 26217.21,
+        "sold": 26367.96,
+        "avg_hold_days": 253.6
+      },
+      {
+        "code": "000565",
+        "asset_type": "stock",
+        "pnl": 139.97,
+        "n_lots": 1,
+        "bought": 17062.11,
+        "sold": 17215.86,
+        "avg_hold_days": 28.0
+      },
+      {
+        "code": "600694",
+        "asset_type": "stock",
+        "pnl": 189.26,
+        "n_lots": 1,
+        "bought": 29406.46,
+        "sold": 29615.82,
+        "avg_hold_days": 34.0
+      },
+      {
+        "code": "000833",
+        "asset_type": "stock",
+        "pnl": 202.1,
+        "n_lots": 2,
+        "bought": 43994.81,
+        "sold": 44229.46,
+        "avg_hold_days": 34.5
+      },
+      {
+        "code": "000692",
+        "asset_type": "stock",
+        "pnl": 215.9,
+        "n_lots": 1,
+        "bought": 18519.97,
+        "sold": 18750.42,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "003006",
+        "asset_type": "stock",
+        "pnl": 217.97,
+        "n_lots": 1,
+        "bought": 32057.24,
+        "sold": 32296.68,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "603117",
+        "asset_type": "stock",
+        "pnl": 220.59,
+        "n_lots": 1,
+        "bought": 24720.7,
+        "sold": 24959.02,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "000678",
+        "asset_type": "stock",
+        "pnl": 341.61,
+        "n_lots": 1,
+        "bought": 19886.94,
+        "sold": 20243.87,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "600398",
+        "asset_type": "stock",
+        "pnl": 403.26,
+        "n_lots": 1,
+        "bought": 34211.65,
+        "sold": 34637.58,
+        "avg_hold_days": 35.0
+      },
+      {
+        "code": "688159",
+        "asset_type": "stock",
+        "pnl": 453.17,
+        "n_lots": 2,
+        "bought": 42191.06,
+        "sold": 42676.0,
+        "avg_hold_days": 30.5
+      },
+      {
+        "code": "601857",
+        "asset_type": "stock",
+        "pnl": 490.05,
+        "n_lots": 1,
+        "bought": 34219.64,
+        "sold": 34732.4,
+        "avg_hold_days": 28.0
+      },
+      {
+        "code": "603929",
+        "asset_type": "stock",
+        "pnl": 495.1,
+        "n_lots": 2,
+        "bought": 32632.1,
+        "sold": 33154.11,
+        "avg_hold_days": 28.0
+      },
+      {
+        "code": "600026",
+        "asset_type": "stock",
+        "pnl": 496.3,
+        "n_lots": 1,
+        "bought": 34563.5,
+        "sold": 35100.26,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "000908",
+        "asset_type": "stock",
+        "pnl": 504.91,
+        "n_lots": 2,
+        "bought": 36130.75,
+        "sold": 36659.36,
+        "avg_hold_days": 53.5
+      },
+      {
+        "code": "603529",
+        "asset_type": "stock",
+        "pnl": 516.83,
+        "n_lots": 1,
+        "bought": 35958.89,
+        "sold": 36517.6,
+        "avg_hold_days": 28.0
+      },
+      {
+        "code": "603608",
+        "asset_type": "stock",
+        "pnl": 520.52,
+        "n_lots": 1,
+        "bought": 33337.3,
+        "sold": 33880.1,
+        "avg_hold_days": 38.0
+      },
+      {
+        "code": "300567",
+        "asset_type": "stock",
+        "pnl": 565.5,
+        "n_lots": 1,
+        "bought": 27809.42,
+        "sold": 28408.61,
+        "avg_hold_days": 32.0
+      },
+      {
+        "code": "603037",
+        "asset_type": "stock",
+        "pnl": 584.19,
+        "n_lots": 1,
+        "bought": 41165.79,
+        "sold": 41776.29,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "600605",
+        "asset_type": "stock",
+        "pnl": 671.13,
+        "n_lots": 1,
+        "bought": 20021.81,
+        "sold": 20708.51,
+        "avg_hold_days": 29.0
+      },
+      {
+        "code": "603959",
+        "asset_type": "stock",
+        "pnl": 677.37,
+        "n_lots": 1,
+        "bought": 26526.5,
+        "sold": 27222.75,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "002378",
+        "asset_type": "stock",
+        "pnl": 807.37,
+        "n_lots": 1,
+        "bought": 16017.95,
+        "sold": 16838.91,
+        "avg_hold_days": 35.0
+      },
+      {
+        "code": "301232",
+        "asset_type": "stock",
+        "pnl": 853.83,
+        "n_lots": 2,
+        "bought": 22005.77,
+        "sold": 22881.26,
+        "avg_hold_days": 78.5
+      },
+      {
+        "code": "301259",
+        "asset_type": "stock",
+        "pnl": 878.38,
+        "n_lots": 3,
+        "bought": 23676.5,
+        "sold": 24577.41,
+        "avg_hold_days": 84.7
+      },
+      {
+        "code": "000157",
+        "asset_type": "stock",
+        "pnl": 907.26,
+        "n_lots": 1,
+        "bought": 34279.75,
+        "sold": 35209.97,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "300548",
+        "asset_type": "stock",
+        "pnl": 917.58,
+        "n_lots": 2,
+        "bought": 23255.01,
+        "sold": 24194.93,
+        "avg_hold_days": 58.0
+      },
+      {
+        "code": "300002",
+        "asset_type": "stock",
+        "pnl": 921.23,
+        "n_lots": 1,
+        "bought": 20878.57,
+        "sold": 21826.84,
+        "avg_hold_days": 32.0
+      },
+      {
+        "code": "000752",
+        "asset_type": "stock",
+        "pnl": 930.96,
+        "n_lots": 1,
+        "bought": 23245.22,
+        "sold": 24193.52,
+        "avg_hold_days": 30.0
+      },
+      {
+        "code": "603878",
+        "asset_type": "stock",
+        "pnl": 933.22,
+        "n_lots": 1,
+        "bought": 45545.75,
+        "sold": 46530.97,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "002465",
+        "asset_type": "stock",
+        "pnl": 954.41,
+        "n_lots": 1,
+        "bought": 39857.97,
+        "sold": 40838.21,
+        "avg_hold_days": 23.0
+      },
+      {
+        "code": "301000",
+        "asset_type": "stock",
+        "pnl": 1002.24,
+        "n_lots": 1,
+        "bought": 13126.59,
+        "sold": 14141.04,
+        "avg_hold_days": 28.0
+      },
+      {
+        "code": "600686",
+        "asset_type": "stock",
+        "pnl": 1074.38,
+        "n_lots": 1,
+        "bought": 10423.11,
+        "sold": 11508.36,
+        "avg_hold_days": 36.0
+      },
+      {
+        "code": "601113",
+        "asset_type": "stock",
+        "pnl": 1092.99,
+        "n_lots": 1,
+        "bought": 28017.99,
+        "sold": 29130.84,
+        "avg_hold_days": 29.0
+      },
+      {
+        "code": "603496",
+        "asset_type": "stock",
+        "pnl": 1117.83,
+        "n_lots": 4,
+        "bought": 25942.19,
+        "sold": 27083.83,
+        "avg_hold_days": 59.8
+      },
+      {
+        "code": "000766",
+        "asset_type": "stock",
+        "pnl": 1172.65,
+        "n_lots": 5,
+        "bought": 45778.61,
+        "sold": 46985.22,
+        "avg_hold_days": 206.4
+      },
+      {
+        "code": "001696",
+        "asset_type": "stock",
+        "pnl": 1203.49,
+        "n_lots": 6,
+        "bought": 66947.99,
+        "sold": 68206.26,
+        "avg_hold_days": 80.7
+      },
+      {
+        "code": "002952",
+        "asset_type": "stock",
+        "pnl": 1361.11,
+        "n_lots": 1,
+        "bought": 11714.42,
+        "sold": 13087.2,
+        "avg_hold_days": 29.0
+      },
+      {
+        "code": "002458",
+        "asset_type": "stock",
+        "pnl": 1368.57,
+        "n_lots": 1,
+        "bought": 27382.95,
+        "sold": 28771.2,
+        "avg_hold_days": 29.0
+      },
+      {
+        "code": "300718",
+        "asset_type": "stock",
+        "pnl": 1435.05,
+        "n_lots": 3,
+        "bought": 30225.89,
+        "sold": 31682.1,
+        "avg_hold_days": 204.7
+      },
+      {
+        "code": "600113",
+        "asset_type": "stock",
+        "pnl": 1440.8,
+        "n_lots": 2,
+        "bought": 26783.89,
+        "sold": 28244.09,
+        "avg_hold_days": 131.5
+      },
+      {
+        "code": "002130",
+        "asset_type": "stock",
+        "pnl": 1614.67,
+        "n_lots": 3,
+        "bought": 38718.62,
+        "sold": 40363.88,
+        "avg_hold_days": 69.0
+      },
+      {
+        "code": "603360",
+        "asset_type": "stock",
+        "pnl": 1648.57,
+        "n_lots": 3,
+        "bought": 84726.92,
+        "sold": 86434.57,
+        "avg_hold_days": 60.0
+      },
+      {
+        "code": "600114",
+        "asset_type": "stock",
+        "pnl": 1660.01,
+        "n_lots": 1,
+        "bought": 17366.54,
+        "sold": 19041.26,
+        "avg_hold_days": 36.0
+      },
+      {
+        "code": "600599",
+        "asset_type": "stock",
+        "pnl": 1724.4,
+        "n_lots": 1,
+        "bought": 44959.74,
+        "sold": 46736.34,
+        "avg_hold_days": 28.0
+      },
+      {
+        "code": "600418",
+        "asset_type": "stock",
+        "pnl": 1792.55,
+        "n_lots": 1,
+        "bought": 30210.1,
+        "sold": 32023.98,
+        "avg_hold_days": 29.0
+      },
+      {
+        "code": "001965",
+        "asset_type": "stock",
+        "pnl": 1801.13,
+        "n_lots": 1,
+        "bought": 33766.23,
+        "sold": 35590.51,
+        "avg_hold_days": 66.0
+      },
+      {
+        "code": "000410",
+        "asset_type": "stock",
+        "pnl": 1806.72,
+        "n_lots": 1,
+        "bought": 44276.23,
+        "sold": 46134.55,
+        "avg_hold_days": 61.0
+      },
+      {
+        "code": "002718",
+        "asset_type": "stock",
+        "pnl": 1934.04,
+        "n_lots": 1,
+        "bought": 45963.92,
+        "sold": 21875.1,
+        "avg_hold_days": 65.0
+      },
+      {
+        "code": "000099",
+        "asset_type": "stock",
+        "pnl": 2083.53,
+        "n_lots": 5,
+        "bought": 85516.79,
+        "sold": 87665.03,
+        "avg_hold_days": 53.4
+      },
+      {
+        "code": "300606",
+        "asset_type": "stock",
+        "pnl": 2088.73,
+        "n_lots": 1,
+        "bought": 18186.05,
+        "sold": 20290.12,
+        "avg_hold_days": 29.0
+      },
+      {
+        "code": "603499",
+        "asset_type": "stock",
+        "pnl": 2123.47,
+        "n_lots": 1,
+        "bought": 21226.93,
+        "sold": 23367.32,
+        "avg_hold_days": 34.0
+      },
+      {
+        "code": "001896",
+        "asset_type": "stock",
+        "pnl": 2124.6,
+        "n_lots": 1,
+        "bought": 17376.68,
+        "sold": 19516.24,
+        "avg_hold_days": 35.0
+      },
+      {
+        "code": "002629",
+        "asset_type": "stock",
+        "pnl": 2181.8,
+        "n_lots": 2,
+        "bought": 49359.31,
+        "sold": 51577.41,
+        "avg_hold_days": 36.5
+      },
+      {
+        "code": "002851",
+        "asset_type": "stock",
+        "pnl": 2241.63,
+        "n_lots": 2,
+        "bought": 22038.86,
+        "sold": 24297.87,
+        "avg_hold_days": 42.0
+      },
+      {
+        "code": "001216",
+        "asset_type": "stock",
+        "pnl": 2375.05,
+        "n_lots": 1,
+        "bought": 22793.18,
+        "sold": 25186.08,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "300633",
+        "asset_type": "stock",
+        "pnl": 2609.74,
+        "n_lots": 1,
+        "bought": 43004.42,
+        "sold": 45665.28,
+        "avg_hold_days": 28.0
+      },
+      {
+        "code": "601985",
+        "asset_type": "stock",
+        "pnl": 2632.87,
+        "n_lots": 1,
+        "bought": 29551.67,
+        "sold": 32205.96,
+        "avg_hold_days": 68.0
+      },
+      {
+        "code": "688313",
+        "asset_type": "stock",
+        "pnl": 2760.98,
+        "n_lots": 3,
+        "bought": 31519.32,
+        "sold": 34307.79,
+        "avg_hold_days": 118.7
+      },
+      {
+        "code": "603220",
+        "asset_type": "stock",
+        "pnl": 2769.3,
+        "n_lots": 6,
+        "bought": 30591.78,
+        "sold": 33398.12,
+        "avg_hold_days": 128.7
+      },
+      {
+        "code": "002366",
+        "asset_type": "stock",
+        "pnl": 3011.53,
+        "n_lots": 1,
+        "bought": 37315.28,
+        "sold": 40372.59,
+        "avg_hold_days": 29.0
+      },
+      {
+        "code": "300475",
+        "asset_type": "stock",
+        "pnl": 3037.58,
+        "n_lots": 3,
+        "bought": 49721.43,
+        "sold": 52800.94,
+        "avg_hold_days": 37.7
+      },
+      {
+        "code": "002896",
+        "asset_type": "stock",
+        "pnl": 3093.97,
+        "n_lots": 3,
+        "bought": 65825.5,
+        "sold": 68969.64,
+        "avg_hold_days": 31.3
+      },
+      {
+        "code": "002085",
+        "asset_type": "stock",
+        "pnl": 3155.48,
+        "n_lots": 4,
+        "bought": 42440.18,
+        "sold": 45633.94,
+        "avg_hold_days": 112.0
+      },
+      {
+        "code": "688585",
+        "asset_type": "stock",
+        "pnl": 3403.15,
+        "n_lots": 2,
+        "bought": 22223.11,
+        "sold": 25644.33,
+        "avg_hold_days": 247.0
+      },
+      {
+        "code": "601606",
+        "asset_type": "stock",
+        "pnl": 3657.91,
+        "n_lots": 1,
+        "bought": 16808.4,
+        "sold": 20481.75,
+        "avg_hold_days": 25.0
+      },
+      {
+        "code": "603887",
+        "asset_type": "stock",
+        "pnl": 3682.34,
+        "n_lots": 2,
+        "bought": 52232.55,
+        "sold": 55953.43,
+        "avg_hold_days": 62.5
+      },
+      {
+        "code": "301338",
+        "asset_type": "stock",
+        "pnl": 3686.63,
+        "n_lots": 1,
+        "bought": 12452.05,
+        "sold": 16151.92,
+        "avg_hold_days": 91.0
+      },
+      {
+        "code": "600255",
+        "asset_type": "stock",
+        "pnl": 3746.79,
+        "n_lots": 2,
+        "bought": 22781.38,
+        "sold": 26551.72,
+        "avg_hold_days": 47.0
+      },
+      {
+        "code": "688215",
+        "asset_type": "stock",
+        "pnl": 3779.61,
+        "n_lots": 2,
+        "bought": 54003.56,
+        "sold": 57822.65,
+        "avg_hold_days": 45.5
+      },
+      {
+        "code": "000506",
+        "asset_type": "stock",
+        "pnl": 4013.31,
+        "n_lots": 7,
+        "bought": 59814.16,
+        "sold": 63885.05,
+        "avg_hold_days": 93.7
+      },
+      {
+        "code": "000880",
+        "asset_type": "stock",
+        "pnl": 4034.01,
+        "n_lots": 9,
+        "bought": 64179.58,
+        "sold": 68268.42,
+        "avg_hold_days": 130.2
+      },
+      {
+        "code": "688072",
+        "asset_type": "stock",
+        "pnl": 4211.67,
+        "n_lots": 1,
+        "bought": 30109.48,
+        "sold": 34343.67,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "000921",
+        "asset_type": "stock",
+        "pnl": 4299.25,
+        "n_lots": 2,
+        "bought": 63498.0,
+        "sold": 67841.84,
+        "avg_hold_days": 33.5
+      },
+      {
+        "code": "301345",
+        "asset_type": "stock",
+        "pnl": 4527.44,
+        "n_lots": 1,
+        "bought": 20564.87,
+        "sold": 25110.11,
+        "avg_hold_days": 35.0
+      },
+      {
+        "code": "688656",
+        "asset_type": "stock",
+        "pnl": 4540.41,
+        "n_lots": 2,
+        "bought": 35555.28,
+        "sold": 40126.16,
+        "avg_hold_days": 76.5
+      },
+      {
+        "code": "688500",
+        "asset_type": "stock",
+        "pnl": 4604.45,
+        "n_lots": 1,
+        "bought": 31021.92,
+        "sold": 35649.56,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "600289",
+        "asset_type": "stock",
+        "pnl": 4870.51,
+        "n_lots": 5,
+        "bought": 34324.87,
+        "sold": 39225.39,
+        "avg_hold_days": 89.4
+      },
+      {
+        "code": "002700",
+        "asset_type": "stock",
+        "pnl": 4941.56,
+        "n_lots": 2,
+        "bought": 54794.93,
+        "sold": 59776.97,
+        "avg_hold_days": 49.5
+      },
+      {
+        "code": "688068",
+        "asset_type": "stock",
+        "pnl": 4956.08,
+        "n_lots": 1,
+        "bought": 12512.5,
+        "sold": 17482.5,
+        "avg_hold_days": 181.0
+      },
+      {
+        "code": "003041",
+        "asset_type": "stock",
+        "pnl": 5129.95,
+        "n_lots": 1,
+        "bought": 21225.2,
+        "sold": 26373.6,
+        "avg_hold_days": 28.0
+      },
+      {
+        "code": "300210",
+        "asset_type": "stock",
+        "pnl": 5141.94,
+        "n_lots": 5,
+        "bought": 44277.33,
+        "sold": 49454.5,
+        "avg_hold_days": 84.8
+      },
+      {
+        "code": "603516",
+        "asset_type": "stock",
+        "pnl": 5159.82,
+        "n_lots": 1,
+        "bought": 17295.89,
+        "sold": 22472.17,
+        "avg_hold_days": 35.0
+      },
+      {
+        "code": "301209",
+        "asset_type": "stock",
+        "pnl": 5343.03,
+        "n_lots": 5,
+        "bought": 50642.77,
+        "sold": 56034.37,
+        "avg_hold_days": 97.8
+      },
+      {
+        "code": "600012",
+        "asset_type": "stock",
+        "pnl": 5615.27,
+        "n_lots": 1,
+        "bought": 27814.44,
+        "sold": 33451.77,
+        "avg_hold_days": 36.0
+      },
+      {
+        "code": "300795",
+        "asset_type": "stock",
+        "pnl": 5771.87,
+        "n_lots": 6,
+        "bought": 128336.88,
+        "sold": 134244.71,
+        "avg_hold_days": 48.2
+      },
+      {
+        "code": "002104",
+        "asset_type": "stock",
+        "pnl": 5943.19,
+        "n_lots": 2,
+        "bought": 36817.09,
+        "sold": 42792.1,
+        "avg_hold_days": 28.0
+      },
+      {
+        "code": "688257",
+        "asset_type": "stock",
+        "pnl": 5951.01,
+        "n_lots": 3,
+        "bought": 37711.57,
+        "sold": 43699.87,
+        "avg_hold_days": 41.3
+      },
+      {
+        "code": "600216",
+        "asset_type": "stock",
+        "pnl": 6152.88,
+        "n_lots": 1,
+        "bought": 19214.33,
+        "sold": 25385.15,
+        "avg_hold_days": 36.0
+      },
+      {
+        "code": "300502",
+        "asset_type": "stock",
+        "pnl": 6493.47,
+        "n_lots": 6,
+        "bought": 71311.67,
+        "sold": 77869.85,
+        "avg_hold_days": 51.8
+      },
+      {
+        "code": "002636",
+        "asset_type": "stock",
+        "pnl": 6870.04,
+        "n_lots": 1,
+        "bought": 21210.6,
+        "sold": 12183.91,
+        "avg_hold_days": 30.0
+      },
+      {
+        "code": "003010",
+        "asset_type": "stock",
+        "pnl": 6980.67,
+        "n_lots": 5,
+        "bought": 31844.99,
+        "sold": 38860.47,
+        "avg_hold_days": 90.2
+      },
+      {
+        "code": "002768",
+        "asset_type": "stock",
+        "pnl": 7358.84,
+        "n_lots": 1,
+        "bought": 19009.5,
+        "sold": 26386.8,
+        "avg_hold_days": 29.0
+      },
+      {
+        "code": "000628",
+        "asset_type": "stock",
+        "pnl": 7659.72,
+        "n_lots": 5,
+        "bought": 29821.95,
+        "sold": 37515.8,
+        "avg_hold_days": 244.0
+      },
+      {
+        "code": "300229",
+        "asset_type": "stock",
+        "pnl": 7729.64,
+        "n_lots": 3,
+        "bought": 23808.18,
+        "sold": 31579.72,
+        "avg_hold_days": 51.0
+      },
+      {
+        "code": "300654",
+        "asset_type": "stock",
+        "pnl": 7851.6,
+        "n_lots": 1,
+        "bought": 45861.22,
+        "sold": 53772.13,
+        "avg_hold_days": 33.0
+      },
+      {
+        "code": "002527",
+        "asset_type": "stock",
+        "pnl": 7989.3,
+        "n_lots": 1,
+        "bought": 28877.43,
+        "sold": 36890.55,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "000526",
+        "asset_type": "stock",
+        "pnl": 8054.56,
+        "n_lots": 5,
+        "bought": 75529.38,
+        "sold": 83651.61,
+        "avg_hold_days": 67.2
+      },
+      {
+        "code": "301091",
+        "asset_type": "stock",
+        "pnl": 8262.13,
+        "n_lots": 2,
+        "bought": 30336.7,
+        "sold": 38628.53,
+        "avg_hold_days": 33.5
+      },
+      {
+        "code": "688622",
+        "asset_type": "stock",
+        "pnl": 8566.87,
+        "n_lots": 3,
+        "bought": 27602.44,
+        "sold": 36197.77,
+        "avg_hold_days": 227.7
+      },
+      {
+        "code": "301004",
+        "asset_type": "stock",
+        "pnl": 8727.56,
+        "n_lots": 4,
+        "bought": 55641.13,
+        "sold": 64421.54,
+        "avg_hold_days": 87.0
+      },
+      {
+        "code": "301200",
+        "asset_type": "stock",
+        "pnl": 9606.55,
+        "n_lots": 1,
+        "bought": 18360.18,
+        "sold": 27986.0,
+        "avg_hold_days": 26.0
+      },
+      {
+        "code": "002734",
+        "asset_type": "stock",
+        "pnl": 9993.89,
+        "n_lots": 2,
+        "bought": 25358.61,
+        "sold": 35380.54,
+        "avg_hold_days": 42.0
+      },
+      {
+        "code": "603256",
+        "asset_type": "stock",
+        "pnl": 10308.56,
+        "n_lots": 1,
+        "bought": 15810.03,
+        "sold": 26136.93,
+        "avg_hold_days": 220.0
+      },
+      {
+        "code": "002270",
+        "asset_type": "stock",
+        "pnl": 11006.29,
+        "n_lots": 5,
+        "bought": 34704.28,
+        "sold": 45758.91,
+        "avg_hold_days": 146.6
+      },
+      {
+        "code": "300290",
+        "asset_type": "stock",
+        "pnl": 11377.34,
+        "n_lots": 2,
+        "bought": 32708.09,
+        "sold": 44117.93,
+        "avg_hold_days": 49.0
+      },
+      {
+        "code": "603767",
+        "asset_type": "stock",
+        "pnl": 11903.89,
+        "n_lots": 1,
+        "bought": 23747.35,
+        "sold": 35674.43,
+        "avg_hold_days": 31.0
+      },
+      {
+        "code": "603863",
+        "asset_type": "stock",
+        "pnl": 11927.54,
+        "n_lots": 7,
+        "bought": 83828.19,
+        "sold": 95829.6,
+        "avg_hold_days": 109.6
+      },
+      {
+        "code": "300442",
+        "asset_type": "stock",
+        "pnl": 12553.35,
+        "n_lots": 1,
+        "bought": 48433.94,
+        "sold": 61054.18,
+        "avg_hold_days": 33.0
+      },
+      {
+        "code": "002779",
+        "asset_type": "stock",
+        "pnl": 12606.4,
+        "n_lots": 4,
+        "bought": 64720.67,
+        "sold": 77386.53,
+        "avg_hold_days": 56.0
+      },
+      {
+        "code": "300308",
+        "asset_type": "stock",
+        "pnl": 12822.67,
+        "n_lots": 4,
+        "bought": 35332.47,
+        "sold": 48194.72,
+        "avg_hold_days": 267.0
+      },
+      {
+        "code": "300100",
+        "asset_type": "stock",
+        "pnl": 13334.15,
+        "n_lots": 5,
+        "bought": 29129.4,
+        "sold": 42500.23,
+        "avg_hold_days": 112.0
+      },
+      {
+        "code": "603868",
+        "asset_type": "stock",
+        "pnl": 13422.42,
+        "n_lots": 1,
+        "bought": 47178.75,
+        "sold": 60667.63,
+        "avg_hold_days": 28.0
+      },
+      {
+        "code": "300779",
+        "asset_type": "stock",
+        "pnl": 14871.9,
+        "n_lots": 4,
+        "bought": 87674.07,
+        "sold": 102626.61,
+        "avg_hold_days": 128.5
+      },
+      {
+        "code": "002992",
+        "asset_type": "stock",
+        "pnl": 15336.7,
+        "n_lots": 4,
+        "bought": 40707.67,
+        "sold": 56091.85,
+        "avg_hold_days": 159.0
+      },
+      {
+        "code": "300394",
+        "asset_type": "stock",
+        "pnl": 15626.03,
+        "n_lots": 5,
+        "bought": 43406.76,
+        "sold": 59082.93,
+        "avg_hold_days": 73.6
+      },
+      {
+        "code": "002052",
+        "asset_type": "stock",
+        "pnl": 16408.09,
+        "n_lots": 7,
+        "bought": 69840.6,
+        "sold": 86312.71,
+        "avg_hold_days": 98.6
+      },
+      {
+        "code": "603226",
+        "asset_type": "stock",
+        "pnl": 16428.2,
+        "n_lots": 6,
+        "bought": 32949.92,
+        "sold": 49423.32,
+        "avg_hold_days": 148.8
+      },
+      {
+        "code": "002365",
+        "asset_type": "stock",
+        "pnl": 16801.34,
+        "n_lots": 1,
+        "bought": 24109.25,
+        "sold": 40936.48,
+        "avg_hold_days": 28.0
+      },
+      {
+        "code": "001331",
+        "asset_type": "stock",
+        "pnl": 17501.17,
+        "n_lots": 3,
+        "bought": 54444.81,
+        "sold": 49302.2,
+        "avg_hold_days": 89.3
+      },
+      {
+        "code": "300476",
+        "asset_type": "stock",
+        "pnl": 18507.17,
+        "n_lots": 2,
+        "bought": 47235.5,
+        "sold": 65786.22,
+        "avg_hold_days": 61.0
+      },
+      {
+        "code": "600066",
+        "asset_type": "stock",
+        "pnl": 19416.19,
+        "n_lots": 5,
+        "bought": 61858.03,
+        "sold": 81340.71,
+        "avg_hold_days": 92.0
+      },
+      {
+        "code": "600105",
+        "asset_type": "stock",
+        "pnl": 20538.11,
+        "n_lots": 2,
+        "bought": 43387.68,
+        "sold": 63968.41,
+        "avg_hold_days": 32.5
+      },
+      {
+        "code": "603009",
+        "asset_type": "stock",
+        "pnl": 24032.23,
+        "n_lots": 10,
+        "bought": 53118.59,
+        "sold": 77230.2,
+        "avg_hold_days": 174.7
+      },
+      {
+        "code": "002289",
+        "asset_type": "stock",
+        "pnl": 33259.81,
+        "n_lots": 7,
+        "bought": 31359.06,
+        "sold": 64681.86,
+        "avg_hold_days": 197.0
+      }
+    ],
+    "worst": [
+      {
+        "code": "300427",
+        "asset_type": "stock",
+        "pnl": -19432.63,
+        "n_lots": 1,
+        "bought": 50071.94,
+        "sold": 30675.29,
+        "avg_hold_days": 33.0
+      },
+      {
+        "code": "000721",
+        "asset_type": "stock",
+        "pnl": -18105.43,
+        "n_lots": 7,
+        "bought": 78473.79,
+        "sold": 60425.51,
+        "avg_hold_days": 95.4
+      },
+      {
+        "code": "603000",
+        "asset_type": "stock",
+        "pnl": -16377.37,
+        "n_lots": 4,
+        "bought": 43572.32,
+        "sold": 27213.83,
+        "avg_hold_days": 84.2
+      },
+      {
+        "code": "002866",
+        "asset_type": "stock",
+        "pnl": -16105.93,
+        "n_lots": 4,
+        "bought": 55649.57,
+        "sold": 39588.63,
+        "avg_hold_days": 74.8
+      },
+      {
+        "code": "001309",
+        "asset_type": "stock",
+        "pnl": -15497.55,
+        "n_lots": 4,
+        "bought": 114888.58,
+        "sold": 78050.15,
+        "avg_hold_days": 45.2
+      },
+      {
+        "code": "300561",
+        "asset_type": "stock",
+        "pnl": -14943.3,
+        "n_lots": 3,
+        "bought": 20895.84,
+        "sold": 5960.58,
+        "avg_hold_days": 74.3
+      },
+      {
+        "code": "603007",
+        "asset_type": "stock",
+        "pnl": -13891.59,
+        "n_lots": 2,
+        "bought": 30102.07,
+        "sold": 16223.76,
+        "avg_hold_days": 59.0
+      },
+      {
+        "code": "002150",
+        "asset_type": "stock",
+        "pnl": -13675.75,
+        "n_lots": 4,
+        "bought": 53055.07,
+        "sold": 39424.13,
+        "avg_hold_days": 112.8
+      },
+      {
+        "code": "603178",
+        "asset_type": "stock",
+        "pnl": -13232.45,
+        "n_lots": 5,
+        "bought": 38368.67,
+        "sold": 25154.06,
+        "avg_hold_days": 133.0
+      },
+      {
+        "code": "002868",
+        "asset_type": "stock",
+        "pnl": -12575.64,
+        "n_lots": 4,
+        "bought": 56717.45,
+        "sold": 44191.44,
+        "avg_hold_days": 106.8
+      }
+    ],
+    "best": [
+      {
+        "code": "002289",
+        "asset_type": "stock",
+        "pnl": 33259.81,
+        "n_lots": 7,
+        "bought": 31359.06,
+        "sold": 64681.86,
+        "avg_hold_days": 197.0
+      },
+      {
+        "code": "603009",
+        "asset_type": "stock",
+        "pnl": 24032.23,
+        "n_lots": 10,
+        "bought": 53118.59,
+        "sold": 77230.2,
+        "avg_hold_days": 174.7
+      },
+      {
+        "code": "600105",
+        "asset_type": "stock",
+        "pnl": 20538.11,
+        "n_lots": 2,
+        "bought": 43387.68,
+        "sold": 63968.41,
+        "avg_hold_days": 32.5
+      },
+      {
+        "code": "600066",
+        "asset_type": "stock",
+        "pnl": 19416.19,
+        "n_lots": 5,
+        "bought": 61858.03,
+        "sold": 81340.71,
+        "avg_hold_days": 92.0
+      },
+      {
+        "code": "300476",
+        "asset_type": "stock",
+        "pnl": 18507.17,
+        "n_lots": 2,
+        "bought": 47235.5,
+        "sold": 65786.22,
+        "avg_hold_days": 61.0
+      },
+      {
+        "code": "001331",
+        "asset_type": "stock",
+        "pnl": 17501.17,
+        "n_lots": 3,
+        "bought": 54444.81,
+        "sold": 49302.2,
+        "avg_hold_days": 89.3
+      },
+      {
+        "code": "002365",
+        "asset_type": "stock",
+        "pnl": 16801.34,
+        "n_lots": 1,
+        "bought": 24109.25,
+        "sold": 40936.48,
+        "avg_hold_days": 28.0
+      },
+      {
+        "code": "603226",
+        "asset_type": "stock",
+        "pnl": 16428.2,
+        "n_lots": 6,
+        "bought": 32949.92,
+        "sold": 49423.32,
+        "avg_hold_days": 148.8
+      },
+      {
+        "code": "002052",
+        "asset_type": "stock",
+        "pnl": 16408.09,
+        "n_lots": 7,
+        "bought": 69840.6,
+        "sold": 86312.71,
+        "avg_hold_days": 98.6
+      },
+      {
+        "code": "300394",
+        "asset_type": "stock",
+        "pnl": 15626.03,
+        "n_lots": 5,
+        "bought": 43406.76,
+        "sold": 59082.93,
+        "avg_hold_days": 73.6
+      }
+    ],
+    "by_asset_type": {
+      "stock": -444214.93
+    },
+    "n_codes": 403
+  },
+  "score_ic": {
+    "n": 703,
+    "overall_ic": -0.08316602395549764,
+    "by_year": [
+      {
+        "year": 2023,
+        "n": 214,
+        "ic": -0.1133293129785013,
+        "mean_fwd": -0.028022011442036268
+      },
+      {
+        "year": 2024,
+        "n": 196,
+        "ic": -0.06536668552622142,
+        "mean_fwd": -0.021410509829340417
+      },
+      {
+        "year": 2025,
+        "n": 183,
+        "ic": 0.013409256459862306,
+        "mean_fwd": 0.024589401738073887
+      },
+      {
+        "year": 2026,
+        "n": 110,
+        "ic": -0.05209296034984109,
+        "mean_fwd": -0.04718581708292309
+      }
+    ],
+    "quintiles": [
+      {
+        "quintile": 1,
+        "n": 141,
+        "mean_fwd": 0.0014105302408631958,
+        "hit_rate": 0.40425531914893614
+      },
+      {
+        "quintile": 2,
+        "n": 140,
+        "mean_fwd": -2.987864930448225e-06,
+        "hit_rate": 0.37857142857142856
+      },
+      {
+        "quintile": 3,
+        "n": 141,
+        "mean_fwd": -0.010652308259875027,
+        "hit_rate": 0.3900709219858156
+      },
+      {
+        "quintile": 4,
+        "n": 140,
+        "mean_fwd": -0.029576838104653305,
+        "hit_rate": 0.35714285714285715
+      },
+      {
+        "quintile": 5,
+        "n": 141,
+        "mean_fwd": -0.03857789645232698,
+        "hit_rate": 0.3333333333333333
+      }
+    ]
+  },
+  "concentration": {
+    "avg_positions": 25.266738660907127,
+    "max_positions": 28,
+    "avg_top1_weight": 0.0559840135637149,
+    "avg_hhi": 0.03399341666578403
+  }
+}

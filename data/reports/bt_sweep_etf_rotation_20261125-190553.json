@@ -1,0 +1,104 @@
+{
+  "policy": "etf_rotation",
+  "start": "2018-01-02",
+  "end": "2026-11-24",
+  "select": "sharpe",
+  "rows": [
+    {
+      "combo": {
+        "ma": 120,
+        "gate_weak_pct": 0
+      },
+      "params": {
+        "top_k": 5,
+        "vol_target": 0.15,
+        "ma": 120,
+        "gate_weak_pct": 0
+      },
+      "run_id": "f3430ed748d6422abdda34a1b77c7a55",
+      "final_equity": 967180.14,
+      "total_return": -0.03282,
+      "cagr": -0.003891,
+      "volatility": 0.28567,
+      "sharpe": 0.1293,
+      "max_drawdown": -0.582352,
+      "days": 2157,
+      "n_trades": 1572,
+      "n_rejected": 5,
+      "total_fee": 19981.62,
+      "fee_bps": 196.17
+    },
+    {
+      "combo": {
+        "ma": 120,
+        "gate_weak_pct": 50
+      },
+      "params": {
+        "top_k": 5,
+        "vol_target": 0.15,
+        "ma": 120,
+        "gate_weak_pct": 50
+      },
+      "run_id": "97eb017ede184c6c83ce6dcd06e52dd1",
+      "final_equity": 1042483.83,
+      "total_return": 0.042484,
+      "cagr": 0.004873,
+      "volatility": 0.26363,
+      "sharpe": 0.1505,
+      "max_drawdown": -0.573161,
+      "days": 2157,
+      "n_trades": 1968,
+      "n_rejected": 10,
+      "total_fee": 22372.9,
+      "fee_bps": 227.12
+    },
+    {
+      "combo": {
+        "ma": 250,
+        "gate_weak_pct": 0
+      },
+      "params": {
+        "top_k": 5,
+        "vol_target": 0.15,
+        "ma": 250,
+        "gate_weak_pct": 0
+      },
+      "run_id": "f9c7f046ccc54904868275e7647dc280",
+      "final_equity": 868160.72,
+      "total_return": -0.131839,
+      "cagr": -0.016381,
+      "volatility": 0.287651,
+      "sharpe": 0.0866,
+      "max_drawdown": -0.484054,
+      "days": 2157,
+      "n_trades": 1632,
+      "n_rejected": 17,
+      "total_fee": 17337.56,
+      "fee_bps": 200.32
+    },
+    {
+      "combo": {
+        "ma": 250,
+        "gate_weak_pct": 50
+      },
+      "params": {
+        "top_k": 5,
+        "vol_target": 0.15,
+        "ma": 250,
+        "gate_weak_pct": 50
+      },
+      "run_id": "b1f792e919164ffb8ff8ae50546d73c2",
+      "final_equity": 1008285.97,
+      "total_return": 0.008286,
+      "cagr": 0.000965,
+      "volatility": 0.257722,
+      "sharpe": 0.1328,
+      "max_drawdown": -0.456475,
+      "days": 2157,
+      "n_trades": 2050,
+      "n_rejected": 21,
+      "total_fee": 22356.3,
+      "fee_bps": 234.17
+    }
+  ]
+}

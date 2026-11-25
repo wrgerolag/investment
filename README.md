@@ -313,6 +313,12 @@ python scripts/trade_review.py --horizons 1,5,20
 python -m app.cli bt run --start 2018-01-02 --end 2026-11-24 --cash 1000000 --policy etf_rotation --name etf-core
 python -m app.cli bt report <run_id>
 python -m app.cli bt compare
+# 参数扫描 / 容量曲线 / 分段走查（walk-forward，--folds 0 只扫参数）
+python -m app.cli bt sweep --start 2018-01-02 --end 2026-11-24 --policy etf_rotation --grid '{"top_k": [2, 3, 5]}'
+python -m app.cli bt capacity --start 2018-01-02 --end 2026-11-24 --policy etf_rotation --cash-levels 1000000,10000000,100000000
+python -m app.cli bt sweep --start 2018-01-02 --end 2026-11-24 --policy etf_rotation --folds 3 --grid '{"top_k": [2, 3, 5]}'
+# 单次回测拆解（暴露/成本/执行/归因/选股能力；写 data/reports/bt_diagnosis_*）
+python scripts/bt_diagnose.py --run-id <run_id>
 python -m app.cli fund-screen                 # 已停用（ETF-only）：执行即退出码 2
 python -m app.cli fund-test 110022            # 已停用（同上）
 python -m app.cli fund rank                   # 已停用：同类排名不再入库

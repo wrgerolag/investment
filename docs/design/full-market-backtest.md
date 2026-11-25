@@ -276,9 +276,11 @@ afc bt run --cash 1000000 --start 2010-01-04 --end 2026-11-20 \
   --benchmark 510300 --name etf-core
 
 # 报告 / 对比 / 扫描
-afc bt report 17
-afc bt compare 17 18 19
-afc bt sweep --grid data/bt/grid_etf.json --jobs 4 --walk-forward 3:1
+afc bt report <run_id>
+afc bt compare <run_id> <run_id>
+afc bt sweep --start 2018-01-02 --end 2026-11-24 --policy etf_rotation --grid '{"top_k": [2, 3, 5]}'
+afc bt sweep --start 2018-01-02 --end 2026-11-24 --policy etf_rotation --folds 3 --grid '{"top_k": [2, 3, 5]}'
+afc bt capacity --start 2018-01-02 --end 2026-11-24 --policy etf_rotation --cash-levels 1000000,10000000,100000000
 ```
 
 Web：`GET /api/bt/runs`、`GET /api/bt/runs/{id}`（净值曲线 + 成交）、`POST /api/bt/run`（后台任务，复用 `app/web/lab_job.py` 的单例模式）、Backtest 页面（净值、回撤、年度表、成交明细、稳健性卡片）。
@@ -343,7 +345,7 @@ Web：`GET /api/bt/runs`、`GET /api/bt/runs/{id}`（净值曲线 + 成交）、
 | 报告 | `app/bt/report.py` | 指标、基准对照、Markdown/JSON/CSV、对比 |
 
 - 迁移 `041_bt_tables.sql` 已应用（`bt_run` / `bt_equity` / `bt_holding` / `bt_trade` / `bt_day`），`bt_run.code_version` 记 `app.bt.__version__`。
-- CLI：`afc bt run` / `afc bt report` / `afc bt compare` / `afc bt list`。
+- CLI：`afc bt run` / `afc bt report` / `afc bt compare` / `afc bt list` / `afc bt sweep`（参数网格、`--folds N` 做 walk-forward）/ `afc bt capacity`（资金档位曲线）。
 - 测试：`tests/test_bt_core.py`（规则、撮合、组合、特征、报告指标、异常检测）、`tests/test_bt_engine.py`（确定性、断点续跑、落库不变量），共 23 条。
 - 验收红线：②同参数两次运行逐日净值完全一致 ✅；③续跑到同一终点与全量重跑逐日一致 ✅；④报告固定输出「数据偏差声明」✅；①与 `SimEngine` 共同子集对账**未做**。
 
@@ -361,7 +363,7 @@ Web：`GET /api/bt/runs`、`GET /api/bt/runs/{id}`（净值曲线 + 成交）、
 ### 18.3 尚未落地
 
 - **M1 对账**：与 `SimEngine` 在共同子集上逐日对账（验收红线①）。
-- **M4 剩余**：Web 页面与 `/api/bt/*`、`afc bt sweep` + walk-forward + trials/DSR、容量曲线三档实测。
+- **M4 剩余**：Web 页面与 `/api/bt/*`、DSR 显著性检验（trials 已登记）。`afc bt sweep` / walk-forward / 容量曲线已落地，见 §18.5。
 - **退市回补**：200/308（2020 年后退市）已完成，剩 108 只因 baostock 服务端超时（10002007）待补；本地 229/244 有日线，15 只完全无行情，报告按此声明覆盖率。
 
 ### 18.4 真实库运行结果（2026-11-25）
@@ -397,5 +399,24 @@ Web：`GET /api/bt/runs`、`GET /api/bt/runs/{id}`（净值曲线 + 成交）、
 3. **混合组合**靠 ETF 袖套把结果拉回水面（+5.54%），但股票袖套仍拖累，24 个月度再平衡期里 2024 年 −10.42%、同期基准 +17.41%；2,344 笔成交把费用拖累推到 248.88bps，是三者最高。
 4. **框架本身可用**：三条运行都可复现、可续跑、报告自带数据偏差声明；但「程序自主选股选基」目前只能作为评估与对照工具，不能当作可上线策略。
 
+### 18.5 参数扫描、容量与诊断（2026-11-25）
+
+工具：`app/bt/sweep.py`（参数网格、`--folds N` walk-forward、资金档位容量曲线，每次运行自动 `record_trial` 进 `data/trials.jsonl`）、`scripts/bt_diagnose.py`（把一次运行拆成暴露/门槛/成本/执行/FIFO 归因/选品 IC）。完整报告见 `data/reports/bt_optimization_20261125.md`，分项产物 `bt_sweep_*`、`bt_capacity_*`、`bt_wf_*`、`bt_diagnosis_*`。
+
+| 实验 | 结果 |
+|---|---|
+| ETF `top_k`×`vol_target`（9 组） | **K=5 是分水岭**：K=5/0.15 累计 +53.18%、夏普 0.32、回撤 −31.63%；K=2 同波动目标 +20.88%、回撤 −40.22%。K=3 介于中间 |
+| ETF 门槛（4 组：ma 120/250 × 弱市 0%/50%） | **调参即变差**：+4.25% / +0.83% / −3.28% / −13.18%，全部远低于默认 MA200+30% 的 +53.18%。门槛是价值来源，不是可调参数 |
+| ETF 容量（100 万/1,000 万/1 亿） | 25.14% / 52.42% / 15.25%：1,000 万因流动性上限被迫分散（等于 K=5）反而更好；1 亿受参与率约束掉到 +15.25%，容量约在 1,000 万级 |
+| ETF walk-forward（3 折，9 组参数） | 测试窗 +6.19% / −6.15% / +32.42%，平均 +10.82%、夏普 0.22、2/3 正；最近一折训练窗选中 K=5，样本外兑现 +32.42% |
+| 个股动量参数（6 组） | −45.13%~−50.37%，参数无效 |
+| 个股因子方向 | 原动量 IC −0.083、五档从 +0.14% 单调降到 −3.86%；纯反转 −32.11%、反转倾斜 −42.02%；**低波单因子 2023–2026 +26.42%（夏普 0.57、回撤 −14.85%），但 2018–2026 −6.31%（回撤 −38.24%）→ 不是稳健 alpha** |
+| 混合改进 | 股票袖套换低波 +40.38%（夏普 0.58）；再叠加 ETF K=5 是 +45.26%（夏普 0.57、回撤 −21.93%）；基线 +5.54%。但依赖短窗口，不作为上线结论 |
+
+ETF 诊断要点（run 93285400）：选品 IC −0.009（405 笔），五分档 1.32%/1.28%/1.80%/1.30%/1.05%，收益来自制度门槛（bear 144 天空仓、42% 交易日仓位 <10%）；成本 15.04bps，其中滑点 14.04bps、佣金仅 1.00bps。
+
+个股诊断要点（run 38088a53）：IC −0.083，未成交 217 笔（成交率 85.79%），不足一手占 14.08%，已实现 −444,215 元；亏损是因子方向问题，不是数据污染。
+
+结论：**「程序自主选股选基」目前只有 ETF 旋转的 K=5 版本值得继续研究**（资金 1,000 万以内、门槛保持默认）；个股动量应默认关闭，低波因子需在 2015–2019 样本复核后才能进入实盘。
 运行期还暴露并修掉两个真实缺陷：基准列因 `date`/`Timestamp` 不匹配全空（§18.2 第 5 条）、顺延单 `reason` 溢出 `VARCHAR(32)` 导致个股策略中途崩溃（§18.2 第 8 条）。
 

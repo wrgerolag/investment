@@ -4919,6 +4919,228 @@ def bt_list_cmd(
     columns = ["run_id", "name", "policy", "start_date", "end_date", "status", "cash_start"]
     typer.echo(frame[[c for c in columns if c in frame.columns]].to_string(index=False))
 
+
+@bt_app.command("sweep")
+def bt_sweep_cmd(
+    start: Annotated[str, typer.Option("--start", help="回测起始日 YYYY-MM-DD")],
+    end: Annotated[str, typer.Option("--end", help="回测结束日 YYYY-MM-DD")],
+    policy: Annotated[
+        str, typer.Option("--policy", help="etf_rotation / stock_momentum / mixed_risk_budget")
+    ] = "etf_rotation",
+    grid: Annotated[
+        str, typer.Option("--grid", help="参数网格 JSON，例如 {\"top_k\": [2, 3, 5]}")
+    ] = "",
+    params: Annotated[str, typer.Option("--params", help="基座参数 JSON，被网格同名键覆盖")] = "",
+    cash: Annotated[float, typer.Option("--cash", help="初始资金")] = 1_000_000.0,
+    folds: Annotated[int, typer.Option("--folds", help="walk-forward 折数，0 表示只做参数扫描")] = 0,
+    select: Annotated[str, typer.Option("--select", help="选参指标：sharpe / cagr / total_return")] = "sharpe",
+    benchmark: Annotated[str, typer.Option("--benchmark", help="基准代码，空串表示不挂基准")] = "510300",
+    participation: Annotated[float, typer.Option("--participation", help="单日单只成交占 ADV20 上限")] = 0.05,
+    out_dir: Annotated[Path, typer.Option("--out-dir", help="报告目录")] = Path("data/reports"),
+    register: Annotated[bool, typer.Option("--register/--no-register", help="登记进 trials 试验簿")] = True,
+    config: Annotated[Path | None, typer.Option("--config", "-c")] = None,
+) -> None:
+    """参数扫描 / walk-forward：回答「换一组参数、换一段时间还赚不赚」。
+
+    只做参数扫描时（--folds 0）输出各组参数的排名表；给 --folds 时先按训练窗
+    选参，再到紧随的测试窗实测，测试窗结果不参与选参。
+    """
+    import json as _json
+
+    from app.bt import sweep as sweep_mod
+    from app.bt.policy import POLICIES
+    from app.db import get_engine
+
+    if policy not in POLICIES:
+        typer.secho(
+            f"未知策略 {policy}，可选：{', '.join(sorted(POLICIES))}", fg=typer.colors.RED, err=True
+        )
+        raise typer.Exit(code=2)
+    parsed_grid: dict[str, list[Any]] = {}
+    if grid.strip():
+        try:
+            loaded = _json.loads(grid)
+        except ValueError as exc:
+            typer.secho(f"--grid 不是合法 JSON：{exc}", fg=typer.colors.RED, err=True)
+            raise typer.Exit(code=2) from exc
+        if not isinstance(loaded, dict):
+            typer.secho("--grid 必须是 {参数: [取值, ...]} 形式", fg=typer.colors.RED, err=True)
+            raise typer.Exit(code=2)
+        for key, value in loaded.items():
+            parsed_grid[str(key)] = list(value) if isinstance(value, list) else [value]
+    base_params: dict[str, Any] = {}
+    if params.strip():
+        try:
+            base_params = _json.loads(params)
+        except ValueError as exc:
+            typer.secho(f"--params 不是合法 JSON：{exc}", fg=typer.colors.RED, err=True)
+            raise typer.Exit(code=2) from exc
+    start_day = _parse_date(start)
+    end_day = _parse_date(end)
+    if start_day is None or end_day is None or end_day < start_day:
+        typer.secho("--start/--end 必须是 YYYY-MM-DD 且 end 不早于 start", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2)
+    combos = sweep_mod.expand_grid(parsed_grid)
+    settings = _settings(config)
+    _ensure_schema(settings)
+    engine = get_engine(settings)
+
+    def _progress(done: int, total: int, combo: dict[str, Any], metrics: dict[str, Any]) -> None:
+        typer.echo(
+            f"  [{done}/{total}] {combo} 累计 {_lab_pct(metrics.get('total_return'))}"
+            f" 夏普 {_lab_num(metrics.get('sharpe'))}"
+        )
+
+    if folds > 0:
+        typer.secho(
+            f"walk-forward {policy} {start_day} ~ {end_day} 折数 {folds} 组合 {len(combos)}",
+            fg=typer.colors.CYAN,
+        )
+        payload = sweep_mod.walk_forward(
+            settings,
+            start=start_day,
+            end=end_day,
+            policy=policy,
+            grid=parsed_grid,
+            params=base_params,
+            folds=folds,
+            select=select,
+            cash=cash,
+            benchmark=benchmark,
+            participation=participation,
+            engine=engine,
+            progress=_progress,
+            register=register,
+        )
+        markdown = sweep_mod.walk_forward_markdown(payload)
+        files = sweep_mod.write_outputs(
+            payload, markdown=markdown, prefix=f"bt_wf_{policy}", out_dir=out_dir
+        )
+    else:
+        typer.secho(
+            f"参数扫描 {policy} {start_day} ~ {end_day} 共 {len(combos)} 组", fg=typer.colors.CYAN
+        )
+        rows = sweep_mod.run_grid(
+            settings,
+            start=start_day,
+            end=end_day,
+            policy=policy,
+            grid=parsed_grid,
+            params=base_params,
+            cash=cash,
+            benchmark=benchmark,
+            participation=participation,
+            engine=engine,
+            progress=_progress,
+            register=register,
+        )
+        markdown = sweep_mod.grid_markdown(
+            rows, title=f"参数扫描 {policy} {start_day} ~ {end_day}", key=select
+        )
+        payload = {
+            "policy": policy,
+            "start": start_day.isoformat(),
+            "end": end_day.isoformat(),
+            "select": select,
+            "rows": rows,
+        }
+        files = sweep_mod.write_outputs(
+            payload, markdown=markdown, prefix=f"bt_sweep_{policy}", out_dir=out_dir
+        )
+    typer.echo("")
+    typer.echo(markdown)
+    typer.secho("报告已导出", fg=typer.colors.GREEN, bold=True)
+    for label, path in files.items():
+        typer.echo(f"  {label}: {path}")
+
+
+@bt_app.command("capacity")
+def bt_capacity_cmd(
+    start: Annotated[str, typer.Option("--start", help="回测起始日 YYYY-MM-DD")],
+    end: Annotated[str, typer.Option("--end", help="回测结束日 YYYY-MM-DD")],
+    policy: Annotated[
+        str, typer.Option("--policy", help="etf_rotation / stock_momentum / mixed_risk_budget")
+    ] = "etf_rotation",
+    cash_levels: Annotated[
+        str, typer.Option("--cash-levels", help="逗号分隔的资金档位")
+    ] = "1000000,10000000,100000000",
+    params: Annotated[str, typer.Option("--params", help="策略参数 JSON")] = "",
+    benchmark: Annotated[str, typer.Option("--benchmark", help="基准代码")] = "510300",
+    participation: Annotated[float, typer.Option("--participation", help="单日单只成交占 ADV20 上限")] = 0.05,
+    out_dir: Annotated[Path, typer.Option("--out-dir", help="报告目录")] = Path("data/reports"),
+    config: Annotated[Path | None, typer.Option("--config", "-c")] = None,
+) -> None:
+    """容量曲线：同一策略只改初始资金，看收益与未成交笔数怎么衰减。"""
+    import json as _json
+
+    from app.bt import sweep as sweep_mod
+    from app.bt.policy import POLICIES
+    from app.db import get_engine
+
+    if policy not in POLICIES:
+        typer.secho(
+            f"未知策略 {policy}，可选：{', '.join(sorted(POLICIES))}", fg=typer.colors.RED, err=True
+        )
+        raise typer.Exit(code=2)
+    try:
+        levels = [float(part.replace(",", "")) for part in cash_levels.split(",") if part.strip()]
+    except ValueError as exc:
+        typer.secho(f"--cash-levels 解析失败：{exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    if not levels:
+        typer.secho("--cash-levels 至少给一档", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2)
+    base_params: dict[str, Any] = {}
+    if params.strip():
+        try:
+            base_params = _json.loads(params)
+        except ValueError as exc:
+            typer.secho(f"--params 不是合法 JSON：{exc}", fg=typer.colors.RED, err=True)
+            raise typer.Exit(code=2) from exc
+    start_day = _parse_date(start)
+    end_day = _parse_date(end)
+    if start_day is None or end_day is None or end_day < start_day:
+        typer.secho("--start/--end 必须是 YYYY-MM-DD 且 end 不早于 start", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2)
+    settings = _settings(config)
+    _ensure_schema(settings)
+    engine = get_engine(settings)
+
+    def _progress(done: int, total: int, combo: dict[str, Any], metrics: dict[str, Any]) -> None:
+        typer.echo(
+            f"  [{done}/{total}] 资金 {combo.get('cash', 0):,.0f}"
+            f" 累计 {_lab_pct(metrics.get('total_return'))} 未成交 {metrics.get('n_rejected')}"
+        )
+
+    typer.secho(f"容量曲线 {policy} {start_day} ~ {end_day} 档位 {len(levels)}", fg=typer.colors.CYAN)
+    rows = sweep_mod.capacity_curve(
+        settings,
+        start=start_day,
+        end=end_day,
+        policy=policy,
+        cash_levels=levels,
+        params=base_params,
+        benchmark=benchmark,
+        participation=participation,
+        engine=engine,
+        progress=_progress,
+    )
+    markdown = sweep_mod.capacity_markdown(rows, policy=policy)
+    payload = {
+        "policy": policy,
+        "start": start_day.isoformat(),
+        "end": end_day.isoformat(),
+        "rows": rows,
+    }
+    files = sweep_mod.write_outputs(
+        payload, markdown=markdown, prefix=f"bt_capacity_{policy}", out_dir=out_dir
+    )
+    typer.echo("")
+    typer.echo(markdown)
+    typer.secho("报告已导出", fg=typer.colors.GREEN, bold=True)
+    for label, path in files.items():
+        typer.echo(f"  {label}: {path}")
+
 if __name__ == "__main__":
     try:
         app()

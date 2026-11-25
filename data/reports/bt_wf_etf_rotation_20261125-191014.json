@@ -1,0 +1,140 @@
+{
+  "policy": "etf_rotation",
+  "start": "2018-01-02",
+  "end": "2026-11-24",
+  "folds": [
+    {
+      "fold": 1,
+      "status": "done",
+      "train_start": "2018-01-02",
+      "train_end": "2020-03-23",
+      "test_start": "2020-03-24",
+      "test_end": "2022-06-14",
+      "n_train": 539,
+      "n_test": 539,
+      "best_params": {
+        "top_k": 2,
+        "vol_target": 0.25
+      },
+      "train": {
+        "final_equity": 984280.36,
+        "total_return": -0.01572,
+        "cagr": -0.00738,
+        "volatility": 0.216327,
+        "sharpe": 0.0744,
+        "max_drawdown": -0.231299,
+        "days": 539,
+        "n_trades": 177,
+        "n_rejected": 1,
+        "total_fee": 3458.61,
+        "fee_bps": 38.01
+      },
+      "test": {
+        "run_id": "07ab8037e3d343178a3000019f7ed49c",
+        "final_equity": 1061891.49,
+        "total_return": 0.061891,
+        "cagr": 0.028474,
+        "volatility": 0.226477,
+        "sharpe": 0.2374,
+        "max_drawdown": -0.220575,
+        "days": 539,
+        "n_trades": 214,
+        "n_rejected": 0,
+        "total_fee": 5724.42,
+        "fee_bps": 51.1
+      }
+    },
+    {
+      "fold": 2,
+      "status": "done",
+      "train_start": "2018-01-02",
+      "train_end": "2022-06-14",
+      "test_start": "2022-06-15",
+      "test_end": "2024-08-28",
+      "n_train": 1078,
+      "n_test": 539,
+      "best_params": {
+        "top_k": 2,
+        "vol_target": 0.15
+      },
+      "train": {
+        "final_equity": 1110718.91,
+        "total_return": 0.110719,
+        "cagr": 0.024851,
+        "volatility": 0.168162,
+        "sharpe": 0.2303,
+        "max_drawdown": -0.23326,
+        "days": 1078,
+        "n_trades": 414,
+        "n_rejected": 1,
+        "total_fee": 7895.57,
+        "fee_bps": 77.99
+      },
+      "test": {
+        "run_id": "2b2b88f64fbe44c3aacb3b1cc5af752f",
+        "final_equity": 938530.52,
+        "total_return": -0.061469,
+        "cagr": -0.029225,
+        "volatility": 0.141858,
+        "sharpe": -0.1389,
+        "max_drawdown": -0.227567,
+        "days": 539,
+        "n_trades": 158,
+        "n_rejected": 0,
+        "total_fee": 2539.71,
+        "fee_bps": 25.6
+      }
+    },
+    {
+      "fold": 3,
+      "status": "done",
+      "train_start": "2018-01-02",
+      "train_end": "2024-08-28",
+      "test_start": "2024-08-29",
+      "test_end": "2026-11-24",
+      "n_train": 1617,
+      "n_test": 540,
+      "best_params": {
+        "top_k": 5,
+        "vol_target": 0.15
+      },
+      "train": {
+        "final_equity": 1190866.17,
+        "total_return": 0.190866,
+        "cagr": 0.027597,
+        "volatility": 0.213406,
+        "sharpe": 0.2345,
+        "max_drawdown": -0.294688,
+        "days": 1617,
+        "n_trades": 1375,
+        "n_rejected": 15,
+        "total_fee": 15180.0,
+        "fee_bps": 143.01
+      },
+      "test": {
+        "run_id": "75904a12e696474db6ebf9253b603ec9",
+        "final_equity": 1324195.15,
+        "total_return": 0.324195,
+        "cagr": 0.140016,
+        "volatility": 0.341024,
+        "sharpe": 0.5557,
+        "max_drawdown": -0.263861,
+        "days": 540,
+        "n_trades": 658,
+        "n_rejected": 2,
+        "total_fee": 8529.61,
+        "fee_bps": 74.16
+      }
+    }
+  ],
+  "summary": {
+    "policy": "etf_rotation",
+    "folds": 3,
+    "done_folds": 3,
+    "select": "sharpe",
+    "mean_test_return": 0.108206,
+    "mean_test_sharpe": 0.218067,
+    "positive_folds": 2,
+    "distinct_param_sets": 3
+  }
+}
