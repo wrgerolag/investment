@@ -233,10 +233,21 @@ def _sync_engine() -> tuple[Any, Any]:
         Column("asset_type", String(16)),
         Column("close", Float),
     )
+    adj_factor_step = Table(
+        "adj_factor_step", meta,
+        Column("code", String(32)),
+        Column("asset_type", String(16)),
+        Column("trade_date", Date),
+        Column("hfq_factor", Float),
+    )
     universe = Table("universe", meta, *_universe_columns(with_rao=True))
     engine = create_engine("sqlite://")
     meta.create_all(engine)
-    days = [date(2026, 11, 11), date(2026, 11, 12), date(2026, 11, 13)]
+    # 8 个工作日；11-13 做 2:1 拆分（不复权 100 -> 50），阶梯因子同步翻倍。
+    days = [
+        date(2026, 11, 4), date(2026, 11, 5), date(2026, 11, 6), date(2026, 11, 9),
+        date(2026, 11, 10), date(2026, 11, 11), date(2026, 11, 12), date(2026, 11, 13),
+    ]
     with engine.begin() as conn:
         conn.execute(
             instruments.insert(),
@@ -246,14 +257,21 @@ def _sync_engine() -> tuple[Any, Any]:
             ],
         )
         bars: list[dict[str, Any]] = []
+        steps: list[dict[str, Any]] = []
         for i, day in enumerate(days):
+            raw = 50.0 if i == len(days) - 1 else 100.0
             bars.append({"code": "000001", "trade_date": day, "adjust": "qfq",
                          "asset_type": "stock", "close": 10.0 + i})
             bars.append({"code": "000001", "trade_date": day, "adjust": "none",
-                         "asset_type": "stock", "close": 100.0 + i})
+                         "asset_type": "stock", "close": raw})
             bars.append({"code": "000002", "trade_date": day, "adjust": "qfq",
                          "asset_type": "stock", "close": 5.0 + i})
+            steps.append({
+                "code": "000001", "asset_type": "stock", "trade_date": day,
+                "hfq_factor": 2.0 if i == len(days) - 1 else 1.0,
+            })
         conn.execute(daily_bars.insert(), bars)
+        conn.execute(adj_factor_step.insert(), steps)
     return engine, universe
 
 
@@ -293,8 +311,8 @@ class TestSaveUniverseReturnsAsOf:
 
 
 class TestSyncStockUniverseFromBars:
-    def test_only_qfq_and_writes_real_data_date(self, settings, monkeypatch) -> None:
-        """只取 qfq（不混读 none）、排除 non_normal、returns_as_of 用真实数据日。"""
+    def test_reads_none_bars_and_applies_step_factors(self, settings, monkeypatch) -> None:
+        """只读 none 原始行 + 阶梯因子现算复权；不混读 qfq、排除 non_normal。"""
         from app.data.universe import sync_stock_universe_from_bars
 
         engine, universe_table = _sync_engine()
@@ -307,8 +325,10 @@ class TestSyncStockUniverseFromBars:
         assert "000001" in codes
         assert "000002" not in codes, "i.status = non_normal 应被 JOIN 条件排除"
         row = next(r for r in rows if r["code"] == "000001")
-        # qfq 的最后收盘价是 12.0；若混读 none 会变成 102.0
-        assert float(row["nav"]) == 12.0, "adj=qfq 必须生效，不能混读 none 日线"
+        # nav 取不复权最新价（现价 50），不是 qfq 行（末值 17）
+        assert float(row["nav"]) == 50.0, "nav 应来自 none 原始行"
+        # 11-13 是 2:1 拆分：不复权会算成 -50%，复权后应为 0
+        assert abs(float(row["ret_1w"])) < 1e-9, "拆分日不能算成假跌"
         assert str(row["returns_as_of"])[:10] == "2026-11-13", "快照日应是该批最新交易日"
 
     def test_degrades_without_adjust_column(self, settings, monkeypatch) -> None:

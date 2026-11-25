@@ -234,6 +234,32 @@ stock 覆盖率 76.41%（4,259/5,574）、etf 76.31%（1,295/1,697），缺口�
 都停在 2026-11-20（stock 1,186 只、etf 396 只）——2026-11-23/24 两个交易日尚未做全市场补齐；
 另有 124 只退市标的无日线（回补任务进行中）。
 
+### 3.9 收益快照读取口径（2026-11-25 修复）
+
+2026-11-23 之后 `daily_bars` 的 `adjust='qfq'` 行不再前进（复权行只在事件日重算），
+而 `app/data/universe.py` 原先把 qfq 当数据源——于是 `returns_as_of` 冻结在 2026-11-23，
+`afc plan` 以「全量池未就绪，收益快照落后 2 个交易日」停止出结果（宁缺勿滥的保护是对的，
+但根因在读口径而不是数据本身）。
+
+改为**只读 `adjust='none'` + 阶梯因子现算**：
+
+* 一次 `SELECT code, trade_date, hfq_factor FROM adj_factor_step WHERE asset_type='stock'`
+  取全市场阶梯（O(标的数 × 事件数)，不逐只查）；
+* `scale = step_factor / 组内最后一条因子`，用 `np.searchsorted` 定位，与 `app/data/factor.py::factor_for`
+  的 merge_asof 公式同构（首条阶梯之前用首条因子兜底）；
+* 区间收益与周期位置用复权价算，展示价（nav）用不复权最新收盘（两者末端相等：
+  前复权以最后一根为锚）。
+
+实测：`saved 5734`、`max(returns_as_of)=2026-11-25`，耗时 2 分 40 秒；随后
+`afc plan --stocks 5 --risk 0.02 --force` 落库 9 条（trade_plan 共 59 行）。
+同一口径也是回测面板（`app/bt/panel.py`）的取数方式，两处从此一致。
+
+同时修掉一个自动化误报：`app/automation/__init__.py::_plan_due` 原先同时按
+股票（每日）与场外基金（每周）判 due，而场外基金已停用（ETF-only）、`save_trade_plan`
+只写股票计划——旧基金计划停在 2026-11-17 却永远没有新记录可写，导致 `afc auto` 的
+plan 阶段永远显示未补齐。改为只判股票后 `afc auto --dry-run` 七个阶段全部 `done=True`
+（level=ok、lag=0）。
+
 ## 4. 接口
 
 ```bash

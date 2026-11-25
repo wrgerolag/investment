@@ -185,12 +185,12 @@ def _plan_due(settings: AppSettings, day: date | None) -> tuple[bool, str]:
         from app.analysis.trade_plan import should_update
 
         stock_due, stock_why = should_update(settings, "stock", as_of=day)
-        fund_due, fund_why = should_update(settings, "fund", as_of=day)
     except Exception as exc:  # noqa: BLE001
         return False, f"判据不可用：{exc}"
-    if stock_due or fund_due:
-        return True, f"股票：{stock_why}；基金：{fund_why}"
-    return False, f"股票：{stock_why}；基金：{fund_why}"
+    # 场外基金已停用（ETF-only），save_trade_plan 只写股票计划。这里若继续
+    # 按 fund 的每周节律判 due，plan 阶段会永远显示"未补齐"——旧基金计划停在
+    # 2026-11-17 却再也没有新记录可写。
+    return stock_due, f"股票：{stock_why}"
 
 
 def _pending_overdue(settings: AppSettings) -> int | None:

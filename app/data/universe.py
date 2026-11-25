@@ -29,6 +29,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
+import numpy as np
 import pandas as pd
 from loguru import logger
 from sqlalchemy import text
@@ -866,6 +867,65 @@ def save_universe(settings: AppSettings, rows: list[dict[str, Any]]) -> int:
     return total
 
 
+def _load_stock_factor_steps(engine: Any) -> dict[str, tuple[np.ndarray, np.ndarray]]:
+    """一次读出股票的全部复权阶梯因子，按代码建索引。
+
+    逐只调 factor_for 需要 7,800 次 DataFrame 构造（实测约 3 分钟）；全库阶梯
+    只有几万行，一次读全再按 numpy 取快两个数量级。镜像没有该表时返回空，
+    调用方退化为不复权（与无因子时的读层一致）。
+    """
+    try:
+        frame = read_df(
+            text(
+                "SELECT code, trade_date, hfq_factor FROM adj_factor_step "
+                "WHERE asset_type = 'stock' ORDER BY code, trade_date"
+            ),
+            engine=engine,
+        )
+    except Exception as exc:  # noqa: BLE001 - 镜像缺表时降级
+        logger.debug(f"[标的池] 读取复权阶梯失败，按不复权处理：{exc}")
+        return {}
+    if frame.empty:
+        return {}
+    frame = frame.assign(
+        code=frame["code"].astype(str),
+        trade_date=pd.to_datetime(frame["trade_date"], errors="coerce"),
+        hfq_factor=pd.to_numeric(frame["hfq_factor"], errors="coerce"),
+    ).dropna(subset=["trade_date", "hfq_factor"])
+    out: dict[str, tuple[np.ndarray, np.ndarray]] = {}
+    for code, part in frame.groupby("code", sort=False):
+        part = part.sort_values("trade_date")
+        dates = part["trade_date"].to_numpy(dtype="datetime64[ns]").astype("int64")
+        factors = part["hfq_factor"].to_numpy(dtype="float64")
+        if len(factors) and factors[-1] != 0:
+            out[str(code)] = (dates, factors)
+    return out
+
+
+def _adjusted_closes(
+    dates: pd.Series,
+    closes: pd.Series,
+    pair: tuple[np.ndarray, np.ndarray] | None,
+) -> pd.Series:
+    """按阶梯因子把不复权收盘价折成前复权（锚定该标的最新因子）。
+
+    与读层（app.analysis.prices）和回测面板（app.bt.panel）同一语义：
+    首条阶梯之前用首条因子兜底，避免首条阶梯当天出现假跳变。
+    """
+    if pair is None:
+        return closes
+    step_dates, step_factors = pair
+    day_ns = (
+        pd.to_datetime(dates, errors="coerce")
+        .to_numpy(dtype="datetime64[ns]")
+        .astype("int64")
+    )
+    idx = np.searchsorted(step_dates, day_ns, side="right") - 1
+    idx = np.clip(idx, 0, len(step_factors) - 1)
+    scale = step_factors[idx] / float(step_factors[-1])
+    return closes * pd.Series(scale, index=closes.index)
+
+
 def sync_stock_universe_from_bars(
     settings: AppSettings,
     *,
@@ -887,7 +947,7 @@ def sync_stock_universe_from_bars(
     直接用 `daily_bars` 算区间收益写进 `universe`。
 
     Args:
-        codes: 要处理的代码；None = `daily_bars` 里所有 `adjust` 唯一的标的。
+        codes: 要处理的代码；None = `daily_bars` 里所有有不复权日线的股票。
         min_bars: 日线少于这个数量就跳过（样本太短算出的区间收益不可信）。
 
     Returns:
@@ -915,7 +975,11 @@ def sync_stock_universe_from_bars(
     adjust_clause = " AND b.adjust = :adjust" if has_adjust else ""
     bar_asset_clause = " AND b.asset_type = 'stock'" if has_bar_asset else ""
     if has_adjust:
-        params["adjust"] = "qfq"
+        # 只读**不复权**原始行：方案 A 之后同步只写 none，qfq 行自 2026-11-23 起
+        # 不再新增。继续读 qfq 会让 returns_as_of 冻结在旧日期，plan 的收益快照
+        # 一直"落后"（2026-11-25 实测因此拒绝出结果）。复权由 _adjusted_closes
+        # 用 adj_factor_step 现算，与读层/回测面板同一口径。
+        params["adjust"] = "none"
     else:
         logger.debug("[标的池] daily_bars 无 adjust 列，降级为不按复权过滤（兼容测试镜像）")
     status_clause = (
@@ -947,6 +1011,9 @@ def sync_stock_universe_from_bars(
     if frame.empty:
         return 0
 
+    # 复权阶梯一次批量读，后面按代码现算；镜像缺表时退化为不复权。
+    steps = _load_stock_factor_steps(engine) if has_adjust else {}
+
     # **名称只从 instruments 的 stock 行取**。
     # 不能用 `universe` 里同代码的名称——不同类型共用 6 位数字代码空间，
     # `000001` 在 universe 里可能同时存在"平安银行"（stock）与
@@ -976,14 +1043,19 @@ def sync_stock_universe_from_bars(
             continue
         # compute_interval_returns 只吃归一化列名（trade_date/close）；
         # 这里的 SQL 把 trade_date 别名成 date，故在入口换回来。
-        returns = compute_interval_returns(
-            group[["date", "close"]].rename(columns={"date": "trade_date"})
-        )
-        closes = pd.to_numeric(group["close"], errors="coerce").dropna()
-        if closes.empty:
+        raw_closes = pd.to_numeric(group["close"], errors="coerce")
+        if raw_closes.dropna().empty:
             continue
-        last_close = float(closes.iloc[-1])
-        cycle = compute_cycle_position(group["date"], closes)
+        # 区间收益/周期位置必须用**复权后**价格：分红送转会在除权日造出假跌，
+        # 不复权序列算出的 ret_1y 直接是错的（读层 app.analysis.prices 同口径）。
+        closes = _adjusted_closes(group["date"], raw_closes, steps.get(code))
+        returns = compute_interval_returns(
+            pd.DataFrame(
+                {"trade_date": group["date"].to_numpy(), "close": closes.to_numpy()}
+            )
+        )
+        last_close = float(raw_closes.dropna().iloc[-1])
+        cycle = compute_cycle_position(group["date"], closes.dropna())
         group_dates = pd.to_datetime(group["date"], errors="coerce").dropna()
         as_of = group_dates.max().date() if not group_dates.empty else batch_latest
         row: dict[str, Any] = {
