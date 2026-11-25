@@ -742,7 +742,11 @@ def job_etf_weekly_plan(settings: AppSettings) -> dict[str, Any] | None:
             "~~~text",
         ]
         lines.extend(render_report(report))
-        lines += ["~~~", "", "## 模拟仓 I（1 万元，自动跟单）", ""]
+        if snap is not None and snap["initial_cash"] > 0:
+            capital_text = f"{snap['initial_cash']:,.0f} 元"
+        else:
+            capital_text = "自动跟单"
+        lines += ["~~~", "", f"## 模拟仓 I（{capital_text}）", ""]
         if snap is None:
             lines.append("模拟仓还没有净值记录（账户刚启用或计划尚未被跟单执行）。")
         else:
@@ -800,8 +804,10 @@ def _account_snapshot(settings: AppSettings, account_id: str) -> dict[str, Any] 
     from app.db import get_engine, read_df
 
     sql = text(
-        "SELECT trade_date, equity, cash, market_value, drawdown, position_count "
-        "FROM sim_equity WHERE account_id = :aid ORDER BY trade_date DESC LIMIT 1"
+        "SELECT e.trade_date, e.equity, e.cash, e.market_value, e.drawdown, "
+        "e.position_count, a.initial_cash "
+        "FROM sim_equity e LEFT JOIN sim_account a ON a.id = e.account_id "
+        "WHERE e.account_id = :aid ORDER BY e.trade_date DESC LIMIT 1"
     )
     try:
         frame = read_df(sql, {"aid": account_id}, engine=get_engine(settings))
@@ -818,6 +824,7 @@ def _account_snapshot(settings: AppSettings, account_id: str) -> dict[str, Any] 
         "market_value": float(row["market_value"] or 0.0),
         "drawdown": None if row["drawdown"] is None else float(row["drawdown"]),
         "position_count": int(row["position_count"] or 0),
+        "initial_cash": float(row["initial_cash"] or 0.0),
     }
 
 

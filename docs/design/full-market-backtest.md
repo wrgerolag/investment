@@ -561,16 +561,19 @@ beta 0.186、alpha 4.97%、TE 20.64%、IR −0.082。年度上它在 2014/2019/2
 
 - 新策略 `app/strategies/etf_plan_follow.py::EtfPlanFollowStrategy`（name `etf-plan-follow`）：读取 `trade_plan(kind=etf)` 的 `plan_date<=day` 最新一批，
   把每行 `weight` 直接当目标权重；`rejected` 行跳过；没有计划就空仓。它**不自己选品**，只执行报告。
-- `config.yaml` 新增账户 `I-etf-plan`（name「I ETF 条件单跟单」、`initial_cash: 10000`、`start_date: 2026-10-16`、params 空）。
+- `config.yaml` 新增账户 `I-etf-plan`（name「I ETF 条件单跟单」、`initial_cash: 20000`、`start_date: 2026-10-16`、params 空）。
+  2 万元是能装下防御腿的下限：80% = 16,000 元，刚够 1 手 511010（约 14,142 元）；1 万元时整手约束会把国债腿整个挡住。
 - `app/sim/runner.py::build_engine` 对跟单账户追加计划里出现过的全部代码（`asset_type=etf`），否则行情只装基准、无法成交。
 - `save_etf_plan` 改为**所有动作都落库**：`hold` 行同样写一条（`status=hold`、`entry_trigger/limit` 为空、`amount=0`），
   避免「继续持有」缺失导致跟单把目标读成 0 而清仓；可执行行仍是 `pending/rejected`，`plan_tracking` 不会把 hold 当新推荐回放。
-- 历史回填 `data/audit/backfill_etf_plans.py`：2026-10-16 起 7 个周五调仓日（10-16/23/30、11-06/13/20/25）全部 `gate=0`，
-  每个调仓日写 2 条（518880 buy 20%、511010 hold 80%）。
-- `afc sim run --force` 结果：I 账户补 29 个交易日、成交 1 笔（2026-10-19 买 518880 200 股 @8.557277），
-  期末权益 9,722.17（−2.78%）、现金 8,288.37。**关键发现：1 万元本金买不起 1 手 511010（约 14,184 元）**，
-  80% 的国债防御腿被整手与资金规模挡住，账户大部分时间只能持有 20% 黄金——这说明「1 万」不足以验证完整结构，
-  要么把本金提高到 ≥2 万元，要么接受只有黄金腿可用。
+- 历史回填 `data/audit/backfill_etf_plans.py`：2026-10-16 起 7 个调仓日（10-16/23/30、11-06/13/20/25）全部 `gate=0`，
+  每个调仓日写 2 条（511010 buy 80%、518880 buy 20%），回填口径按 2 万元。
+- `afc sim run --force` 结果（2 万元）：I 账户 29 个交易日、成交 3 笔——2026-10-19 买 511010 100 股 @141.0575
+  与 518880 400 股 @8.5573，2026-11-16 按新计划把黄金补到 20%（加仓 518880 100 股 @7.8559）；
+  期末权益 **19,410.02（−2.95%）**、现金 1,683.92、市值 17,726.10、持仓 2 只，周报快照同步显示。
+- **关键发现：1 万元买不起 1 手 511010（约 14,142 元），防御腿被整手整个挡住**（旧记录期末 9,722.17、只剩 20% 黄金）；
+  提到 2 万元后国债腿才落地，但 80% 目标仍被整手压到约 70.7%（100 股 × 141.42 ≈ 14,142 元），
+  所以「2 万元」是能验证完整结构的下限，而不是精确复现 80% 的额度。
 
 **周报调度**：`app/scheduler/jobs.py::job_etf_weekly_plan`（周五 16:35，id `etf_weekly_plan`）→ `build_etf_plan` →
 有买卖时 `save_etf_plan` → 写 `data/reports/etf_weekly_<YYYYMMDD>.md`（含 `render_report` 文本与 I 账户快照 `sim_equity` 最新行）；
