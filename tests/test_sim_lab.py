@@ -630,13 +630,19 @@ def test_evaluate_dsr_family_size_includes_historical_trials(env, settings, monk
 
     small_by_arm = {row["account_id"]: row for row in small["arms"]}
     large_by_arm = {row["account_id"]: row for row in large["arms"]}
+    assert small["summary"]["n_dsr_applicable"] == 0
+    assert small["summary"]["mean_dsr"] is None
     for account_id, row in small_by_arm.items():
         assert row["evaluated"] is True
         assert row["metrics_written"] is True
-        assert row["dsr"] is not None
-        # family_size 变大 → 噪声基准 sr0 抬高、DSR 只能变小或持平
+        # 700 个交易日 ≈ 2.78 年 < 5 年：按口径修正，DSR 不适用但要给出 PSR 与理论上限
+        assert row["dsr"] is None
+        assert row["dsr_applicable"] is False
+        assert 0.0 <= row["psr"] <= 1.0
+        assert row["max_dsr"] is not None and row["max_dsr"] < 1.0
+        assert "DSR 不适用" in " ".join(row["reasons"])
+        # family_size 变大 → 噪声基准 sr0 抬高（DSR 不适用时 sr0 仍然可比较）
         assert row["sr0"] < large_by_arm[account_id]["sr0"]
-        assert row["dsr"] >= large_by_arm[account_id]["dsr"]
 
     dropped = small_by_arm[arms[1]["account_id"]]
     assert dropped["days"] == DAY_COUNT - 5

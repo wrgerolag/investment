@@ -22,12 +22,30 @@ def test_three_state_pass_on_strong_evidence():
 
 def test_three_state_insufficient_for_current_best():
     # 复刻现有 27 组：最好夏普 0.354、试验间 sd 0.283、3 年
+    # 3 年不足 5 年，DSR 不适用（不是判决），但 PSB 仍然给出参考
     result = admission.three_state(
         sharpe=0.354, sharpe_sd=0.283, n_trials=27, n_years=3.0
     )
     assert result["verdict"] == "insufficient"
-    assert any("未超过噪声基准" in r for r in result["reasons"])
+    assert result["dsr"] is None
+    assert result["dsr_applicable"] is False
+    assert result["psr"] is not None and 0.0 < result["psr"] < 1.0
+    assert any("DSR 不适用" in r for r in result["reasons"])
     assert result["power"]["underpowered"] is True
+
+
+def test_three_state_short_sample_can_never_pass():
+    # 1.7 年窗口的 DSR 理论上限只有 0.88：再好的夏普也不该判 pass
+    result = admission.three_state(sharpe=2.5, sharpe_sd=0.1, n_trials=20, n_years=1.7)
+    assert result["verdict"] == "insufficient"
+    assert result["dsr"] is None
+    assert result["max_dsr"] < admission.ACCEPT_DSR
+
+
+def test_max_attainable_dsr_grows_with_sample():
+    assert stats.max_attainable_dsr(1.7) < 0.95
+    assert stats.max_attainable_dsr(5.0) > 0.95
+    assert stats.max_attainable_dsr(1.7) < stats.max_attainable_dsr(5.0)
 
 
 def test_three_state_reject_only_when_significantly_negative():

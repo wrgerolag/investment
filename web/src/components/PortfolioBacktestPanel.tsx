@@ -642,9 +642,24 @@ export function PortfolioBacktestPanel() {
                         </div>
                         <div className="kv-list">
                           <div><dt>夏普</dt><dd className="tnum">{fmtNum(admission.sharpe, 3)}</dd></div>
-                          <div><dt>DSR</dt><dd className="tnum">{fmtNum(admission.dsr, 3)}</dd></div>
+                          <div>
+                            <dt>DSR</dt>
+                            <dd className="tnum">
+                              {admission.dsr == null
+                                ? "不适用（样本 < 5 年）"
+                                : fmtNum(admission.dsr, 3)}
+                            </dd>
+                          </div>
+                          <div><dt>PSR（未校正）</dt><dd className="tnum">{fmtNum(admission.psr, 3)}</dd></div>
                           <div><dt>SR0（期望最大）</dt><dd className="tnum">{fmtNum(admission.sr0, 3)}</dd></div>
-                          <div><dt>试验数 N</dt><dd className="tnum">{text(admission.n_trials)}</dd></div>
+                          <div><dt>该窗口 DSR 上限</dt><dd className="tnum">{fmtNum(admission.max_dsr, 3)}</dd></div>
+                          <div>
+                            <dt>试验数 N</dt>
+                            <dd className="tnum">
+                              {text(admission.n_trials)}
+                              {admission.n_trials_source ? " · " + admission.n_trials_source : null}
+                            </dd>
+                          </div>
                           <div><dt>年数</dt><dd className="tnum">{fmtNum(admission.n_years, 2)}</dd></div>
                         </div>
                         {(admission.reasons ?? []).length ? (

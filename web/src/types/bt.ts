@@ -110,6 +110,10 @@ export interface BtAdmission {
   sharpe?: number | null;
   sr0?: number | null;
   dsr?: number | null;
+  psr?: number | null;
+  dsr_applicable?: boolean;
+  max_dsr?: number | null;
+  family_scope?: string;
   verdict?: string;
   verdict_label?: string;
   reasons?: string[];

@@ -82,3 +82,43 @@ def deflated_sharpe_probability(
         return 0.0
     z = (sharpe - sr0) * math.sqrt(n_years - 1.0) / math.sqrt(variance_term)
     return NormalDist().cdf(z)
+
+#: 低于该年数的样本不算 DSR：年化夏普的标准误太大，DSR 会退化成"考试难度"
+#: 而不是策略证据（1.7 年窗口的 DSR 理论上限只有 0.88，任何策略都过不了 0.95）。
+MIN_DSR_YEARS = 5.0
+
+
+def probabilistic_sharpe(
+    sharpe: float,
+    n_years: float,
+    *,
+    skew: float = 0.0,
+    kurtosis: float = 3.0,
+) -> float:
+    """PSR：不校正多重试验时，真实夏普 > 0 的概率。
+
+    与 DSR 同一分布假设（Bailey & Lopez de Prado），只是把 SR0 取 0。
+    短样本上也照样计算，但只作为"这个窗口能不能看出正收益"的参考，
+    不能替代 DSR。
+    """
+    if n_years <= 1:
+        return 0.0
+    variance_term = 1.0 - skew * sharpe + ((kurtosis - 1.0) / 4.0) * sharpe * sharpe
+    if variance_term <= 0:
+        return 0.0
+    z = sharpe * math.sqrt(n_years - 1.0) / math.sqrt(variance_term)
+    return NormalDist().cdf(z)
+
+
+def max_attainable_dsr(n_years: float, *, kurtosis: float = 3.0) -> float:
+    """给定样本年数，DSR 的理论上限（SR 趋于无穷时的极限）。
+
+    正态收益下极限是 Phi(sqrt(2*(T-1))): T=1.7 年约 0.88，T=5 年约 0.99。
+    用来先判断"这个窗口是否具备通过 0.95 的可能"，避免把一个不可能的门槛
+    当成策略判决。
+    """
+    if n_years <= 1:
+        return 0.0
+    z = math.sqrt((n_years - 1.0) / ((kurtosis - 1.0) / 4.0))
+    return NormalDist().cdf(z)
+

@@ -218,10 +218,30 @@ class EtfRotationPolicy(BasePolicy):
                 (ft.zscore(self._sigma), -0.2),
             ]
         )
-        self._gate = self._build_gate(panel, benchmark_close)
+        self._gate = self._build_gate(panel, universe, benchmark_close)
 
-    def _build_gate(self, panel: Panel, benchmark_close: pd.Series | None) -> np.ndarray:
-        """总仓位闸门：1.0 正常 / gate_weak 破 MA / 0.0 破 MA 且 20 日动量为负。"""
+    def _build_gate(
+        self,
+        panel: Panel,
+        universe: UniverseMask,
+        benchmark_close: pd.Series | None,
+    ) -> np.ndarray:
+        """总仓位闸门，三种口径（gate_mode）：
+
+        * binary（默认）：1.0 正常 / gate_weak 破 MA / 0.0 破 MA 且 20 日动量为负；
+        * smooth：按收盘相对 MA 的距离线性映射到 0~1，避免在均线附近来回切仓；
+        * breadth：按当日站上 MA 的 ETF 比例映射（0.35 以下空仓、0.65 以上满仓），
+          不用单一基准代表整个市场。
+        """
+        mode = str(self.param("gate_mode", "binary")).lower()
+        if mode == "smooth":
+            return self._gate_smooth(panel, benchmark_close)
+        if mode == "breadth":
+            return self._gate_breadth(panel, universe)
+        return self._gate_binary(panel, benchmark_close)
+
+    def _gate_binary(self, panel: Panel, benchmark_close: pd.Series | None) -> np.ndarray:
+        """原口径：破 MA 且 20 日动量为负才归零。"""
         n = len(panel.dates)
         gate = np.ones(n, dtype="float64")
         if benchmark_close is None or len(benchmark_close) == 0:
@@ -255,6 +275,48 @@ class EtfRotationPolicy(BasePolicy):
         self._gate_reason = reasons
         self._benchmark_code = code
         return arr
+
+    def _gate_smooth(self, panel: Panel, benchmark_close: pd.Series | None) -> np.ndarray:
+        """连续闸门：收盘相对 MA 的距离 / (2*band) + 0.5，夹在 0~1。"""
+        n = len(panel.dates)
+        if benchmark_close is None or len(benchmark_close) == 0:
+            self._gate_reason = ["no_benchmark"] * n
+            return np.ones(n, dtype="float64")
+        series = benchmark_close.copy()
+        series.index = pd.to_datetime(series.index)
+        series = series.reindex(panel.close.index).ffill()
+        ma = series.rolling(int(self.param("ma", 200)), min_periods=60).mean()
+        band = max(float(self.param("gate_smooth_band", 0.03)), 1e-4)
+        ratio = (series / ma - 1.0).fillna(0.0)
+        gate = np.clip((0.5 + ratio / (2.0 * band)).to_numpy(dtype="float64"), 0.0, 1.0)
+        self._gate_reason = np.where(
+            gate <= 0.05, "bear", np.where(gate >= 0.95, "bull", "smooth")
+        ).tolist()
+        self._benchmark_code = str(self.param("benchmark", "510300"))
+        return gate
+
+    def _gate_breadth(self, panel: Panel, universe: UniverseMask) -> np.ndarray:
+        """市场宽度闸门：站上 MA 的 ETF 占比，低宽度空仓、高宽度满仓。"""
+        window = int(self.param("ma", 200))
+        close = panel.close
+        ma = close.rolling(window, min_periods=60).mean()
+        above = close > ma
+        mask = universe.mask.reindex(index=above.index, columns=above.columns)
+        mask = mask.fillna(False).astype(bool)
+        valid = mask & above.notna()
+        denom = valid.sum(axis=1).to_numpy(dtype="float64")
+        num = (above & valid).sum(axis=1).to_numpy(dtype="float64")
+        ratio = np.where(denom > 0, num / np.maximum(denom, 1.0), 1.0)
+        lo = float(self.param("breadth_lo", 0.35))
+        hi = float(self.param("breadth_hi", 0.65))
+        span = max(hi - lo, 1e-4)
+        gate = np.clip((ratio - lo) / span, 0.0, 1.0)
+        gate = np.where(np.isfinite(gate), gate, 1.0)
+        self._gate_reason = np.where(
+            gate <= 0.05, "bear", np.where(gate >= 0.95, "bull", "breadth")
+        ).tolist()
+        self._breadth = ratio
+        return gate
 
     def is_rebalance_day(self, panel: Panel, i: int) -> bool:
         return _is_last_of_week(panel.dates, i)
@@ -560,6 +622,10 @@ class EtfRotationDynamicPolicy(EtfRotationPolicy):
         exit_floor = float(self.param("exit_floor", -0.5))
         swap_gap = float(self.param("swap_gap", 0.8))
         max_replace = max(0, int(self.param("max_replace", 4)))
+        defensive_code = str(self.param("defensive_code", "") or "").strip()
+        defensive_weight = float(_clip(float(self.param("defensive_weight", 0.8)), 0.0, 1.0))
+        alt_code = str(self.param("alt_code", "") or "").strip()
+        alt_weight = float(_clip(float(self.param("alt_weight", 0.0)), 0.0, 1.0))
 
         pool = self._row_candidates(
             panel,
@@ -576,18 +642,40 @@ class EtfRotationDynamicPolicy(EtfRotationPolicy):
             "pool": len(pool),
             "k_min": k_min,
             "k_max": k_max,
+            "defensive_code": defensive_code,
+            "alt_code": alt_code,
+            "alt_weight": alt_weight,
         }
         if gate <= 0.0 or not pool:
             notes["reason"] = "gate_zero" if gate <= 0.0 else "no_candidate"
-            sleeve = Sleeve(
-                name="etf_core",
-                asset_types={ETF},
-                candidates=[],
-                gross_budget=0.0,
-                max_names=0,
-                max_weight=0.0,
-            )
-            return Plan(sleeves=[sleeve], regime=reason, notes=notes)
+            sleeves: list[Sleeve] = []
+            if defensive_code and defensive_weight > 0:
+                defense = self._static_sleeve(
+                    panel, universe, i, defensive_code, weight=defensive_weight, name="defense"
+                )
+                if defense is not None:
+                    sleeves.append(defense)
+                    notes["defensive"] = defensive_code
+            if alt_code and alt_weight > 0:
+                alt = self._static_sleeve(
+                    panel, universe, i, alt_code, weight=alt_weight, name="alt"
+                )
+                if alt is not None:
+                    sleeves.append(alt)
+                    notes["alt"] = alt_code
+            if not sleeves:
+                sleeves.append(
+                    Sleeve(
+                        name="etf_core",
+                        asset_types={ETF},
+                        candidates=[],
+                        gross_budget=0.0,
+                        max_names=0,
+                        max_weight=0.0,
+                    )
+                )
+            notes["gross"] = float(sum(s.gross_budget for s in sleeves))
+            return Plan(sleeves=sleeves, regime=reason, notes=notes)
 
         choice = self._choose_k(panel, i, pool, k_min, k_max, vol_target)
         k_star = max(1, int(choice["k"]))
@@ -611,21 +699,32 @@ class EtfRotationDynamicPolicy(EtfRotationPolicy):
         ]
         sigma_p = self._sigma_for(panel, i, candidates) if candidates else 0.0
         gross = min(1.0, vol_target / sigma_p) * gate if sigma_p > 0 else 0.0
+        rotation_gross = gross * (1.0 - alt_weight) if alt_weight > 0 else gross
         n = max(1, len(candidates))
         max_weight = float(_clip(1.2 / n, 0.12, 0.40))
-        sleeve = Sleeve(
-            name="etf_core",
-            asset_types={ETF},
-            candidates=candidates,
-            gross_budget=float(gross),
-            max_names=len(candidates),
-            max_weight=max_weight,
-        )
+        sleeves = [
+            Sleeve(
+                name="etf_core",
+                asset_types={ETF},
+                candidates=candidates,
+                gross_budget=float(rotation_gross),
+                max_names=len(candidates),
+                max_weight=max_weight,
+            )
+        ]
+        if alt_code and alt_weight > 0:
+            alt = self._static_sleeve(panel, universe, i, alt_code, weight=alt_weight, name="alt")
+            if alt is not None:
+                sleeves.append(alt)
+                notes["alt"] = alt_code
+            else:
+                notes["alt_skipped"] = alt_code
         notes.update(
             {
                 "k_star": k_star,
                 "k_selected": len(candidates),
-                "gross": gross,
+                "gross": rotation_gross,
+                "gross_total": float(sum(s.gross_budget for s in sleeves)),
                 "sigma_p": sigma_p,
                 "mean_score": choice["mean_score"],
                 "objective": choice["objective"],
@@ -635,7 +734,42 @@ class EtfRotationDynamicPolicy(EtfRotationPolicy):
                 **info,
             }
         )
-        return Plan(sleeves=[sleeve], regime=reason, notes=notes)
+        return Plan(sleeves=sleeves, regime=reason, notes=notes)
+
+    def _static_sleeve(
+        self,
+        panel: Panel,
+        universe: UniverseMask,
+        i: int,
+        code: str,
+        *,
+        weight: float,
+        name: str,
+    ) -> Sleeve | None:
+        """给单一标的（国债/黄金 ETF）的静态袖套；不在池内或当天无价则跳过。"""
+        if weight <= 0 or code not in panel.close.columns:
+            return None
+        try:
+            if not bool(universe.mask.iloc[i][code]):
+                return None
+        except KeyError:
+            return None
+        price = panel.close.iloc[i][code]
+        if not np.isfinite(price) or price <= 0:
+            return None
+        sigma = float(self._sigma.iloc[i].get(code, np.nan))
+        if not np.isfinite(sigma) or sigma <= 0:
+            sigma = 0.05
+        return Sleeve(
+            name=name,
+            asset_types={ETF},
+            candidates=[Candidate(code=code, score=0.0, sigma=sigma, asset_type=ETF)],
+            gross_budget=float(weight),
+            max_names=1,
+            max_weight=1.0,
+            min_weight=0.0,
+        )
+
 
 class StockMomentumPolicy(BasePolicy):
     """个股横截面动量（设计稿 §7.2）。月频调仓，20-50 只，单只 <= 5%。"""

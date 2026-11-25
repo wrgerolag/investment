@@ -20,9 +20,12 @@ from pathlib import Path
 from typing import Any
 
 from app.analysis.stats import (
+    MIN_DSR_YEARS,
     deflated_sharpe_probability,
     expected_max_sharpe,
+    max_attainable_dsr,
     min_detectable_sharpe,
+    probabilistic_sharpe,
     sharpe_standard_error,
 )
 
@@ -50,42 +53,69 @@ def three_state(
     mean_return: float | None = None,
     skew: float = 0.0,
     kurtosis: float = 3.0,
+    min_years_for_dsr: float = MIN_DSR_YEARS,
 ) -> dict[str, Any]:
-    """给出三态判定与理由；阈值写在返回值里，便于审计。"""
-    sr0 = expected_max_sharpe(sharpe_sd, n_trials)
-    dsr = None
-    reasons: list[str] = []
+    """给出三态判定与理由；阈值写在返回值里，便于审计。
 
-    if t_stat is not None and mean_return is not None and mean_return < 0 and t_stat <= REJECT_T:
+    DSR 只在样本 >= min_years_for_dsr 年时计算：短窗口的年化夏普标准误太大，
+    DSR 会变成"考试太难"而不是"策略不行"（1.7 年窗口的理论上限只有 0.883）。
+    短样本返回 dsr=None 与 psr，避免把不可能通过的门槛当成否决。
+    """
+    sr0 = expected_max_sharpe(sharpe_sd, n_trials)
+    dsr: float | None = None
+    reasons: list[str] = []
+    psr = (
+        None
+        if sharpe is None
+        else probabilistic_sharpe(sharpe, n_years, skew=skew, kurtosis=kurtosis)
+    )
+    ceiling = max_attainable_dsr(n_years)
+    dsr_applicable = n_years >= min_years_for_dsr
+
+    def _payload(verdict: str) -> dict[str, Any]:
         return {
-            "verdict": "reject",
-            "verdict_label": VERDICT_LABELS["reject"],
-            "reasons": [f"收益显著为负：t={t_stat:.3f} ≤ {REJECT_T}"],
+            "verdict": verdict,
+            "verdict_label": VERDICT_LABELS[verdict],
+            "reasons": reasons,
             "thresholds": _thresholds(),
             "sr0": round(sr0, 4),
-            "dsr": None,
+            "dsr": None if dsr is None else round(dsr, 4),
+            "psr": None if psr is None else round(psr, 4),
+            "dsr_applicable": dsr_applicable,
+            "max_dsr": round(ceiling, 4),
             "power": _power(sharpe, n_years),
         }
 
+    if t_stat is not None and mean_return is not None and mean_return < 0 and t_stat <= REJECT_T:
+        reasons.append(f"收益显著为负：t={t_stat:.3f} <= {REJECT_T}")
+        return _payload("reject")
+
     if sharpe is None:
         reasons.append("缺少夏普，无法判定")
-        verdict = "insufficient"
-    elif sharpe_sd <= 0 or n_trials < 2:
-        reasons.append("试验间无方差或族规模不足，无法构造噪声基准")
-        verdict = "insufficient"
-    else:
-        dsr = deflated_sharpe_probability(
-            sharpe, sharpe_sd, n_trials, n_years, skew=skew, kurtosis=kurtosis
+        return _payload("insufficient")
+    if not dsr_applicable:
+        reasons.append(
+            f"样本 {n_years:.1f} 年 < {min_years_for_dsr:.0f} 年，DSR 不适用；"
+            f"该窗口 DSR 理论上限 {ceiling:.3f}"
+            + ("" if psr is None else f"，PSR={psr:.3f}")
         )
-        if sharpe > sr0 and dsr >= ACCEPT_DSR:
-            verdict = "pass"
-            reasons.append(f"夏普 {sharpe:.3f} > 噪声基准 {sr0:.3f}，DSR={dsr:.3f} ≥ {ACCEPT_DSR}")
+        return _payload("insufficient")
+    if sharpe_sd <= 0 or n_trials < 2:
+        reasons.append("试验间无方差或族规模不足，无法构造噪声基准")
+        return _payload("insufficient")
+
+    dsr = deflated_sharpe_probability(
+        sharpe, sharpe_sd, n_trials, n_years, skew=skew, kurtosis=kurtosis
+    )
+    if sharpe > sr0 and dsr >= ACCEPT_DSR:
+        verdict = "pass"
+        reasons.append(f"夏普 {sharpe:.3f} > 噪声基准 {sr0:.3f}，DSR={dsr:.3f} >= {ACCEPT_DSR}")
+    else:
+        verdict = "insufficient"
+        if sharpe <= sr0:
+            reasons.append(f"夏普 {sharpe:.3f} 未超过噪声基准 {sr0:.3f}")
         else:
-            verdict = "insufficient"
-            if sharpe <= sr0:
-                reasons.append(f"夏普 {sharpe:.3f} 未超过噪声基准 {sr0:.3f}")
-            else:
-                reasons.append(f"DSR={dsr:.3f} < {ACCEPT_DSR}（超过基准但不够确定）")
+            reasons.append(f"DSR={dsr:.3f} < {ACCEPT_DSR}（超过基准但不够确定）")
 
     power = _power(sharpe, n_years)
     if power["underpowered"]:
@@ -93,15 +123,7 @@ def three_state(
             f"样本只有 {n_years:.1f} 年，可检测夏普下限约 {power['min_detectable_sharpe']:.2f}；"
             "当前结果不足以区分能力与噪声"
         )
-    return {
-        "verdict": verdict,
-        "verdict_label": VERDICT_LABELS[verdict],
-        "reasons": reasons,
-        "thresholds": _thresholds(),
-        "sr0": round(sr0, 4),
-        "dsr": None if dsr is None else round(dsr, 4),
-        "power": power,
-    }
+    return _payload(verdict)
 
 
 def _thresholds() -> dict[str, Any]:

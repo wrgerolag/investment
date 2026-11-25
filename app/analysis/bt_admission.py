@@ -63,31 +63,68 @@ def _daily_stats(equity) -> dict[str, float | None]:
     }
 
 
-def _family_sharpes(family: str | None) -> tuple[list[float], int]:
-    """取样跨试验夏普。
+def _family_sharpes(
+    family: str | None,
+    *,
+    policy: str = "",
+    window: tuple[str, str] | None = None,
+    scope: str = "auto",
+) -> dict[str, Any]:
+    """按口径取样跨试验夏普。
 
-    bt: 前缀的族之间共享同一批数据与同一套指标口径，参数不同的试验本来就是
-    同一族的自由度（对比 8 个策略族时若只取单族，sd 会小到把 DSR 抬高）。
-    所以 bt 口径下按前缀取全体；显式传入非 bt 族时仍精确匹配。
+    三种口径（DSR 的噪声基准取决于"我到底做了多少次独立尝试"）：
+
+    * ``window``：同族且同起止窗口的试验——最接近真实预登记的自由度；
+    * ``family``：同族全部窗口（策略名 + 参数网格）；
+    * ``cumulative``：全部已登记试验（历史累计口径，最保守也最容易被短样本拖住）。
+
+    ``auto`` 先取同窗同族，样本不足 3 条时退到同族，再不足退到累计口径。
     """
     rows = trials.load_trials()
-    sharpes: list[float] = []
-    matched = 0
-    group = family or ""
-    prefix_scope = group.startswith("bt:")
-    for row in rows:
-        row_family = str(row.get("family") or "")
-        if family:
-            if prefix_scope:
-                if not row_family.startswith("bt:"):
-                    continue
-            elif row_family != family:
-                continue
-        matched += 1
-        value = _num((row.get("metrics") or {}).get("sharpe"))
-        if value is not None:
-            sharpes.append(value)
-    return sharpes, matched
+    base = family or (f"bt:{policy}" if policy else "bt:unknown")
+
+    def _matches_family(row_family: str) -> bool:
+        if not base:
+            return True
+        return row_family == base or row_family.startswith(base + ":")
+
+    def _matches_window(row: dict[str, Any]) -> bool:
+        if window is None:
+            return True
+        row_window = row.get("window") or []
+        if len(row_window) != 2:
+            return False
+        return str(row_window[0]) == window[0] and str(row_window[1]) == window[1]
+
+    def _collect(rows_in: list[dict[str, Any]]) -> tuple[list[float], int]:
+        sharpes: list[float] = []
+        for row in rows_in:
+            value = _num((row.get("metrics") or {}).get("sharpe"))
+            if value is not None:
+                sharpes.append(value)
+        return sharpes, len(rows_in)
+
+    if scope == "cumulative":
+        sharpes, matched = _collect(rows)
+        return {"sharpes": sharpes, "matched": matched, "scope": "cumulative",
+                "note": "全部已登记试验（历史累计口径）"}
+
+    family_rows = [r for r in rows if _matches_family(str(r.get("family") or ""))]
+    if scope in ("auto", "window"):
+        window_rows = [r for r in family_rows if _matches_window(r)]
+        sharpes, matched = _collect(window_rows)
+        if scope == "window" or matched >= 3:
+            return {"sharpes": sharpes, "matched": matched, "scope": "window",
+                    "note": "同族同窗口试验（预登记自由度）"}
+
+    sharpes, matched = _collect(family_rows)
+    if scope == "family" or matched >= 3:
+        return {"sharpes": sharpes, "matched": matched, "scope": "family",
+                "note": "同族全部窗口试验"}
+
+    all_sharpes, all_matched = _collect(rows)
+    return {"sharpes": all_sharpes, "matched": all_matched, "scope": "cumulative",
+            "note": "同族试验不足，退回全部已登记试验"}
 
 
 def evaluate_run(
@@ -96,6 +133,7 @@ def evaluate_run(
     *,
     family: str | None = None,
     n_trials: int | None = None,
+    family_scope: str = "auto",
     record: bool = False,
     engine=None,
 ) -> dict[str, Any]:
@@ -125,12 +163,28 @@ def evaluate_run(
         n_years = len(equity) / TRADING_DAYS_PER_YEAR
 
     cumulative = trials.cumulative_family_size()
-    size = int(n_trials) if n_trials is not None else int(cumulative.get("n_total") or 0)
-    family_sharpes, family_rows = _family_sharpes(family_name)
+    start_s = str(metrics.get("start"))
+    end_s = str(metrics.get("end"))
     sharpe = _num(metrics.get("sharpe"))
+    sampling = _family_sharpes(
+        family_name,
+        policy=policy,
+        window=(start_s, end_s),
+        scope=family_scope,
+    )
+    family_sharpes = list(sampling["sharpes"])
     if sharpe is not None:
-        family_sharpes = [*family_sharpes, sharpe]
+        family_sharpes.append(sharpe)
     sharpe_sd, n_dispersion = _dispersion(family_sharpes)
+    if n_trials is not None:
+        size = int(n_trials)
+        n_trials_source = "override"
+    elif sampling["scope"] == "cumulative":
+        size = int(cumulative.get("n_total") or 0)
+        n_trials_source = "cumulative"
+    else:
+        size = max(2, int(sampling["matched"]) + (1 if sharpe is not None else 0))
+        n_trials_source = str(sampling["scope"])
 
     state = admission.three_state(
         sharpe=sharpe,
@@ -159,9 +213,11 @@ def evaluate_run(
         "max_drawdown": metrics.get("max_drawdown"),
         "benchmark": metrics.get("benchmark"),
         "family": family_name,
-        "family_rows": family_rows,
+        "family_rows": int(sampling["matched"]),
+        "family_scope": str(sampling["scope"]),
+        "family_note": str(sampling["note"]),
         "n_trials": size,
-        "n_trials_source": "override" if n_trials is not None else "cumulative",
+        "n_trials_source": n_trials_source,
         "sharpe_sd": round(sharpe_sd, 6),
         "n_dispersion": n_dispersion,
         "daily_mean": stats["mean"],
@@ -170,6 +226,9 @@ def evaluate_run(
         "verdict_label": state.get("verdict_label"),
         "reasons": state.get("reasons"),
         "dsr": state.get("dsr"),
+        "psr": state.get("psr"),
+        "dsr_applicable": state.get("dsr_applicable"),
+        "max_dsr": state.get("max_dsr"),
         "sr0": state.get("sr0"),
         "thresholds": state.get("thresholds"),
         "power": state.get("power"),

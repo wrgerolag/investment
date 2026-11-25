@@ -152,7 +152,9 @@ etf:
 - 在 `etf_rotation` 基础上把持有数 K 从「风险预算/单只风险再 clip」改成**每调仓日现算**：候选池取分数前 12，K∈[2,8]，选使 `gross(K) × mean_score(K)` 最大的 K；
 - `gross(K) = min(1, vol_target / sigma_p(K))`，`sigma_p` 用 60 日波动 + 120 日相关矩阵估计；权重仍 ∝ 1/σ，单只上限 `clip(1.2/K, 0.12, 0.40)`；
 - 换手控制：排名缓冲 `buffer_mult×K`、最短持有 `min_hold_days`、替换需分数优势 `swap_gap`、每调仓最多 4 次替换；
-- 验证结论见 §18.6（全窗口 2015–2024 +56.49%、夏普 0.41、回撤 −25.08%，但 DSR 0.48 < 0.95，仍是研究候选）。
+- 验证结论见 §18.6（全窗口 2015–2024 +56.49%、夏普 0.41、回撤 −25.08%）与 §18.8（结构升级后 +65.88%、夏普 0.613、回撤 −19.13%）。
+- 闸门三种模式（`gate_mode`）：`binary`（原 510300 MA200 二元开关）、`smooth`（MA 带 ±3% 线性过渡）、`breadth`（全市场宽度：站上 MA200 的 ETF 占比在 0.35–0.65 之间线性映射，默认）；另有 `defensive_code/defensive_weight`（闸门关掉时持有国债 ETF）与 `alt_code/alt_weight`（黄金等替代袖套，轮动袖套按 1−alt_weight 缩放）两个结构参数。
+- DSR 口径修正见 §18.8：<5 年样本一律「不适用」并给出该窗口理论上限，族规模分同窗口/同族/累计三档并报。
 
 ---
 
@@ -485,4 +487,48 @@ ETF 诊断要点（run 93285400）：选品 IC −0.009（405 笔），五分档
 **验证**：`python -m pytest tests -q` 全绿、`ruff check app scripts tests` 全过、`cd web && npm run typecheck && npm run build` 通过（`web/dist` 已更新）。
 
 **仍未做**：退市回补剩 108 只（baostock 10002007 超时）；ETF 每日报告的调度需要重启服务/应用后才会加载；`SimEngine` 同策略同池的 Level B 对账。
+
+### 18.8 DSR 口径修正与结构升级（2026-11-25 深夜）
+
+起因：`DSR 0.482 < 0.95` 被拿来判策略死刑。核查发现 1.71 年的 holdout 窗口 DSR **理论上限只有 0.88**，任何夏普都过不了 0.95；旧实现还允许 <5 年样本参与 DSR、并把全部 247 条试验（含 108 条无明细 legacy 股票扫描估计）当作同一族。
+
+**口径修正**
+
+- `app/analysis/stats.py`：新增 `MIN_DSR_YEARS=5.0`、`probabilistic_sharpe`（SR₀=0 的 PSR）、`max_attainable_dsr(T)`（T=1.71 年、峰度 3 时 0.88）。
+- `app/analysis/admission.py::three_state`：`n_years < 5` 时返回 `dsr=None`、`dsr_applicable=False`、`max_dsr`，理由写明「DSR 不适用，该窗口上限 X，PSR=Y」；通过条件仍是 `sharpe>sr0 且 dsr≥0.95`。
+- `app/analysis/bt_admission.py::evaluate_run(family_scope=...)`：三档族口径 —— `window`（同族同起止日期）/`family`（同族全部窗口）/`cumulative`（全部试验+legacy 估计），`auto` 依次回退；返回 `n_trials_source/psr/dsr_applicable/max_dsr`。
+- `app/analysis/overfit.py::cscv_pbo`：CSCV 组合对称交叉验证（默认 10 段、C(10,5)=252 组合），输出 PBO、样本外中位排名、前 1/4 占比、夏普退化。CLI `afc bt pbo`。
+
+**结构升级（`app/bt/policy.py`）**
+
+- 闸门：`gate_mode=binary|smooth|breadth`。`breadth` 用面板内 ETF 站上 MA200 的占比在 0.35–0.65 之间线性映射为 0–1 的仓位缩放；`smooth` 用 510300 相对 MA200 ±3% 线性过渡。
+- 防御腿 `defensive_code/defensive_weight`：闸门为 0 时把仓位放进国债 ETF（511010，默认 80%）。
+- 替代袖套 `alt_code/alt_weight`：黄金 ETF（518880，默认 20%），轮动袖套 gross 按 `1−alt_weight` 缩放，两袖套合计 ≤ 1。
+
+**验证（训练 2015–2022 选结构 → 全窗口 → DEV → holdout 一次性 → 成本压力 → DSR/PBO）**
+
+| 变体 | 训练窗夏普 | 全窗口收益/夏普/回撤/费用 | DEV | holdout（1.71 年） |
+|---|---:|---|---|---|
+| base（MA200 二元） | 0.417 | +56.49% / 0.410 / −25.08% / 140.8bps | — | — |
+| def_alt（国债+黄金） | 0.428 | +46.22% / 0.432 / −23.36% / 168.6bps | — | — |
+| def_alt_smooth | 0.538 | +49.91% / 0.480 / −21.90% / 137.6bps | +3.22% / 0.236 | — |
+| **def_alt_breadth（选定）** | **0.603** | **+65.88% / 0.613 / −19.13% / 123.1bps** | **+9.69% / 0.634** | **+30.23% / 1.087 / −10.00%** |
+
+选定 run `1cd0ee91`：CAGR 5.39%、波动 9.27%、Sortino 0.750、Calmar 0.282、月胜率 59.66%、年换手 12.76 倍、平均持仓 3.59 只、平均仓位 75.1%、1,539 笔成交。滑点×2 压力：+35.12% / 夏普 0.383 / 回撤 −25.02%（费用字段不含滑点，所以两行费用几乎相同）。
+
+黄金权重敏感性（全窗口）：w=0/0.10/0.15/0.20/0.25/0.30/0.35/0.40 → 夏普 0.433/0.528/0.571/**0.613**/0.636/0.660/0.680/0.697。单调走好源于黄金样本内夏普 0.76、与轮动相关 0.00，属分散化收益；默认值仍取预登记选参的 0.20。第二轮只调 breadth 阈值与黄金权重（去掉防御腿）的 8 组全部低于 0.603，未改默认。
+
+**DSR/PBO 复算（run 1cd0ee91，夏普 0.613，PSR 0.905）**
+
+| 口径 | N | sd | SR₀ | DSR | 需达到的夏普 |
+|---|---:|---:|---:|---:|---:|
+| 同窗口 | 17 | 0.1352 | 0.2472 | 0.783 | 0.91 |
+| 同族 | 98 | 0.1963 | 0.4953 | 0.599 | 1.24 |
+| 累计 | 280 | 0.3235 | 0.9295 | 0.249 | 1.85 |
+
+PBO（19 个全窗口候选 × 252 组合）：**0.127（低）**，样本内最优夏普 0.599 → 样本外 0.561，中位样本外排名 3，前 1/4 占比 54.8%。
+
+**结论**：五步全部落地，夏普 +50%、回撤 −24%、PBO 低，但同窗口 DSR 0.783 仍 < 0.95；升级后试验数 9→17、离散度 0.124→0.135，DSR 反而从 0.818 降到 0.783 —— 多重检验的代价是真实的。定位仍是「研究候选 + 小资金试跑」，不用伪通过手段（藏试验数、只看 holdout 最好一次、去滑点）。条件单报告 `afc etf plan/daily` 已把默认参数切到该结构（`app/analysis/etf_plan.py::DEFAULT_PARAMS`）。
+
+报告：[bt_dsr_upgrade_20261125.md](../reports/bt_dsr_upgrade_20261125.md)；脚本 `data/audit/run_dsr_upgrade.py`、`run_dsr_tune2.py`、`run_weight_sensitivity.py`、`run_dsr_final.py`；结果 `data/audit/dsr_*.json`。
 

@@ -327,6 +327,9 @@ python -m app.cli etf daily --equity 1000000
 # 与 SimEngine 对账（成交序列重放；Level A 只验记账）/ DSR 三态准入
 python -m app.cli bt reconcile <run_id>
 python -m app.cli bt admit <run_id> --record
+# DSR 族口径（同窗口/同族/累计）与 PBO 过拟合检验（结构升级结论见 data/reports/bt_dsr_upgrade_20261125.md）
+python -m app.cli bt admit <run_id> --scope window
+python -m app.cli bt pbo --policy etf_rotation_dynamic --start 2015-01-05 --end 2024-12-31
 python -m app.cli fund-screen                 # 已停用（ETF-only）：执行即退出码 2
 python -m app.cli fund-test 110022            # 已停用（同上）
 python -m app.cli fund rank                   # 已停用：同类排名不再入库

@@ -4978,6 +4978,9 @@ def bt_admit_cmd(
     n_trials: Annotated[
         int | None, typer.Option("--n-trials", help="覆盖族规模，默认累计口径")
     ] = None,
+    scope: Annotated[
+        str, typer.Option("--scope", help="族口径 auto/family/cumulative")
+    ] = "auto",
     record: Annotated[
         bool, typer.Option("--record", help="把判定登记为 evaluation 试验（不计入族规模）")
     ] = False,
@@ -4998,6 +5001,7 @@ def bt_admit_cmd(
             settings,
             family=family,
             n_trials=n_trials,
+            family_scope=scope,
             record=record,
             engine=get_engine(settings),
         )
@@ -5089,6 +5093,89 @@ def bt_reconcile_cmd(
 
 
 
+
+@bt_app.command("pbo")
+def bt_pbo_cmd(
+    policy: Annotated[
+        str | None, typer.Option("--policy", help="只看该策略；默认取运行数最多的策略")
+    ] = None,
+    start: Annotated[str | None, typer.Option("--start", help="窗口起点 YYYY-MM-DD")] = None,
+    end: Annotated[str | None, typer.Option("--end", help="窗口终点 YYYY-MM-DD")] = None,
+    n_blocks: Annotated[int, typer.Option("--blocks", help="CSCV 切分段数（偶数）")] = 10,
+    limit: Annotated[int, typer.Option("--limit", help="最多取多少次运行")] = 200,
+    json_out: Annotated[bool, typer.Option("--json", help="输出 JSON")] = False,
+    config: Annotated[Path | None, typer.Option("--config", "-c")] = None,
+) -> None:
+    """用同窗口的一批回测计算过拟合概率（PBO，CSCV）。"""
+    import json as _json
+
+    import pandas as pd
+
+    from app.analysis.overfit import cscv_pbo
+    from app.bt.report import list_runs, load_run
+    from app.db import get_engine
+
+    settings = _settings(config)
+    _ensure_schema(settings)
+    engine = get_engine(settings)
+    frame = list_runs(engine, limit=limit)
+    if frame.empty:
+        typer.secho("还没有任何回测运行", fg=typer.colors.YELLOW)
+        raise typer.Exit(code=1)
+    frame = frame[frame["status"] == "done"].copy()
+    frame["start_day"] = pd.to_datetime(frame["start_date"]).dt.strftime("%Y-%m-%d")
+    frame["end_day"] = pd.to_datetime(frame["end_date"]).dt.strftime("%Y-%m-%d")
+    if policy:
+        frame = frame[frame["policy"] == policy]
+    if start:
+        frame = frame[frame["start_day"] == start]
+    if end:
+        frame = frame[frame["end_day"] == end]
+    if frame.empty:
+        typer.secho("没有匹配的回测运行", fg=typer.colors.YELLOW)
+        raise typer.Exit(code=1)
+    groups = frame.groupby(["policy", "start_day", "end_day"])
+    key, group = max(groups, key=lambda item: len(item[1]))
+    if len(group) < 2:
+        typer.secho("同窗口只有 1 次运行，无法做 CSCV（至少需要 2 个候选）", fg=typer.colors.RED)
+        raise typer.Exit(code=1)
+    series = {}
+    for _, row in group.iterrows():
+        try:
+            _, equity, _, _ = load_run(engine, str(row["run_id"]))
+        except KeyError:
+            continue
+        if equity.empty:
+            continue
+        curve = equity.set_index(pd.to_datetime(equity["trade_date"]))["equity"].astype(float)
+        series[str(row["run_id"])[:8]] = curve.pct_change()
+    if len(series) < 2:
+        typer.secho("可用净值曲线不足 2 条", fg=typer.colors.RED)
+        raise typer.Exit(code=1)
+    returns = pd.DataFrame(series).sort_index()
+    try:
+        result = cscv_pbo(returns, n_blocks=n_blocks)
+    except ValueError as exc:
+        typer.secho(str(exc), fg=typer.colors.RED)
+        raise typer.Exit(code=1) from exc
+    result["policy"] = key[0]
+    result["window"] = [key[1], key[2]]
+    if json_out:
+        typer.echo(_json.dumps(result, ensure_ascii=False, indent=2, default=str))
+        return
+    typer.secho(f'PBO {result["pbo"]:.3f}｜{result["pbo_label"]}', bold=True)
+    typer.echo(
+        f'策略 {key[0]}｜{key[1]} ~ {key[2]}｜候选 {result["n_variants"]} 个｜'
+        f'组合 {result["n_combos"]} 个（{result["n_blocks"]} 段）'
+    )
+    typer.echo(
+        f'样本内最优夏普均值 {result["mean_is_sharpe"]:.3f}｜'
+        f'样本外 {result["mean_oos_sharpe"]:.3f}｜退化 {result["sharpe_degradation"]:.3f}'
+    )
+    typer.echo(
+        f'样本外中位排名 {result["median_oos_rank"]}｜'
+        f'落进前 1/4 的比例 {result["top_quartile_share"]:.1%}'
+    )
 
 @bt_app.command("sweep")
 def bt_sweep_cmd(

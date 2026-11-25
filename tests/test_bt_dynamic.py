@@ -128,3 +128,76 @@ def test_panel_day_index_uses_date() -> None:
     panel = _panel({"510300": 0.001, "510001": 0.001})
     assert isinstance(panel.dates[-1], date)
     assert panel.day_index[panel.dates[-1]] == len(panel.dates) - 1
+
+def test_defensive_sleeve_holds_bond_when_gate_zero() -> None:
+    drifts = {"510300": -0.004, "511010": 0.0002}
+    drifts.update({f"51{i:04d}": -0.002 for i in range(5)})
+    panel = _panel(drifts)
+    policy = EtfRotationDynamicPolicy(
+        {"vol_target": 0.15, "defensive_code": "511010", "defensive_weight": 0.8}
+    )
+    mask = _mask(panel)
+    policy.prepare(panel, mask, benchmark_close=panel.close["510300"])
+    i = len(panel.dates) - 1
+    plan = policy.plan(panel, mask, i, equity=1_000_000.0, positions={})
+    assert float(policy._gate[i]) == 0.0
+    defense = [s for s in plan.sleeves if s.name == "defense"]
+    assert defense, "闸门为零时应持有防御腿"
+    assert [c.code for c in defense[0].candidates] == ["511010"]
+    assert defense[0].gross_budget == 0.8
+    assert plan.notes["defensive"] == "511010"
+
+
+def test_alt_sleeve_scales_rotation_budget() -> None:
+    codes = ["510300", "518880"] + [f"51{i:04d}" for i in range(6)]
+    panel = _panel({c: 0.002 for c in codes})
+    policy = EtfRotationDynamicPolicy(
+        {"vol_target": 0.15, "alt_code": "518880", "alt_weight": 0.2}
+    )
+    mask = _mask(panel)
+    policy.prepare(panel, mask, benchmark_close=panel.close["510300"])
+    i = len(panel.dates) - 1
+    plan = policy.plan(panel, mask, i, equity=1_000_000.0, positions={})
+    alt = [s for s in plan.sleeves if s.name == "alt"]
+    assert alt and alt[0].gross_budget == 0.2
+    assert [c.code for c in alt[0].candidates] == ["518880"]
+    core = [s for s in plan.sleeves if s.name == "etf_core"][0]
+    assert core.gross_budget <= 0.8 + 1e-9
+    assert sum(s.gross_budget for s in plan.sleeves) <= 1.0 + 1e-9
+    assert plan.notes["gross_total"] <= 1.0 + 1e-9
+
+
+def test_smooth_gate_stays_between_zero_and_one() -> None:
+    drifts = {"510300": 0.0004}
+    drifts.update({f"51{i:04d}": 0.001 for i in range(6)})
+    panel = _panel(drifts, days=300)
+    # 让基准在最后一段缓慢回落，落在均线下方一点
+    close = panel.close.copy()
+    close["510300"] = close["510300"].to_numpy() * np.concatenate(
+        [np.ones(230), np.linspace(1.0, 0.985, 70)]
+    )
+    panel.close = close
+    policy = EtfRotationDynamicPolicy(
+        {"vol_target": 0.15, "gate_mode": "smooth", "gate_smooth_band": 0.5}
+    )
+    mask = _mask(panel)
+    policy.prepare(panel, mask, benchmark_close=panel.close["510300"])
+    gate = float(policy._gate[-1])
+    assert 0.0 < gate < 1.0
+
+
+def test_breadth_gate_tracks_share_above_ma() -> None:
+    rising = {f"51{i:04d}": 0.003 for i in range(9)}
+    falling = {f"52{i:04d}": -0.003 for i in range(3)}
+    rising["510300"] = 0.003
+    panel = _panel({**rising, **falling}, days=320)
+    policy = EtfRotationDynamicPolicy({"vol_target": 0.15, "gate_mode": "breadth"})
+    mask = _mask(panel)
+    policy.prepare(panel, mask, benchmark_close=panel.close["510300"])
+    assert float(policy._gate[-1]) == 1.0
+
+    down = _panel({"510300": -0.003, **{f"51{i:04d}": -0.003 for i in range(9)}}, days=320)
+    policy2 = EtfRotationDynamicPolicy({"vol_target": 0.15, "gate_mode": "breadth"})
+    mask2 = _mask(down)
+    policy2.prepare(down, mask2, benchmark_close=down.close["510300"])
+    assert float(policy2._gate[-1]) == 0.0

@@ -51,6 +51,23 @@ STATE_PATH = Path("data/etf/model_state.json")
 DEFAULT_POLICY = "etf_rotation_dynamic"
 DEFAULT_BENCHMARK = "510300"
 DEFAULT_MODEL_EQUITY = 100_000.0
+# 默认参数 = 2026-11-25 严格验证后的结构（见 data/reports/bt_dsr_upgrade_20261125.md）：
+# 动态 K + weekly 调仓 + breadth 闸门（全市场宽度替代单指数 MA200）+ 国债防御腿 + 黄金 sleeve。
+# alt_weight 取预登记选参得到的 0.20；权重敏感性曲线表明更高权重在样本内夏普更高，
+# 但那主要由 2015-2024 黄金牛市贡献，不作为默认值。
+DEFAULT_PARAMS: dict[str, Any] = {
+    "buffer_mult": 1.5,
+    "min_hold_days": 5,
+    "swap_gap": 1.2,
+    "vol_target": 0.15,
+    "gate_mode": "breadth",
+    "breadth_lo": 0.35,
+    "breadth_hi": 0.65,
+    "defensive_code": "511010",
+    "defensive_weight": 0.8,
+    "alt_code": "518880",
+    "alt_weight": 0.20,
+}
 
 
 def _round_tick(price: float, tick: float = 0.001) -> float:
@@ -622,6 +639,8 @@ def build_etf_plan(
 
     instruments = load_instruments(("etf",), engine=engine)
     universe = pit_universe(panel, instruments, UniverseSpec(), anomalies=None)
+    if policy == DEFAULT_POLICY:
+        params = {**DEFAULT_PARAMS, **(params or {})}
     policy_obj = make_policy(policy, params)
     policy_obj.prepare(panel, universe, _benchmark_close(panel), themes=None)
 
