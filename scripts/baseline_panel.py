@@ -265,7 +265,7 @@ def print_panel(panel: dict) -> None:
     for mode, block in panel["summary"].items():
         print(f"\n【口径 {mode}】")
         print(f"{'战法':24s} {'年化':>9s} {'回撤':>9s} {'夏普':>8s} {'胜率':>8s} {'交易数':>7s} {'基准':>9s}")
-        for key, item in block["per_strategy"].items():
+        for _key, item in block["per_strategy"].items():
             print(
                 f"{item['label']:24s} {_fmt_pct(item['annual_return']):>9s} "
                 f"{_fmt_pct(item['max_drawdown']):>9s} {_fmt_num(item['sharpe']):>8s} "

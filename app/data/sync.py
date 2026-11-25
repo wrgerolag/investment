@@ -1557,10 +1557,12 @@ class DataSynchronizer:
             prefix = exchange_of(code)
             if prefix is not None:
                 return prefix.upper()
+        # 北交所：43/83/87/88 老代码段与 920 新段（口径见 app.data.tradable）。
+        # 必须先于「9 开头 = 沪市 B 股」判断：920xxx 曾整批被登记成 SH。
+        if code.startswith(("4", "8")) or code.startswith("920"):
+            return "BJ"
         if code.startswith(("6", "9")):
             return "SH"
-        if code.startswith(("4", "8")):
-            return "BJ"
         return "SZ"
 
 

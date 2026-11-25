@@ -145,6 +145,24 @@ def test_stale_code_is_reported():
     assert any("落后" in issue for issue in summary["issues"])
 
 
+def test_bse_stock_excluded_from_coverage():
+    """北交所标的不参与交易，也不该把覆盖率拖到 98% 以下。"""
+    engine = _engine()
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "insert into instruments (code, asset_type, status, lifecycle_status) "
+                "values ('920001', 'stock', 'active', 'active')"
+            )
+        )
+    summary = _collect(engine)
+    assert summary["coverage"]["stock"]["active"] == 1
+    assert summary["coverage"]["stock"]["excluded_bse"] == 1
+    assert summary["coverage"]["stock"]["ratio"] == 1.0
+    assert summary["stale"] == []
+    assert summary["verdict"] == "ok"
+
+
 def test_write_report_creates_markdown_and_json(tmp_path):
     summary = _collect(_engine())
     md_path, json_path = write_report(summary, out_dir=tmp_path, now=datetime(2026, 11, 25, 16, 0))

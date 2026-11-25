@@ -176,7 +176,7 @@ def _sim_section(settings: Any) -> dict[str, Any]:
                 (
                     f"{point['trade_date']}|{_num(point['cash'])}|{_num(point['market_value'])}"
                     f"|{_num(point['equity'])}|{point['position_count']};"
-                ).encode("utf-8")
+                ).encode()
             )
         items[acc["id"]] = {
             "name": acc["name"],

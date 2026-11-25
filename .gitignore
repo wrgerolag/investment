@@ -27,6 +27,8 @@ data/backups/
 data/repairs/
 data/sim_backup_*.json
 data/*.deprecated
+# 定时体检产物（每日一份，证据看报告目录即可）
+data/reports/data_health_*
 
 # Python
 __pycache__/
