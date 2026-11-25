@@ -29,7 +29,7 @@ from sqlalchemy import Engine, func, select, text, tuple_
 from app.config import AppSettings, normalize_code
 from app.data.calendar import TradingCalendar, get_calendar
 from app.data.sources import DailyBar, SourceRegistry, build_registry, data_type_of
-from app.data.tradable import is_bse_stock
+from app.data.tradable import is_out_of_scope_stock
 from app.db import get_engine, upsert
 from app.models import daily_bars, instruments, sync_state
 
@@ -1341,7 +1341,7 @@ class DataSynchronizer:
                 if info and (info[2] is False or info[0] == "delisted"):
                     skipped_dead += 1
                     continue
-                if is_bse_stock(job[0], job[1]):
+                if is_out_of_scope_stock(job[0], job[1]):
                     skipped_excluded += 1
                     continue
                 snap = cooling.get((job[0], _ASSET_DATA_TYPE.get(job[1], "")))
@@ -1352,7 +1352,7 @@ class DataSynchronizer:
             if skipped_dead:
                 logger.info(f"跳过 {skipped_dead} 个已退市/不可交易标的（只保留历史，不再追加）")
             if skipped_excluded:
-                logger.info(f"跳过 {skipped_excluded} 个北交所标的（不参与交易）")
+                logger.info(f"跳过 {skipped_excluded} 个北交所/B 股标的（不参与交易）")
             if skipped_cool:
                 logger.info(f"跳过 {skipped_cool} 个冷却中的标的")
             jobs = kept_jobs

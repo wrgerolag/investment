@@ -33,7 +33,7 @@ import pandas as pd
 from sqlalchemy import bindparam, text
 
 from app.bt.panel import Panel
-from app.data.tradable import is_bse_stock
+from app.data.tradable import is_b_share, is_bse_stock
 from app.db import read_df
 
 #: 宇宙参数默认值（设计稿 §6）
@@ -210,6 +210,13 @@ def pit_universe(
                 mask[:, j] = False
                 excluded_bse += 1
 
+    # B 股（200xxx/900xxx）外币计价，始终排除：混进人民币组合会产生假收益。
+    excluded_b = 0
+    for j, code in enumerate(codes):
+        if is_b_share(code, panel.asset_types[code]):
+            mask[:, j] = False
+            excluded_b += 1
+
     if spec.exclude_st:
         for j, st in enumerate(is_st):
             if st:
@@ -228,6 +235,7 @@ def pit_universe(
         "days": n_days,
         "codes": n_codes,
         "excluded_bse": excluded_bse,
+        "excluded_b_share": excluded_b,
         "excluded_st": int(sum(1 for s in is_st if s)) if spec.exclude_st else 0,
         "avg_candidates": float(frame.sum(axis=1).mean()),
         "max_candidates": int(frame.sum(axis=1).max()),

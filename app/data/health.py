@@ -24,7 +24,7 @@ from typing import Any
 import pandas as pd
 from sqlalchemy import text
 
-from app.data.tradable import is_bse_stock
+from app.data.tradable import is_b_share, is_bse_stock, is_out_of_scope_stock
 from app.db import read_df
 
 #: 覆盖率低于此值判 warn
@@ -69,9 +69,9 @@ def market_last(engine: Any) -> dict[str, date]:
 def coverage(engine: Any, market: dict[str, date] | None = None) -> dict[str, dict[str, Any]]:
     """各资产类型 active 标的在最新交易日的覆盖率。
 
-    北交所标的不参与选股与交易（app.data.tradable.is_bse_stock），同步链路
-    也跳过它们，因此**不计入分母**：356 只 920xxx 会把股票覆盖率永久压在 93%，
-    让体检永远报 warn，掩盖真正的缺口。
+    北交所标的与 B 股不参与选股与交易（app.data.tradable），同步链路也跳过
+    它们，因此**不计入分母**：356 只 920xxx 会把股票覆盖率永久压在 93%，
+    让体检永远报 warn，掩盖真正的缺口；B 股则是外币计价，混入会破坏人民币口径。
     """
     market = market or market_last(engine)
     out: dict[str, dict[str, Any]] = {}
@@ -85,8 +85,9 @@ def coverage(engine: Any, market: dict[str, date] | None = None) -> dict[str, di
             engine=engine,
         )
         codes = {str(code) for code in frame["code"]}
-        excluded = {code for code in codes if is_bse_stock(code, asset_type)}
-        active = codes - excluded
+        excluded_bse = {code for code in codes if is_bse_stock(code, asset_type)}
+        excluded_b = {code for code in codes if is_b_share(code, asset_type)}
+        active = codes - excluded_bse - excluded_b
         have = 0
         if last_date is not None and active:
             frame = read_df(
@@ -105,7 +106,8 @@ def coverage(engine: Any, market: dict[str, date] | None = None) -> dict[str, di
             "with_bar": have,
             "ratio": round(have / len(active), 4) if active else None,
             "last_date": last_date.isoformat() if last_date else None,
-            "excluded_bse": len(excluded),
+            "excluded_bse": len(excluded_bse),
+            "excluded_b_share": len(excluded_b),
         }
     return out
 
@@ -141,10 +143,14 @@ def delisted_coverage(
     covered = 0
     missing: list[dict[str, Any]] = []
     excluded = 0
+    excluded_b = 0
     for _, row in frame.iterrows():
         code, asset_type = str(row["code"]), str(row["asset_type"])
-        if is_bse_stock(code, asset_type):
-            excluded += 1
+        if is_out_of_scope_stock(code, asset_type):
+            if is_b_share(code, asset_type):
+                excluded_b += 1
+            else:
+                excluded += 1
             continue
         delist = _as_date(row["delist_date"])
         last = last_bars.get((asset_type, code))
@@ -161,6 +167,7 @@ def delisted_coverage(
         "missing": missing[:TOP_ROWS],
         "missing_count": len(missing),
         "excluded_bse": excluded,
+        "excluded_b_share": excluded_b,
     }
 
 
@@ -189,7 +196,7 @@ def stale_codes(
     stale: list[dict[str, Any]] = []
     for _, row in frame.iterrows():
         code, asset_type = str(row["code"]), str(row["asset_type"])
-        if is_bse_stock(code, asset_type):
+        if is_out_of_scope_stock(code, asset_type):
             continue
         latest = market.get(asset_type)
         last = last_bars.get((asset_type, code))
@@ -248,7 +255,7 @@ def price_anomalies(
     unresolved: list[dict[str, Any]] = []
     for _, row in frame.iterrows():
         code, asset_type = str(row["code"]), str(row["asset_type"])
-        if is_bse_stock(code, asset_type):
+        if is_out_of_scope_stock(code, asset_type):
             continue
         day = _as_date(row["trade_date"])
         prev, close = float(row["prev_close"]), float(row["close"])
@@ -408,12 +415,18 @@ def _markdown(summary: dict[str, Any]) -> str:
             f"| {asset_type} | {row['active']} | {row['with_bar']} | {ratio} | {row['last_date'] or '-'} |"
         )
     excluded_bse = sum(int(row.get("excluded_bse") or 0) for row in summary["coverage"].values())
+    excluded_b = sum(int(row.get("excluded_b_share") or 0) for row in summary["coverage"].values())
     if excluded_bse:
         lines += [
             "",
             f"北交所标的 {excluded_bse} 只不计入覆盖率（不参与选股与交易，同步链路也不推进其行情）。",
         ]
+    if excluded_b:
+        lines += [
+            f"B 股 {excluded_b} 只不计入覆盖率（港币/美元计价，不进入人民币组合）。",
+        ]
     delisted = summary["delisted"]
+    delisted_b = int(delisted.get("excluded_b_share") or 0)
     lines += [
         "",
         "## 退市覆盖",
@@ -421,6 +434,12 @@ def _markdown(summary: dict[str, Any]) -> str:
         f"- 名录退市标的 {delisted['total']} 只，有本地日线 {delisted['with_bars']} 只，"
         f"覆盖到退市日附近 {delisted['covered_near_delist']} 只",
         f"- 完全无行情 {delisted['missing_count']} 只（幸存者偏差的真实缺口）",
+    ]
+    if delisted_b:
+        lines.append(
+            f"- B 股 {delisted_b} 只不计入退市覆盖（港币/美元计价，只保留历史前复权行）"
+        )
+    lines += [
         "",
         "## 行情缺口（落后 > 5 个交易日）",
         "",

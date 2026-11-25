@@ -850,9 +850,15 @@ def save_universe(settings: AppSettings, rows: list[dict[str, Any]]) -> int:
     logger.info(f"[标的池] 入库 {total} 行")
     # 北交所股票正常上市但不参与交易：每次重建后统一打排除标记。
     try:
-        from app.data.tradable import BSE_STOCK_PREFIXES, EXCLUDE_REASON
+        from app.data.tradable import (
+            B_SHARE_EXCLUDE_REASON,
+            B_SHARE_PREFIXES,
+            BSE_STOCK_PREFIXES,
+            EXCLUDE_REASON,
+        )
 
         pattern = "^(" + "|".join(BSE_STOCK_PREFIXES) + ")"
+        b_pattern = "^(" + "|".join(B_SHARE_PREFIXES) + ")"
         with transaction(engine) as conn:
             conn.execute(
                 text(
@@ -861,6 +867,14 @@ def save_universe(settings: AppSettings, rows: list[dict[str, Any]]) -> int:
                     "AND tradable IS DISTINCT FROM false"
                 ),
                 {"r": EXCLUDE_REASON, "p": pattern},
+            )
+            conn.execute(
+                text(
+                    "UPDATE universe SET tradable=false, exclude_reason=:r "
+                    "WHERE asset_type='stock' AND code ~ :p "
+                    "AND tradable IS DISTINCT FROM false"
+                ),
+                {"r": B_SHARE_EXCLUDE_REASON, "p": b_pattern},
             )
     except Exception as exc:  # noqa: BLE001 - 旧库缺列时不影响入库
         logger.warning(f"[标的池] 北交所排除标记失败（忽略）：{exc}")

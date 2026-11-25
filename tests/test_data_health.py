@@ -163,6 +163,22 @@ def test_bse_stock_excluded_from_coverage():
     assert summary["verdict"] == "ok"
 
 
+def test_b_share_excluded_from_delisted_coverage():
+    """B 股是外币计价，退市后没有人民币日线也不算「退市覆盖缺口」。"""
+    engine = _engine()
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "insert into instruments (code, asset_type, status, lifecycle_status, delist_date) "
+                "values ('900951', 'stock', 'delisted', 'delisted', '2020-08-28')"
+            )
+        )
+    summary = _collect(engine)
+    assert summary["delisted"]["excluded_b_share"] == 1
+    assert summary["delisted"]["missing_count"] == 0
+    assert summary["verdict"] == "ok"
+
+
 def test_write_report_creates_markdown_and_json(tmp_path):
     summary = _collect(_engine())
     md_path, json_path = write_report(summary, out_dir=tmp_path, now=datetime(2026, 11, 25, 16, 0))
