@@ -660,7 +660,7 @@ def upsert(
         if conn is not None:
             effected += len(conn.execute(stmt).fetchall())
         else:
-            with get_engine(engine).begin() as own_conn:
+            with (engine or get_engine()).begin() as own_conn:
                 effected += len(own_conn.execute(stmt).fetchall())
 
     return effected

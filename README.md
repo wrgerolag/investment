@@ -285,6 +285,8 @@ python -m app.cli status                     # 同步水位：各标的已同步
 python -m app.cli quality                    # 数据质量检查
 python -m app.cli bars 000001 --limit 10     # 看本地日线
 python -m app.cli factor-sync --days 30      # 复权因子日更（baostock 除权事件 → adj_factor_step）
+python -m app.cli data-fill                  # 收盘后全市场补数：一次快照覆盖 5,500+ 只 A 股（15:05 后；重跑幂等）
+python -m app.cli data-fill --skip-etf       # 只补股票与指数（排查用）
 
 # --- 分析 ---
 python -m app.cli score                      # 市场温度 + 信号

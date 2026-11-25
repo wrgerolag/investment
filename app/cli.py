@@ -865,6 +865,40 @@ def factor_sync(
         raise typer.Exit(code=1)
 
 
+@app.command("data-fill")
+def data_fill(
+    config: Annotated[Path | None, typer.Option("--config", "-c")] = None,
+    day: Annotated[str | None, typer.Option("--date", help="补哪一天（只能是当天）")] = None,
+    force: Annotated[bool, typer.Option("--force", help="收盘前也落库（会写入未收盘价）")] = False,
+    skip_etf: Annotated[bool, typer.Option("--skip-etf", help="跳过 ETF 缺口补数")] = False,
+    skip_index: Annotated[bool, typer.Option("--skip-index", help="跳过指数缺口补数")] = False,
+    skip_factor: Annotated[bool, typer.Option("--skip-factor", help="跳过复权因子日更")] = False,
+) -> None:
+    """收盘后全市场补数：股票快照 + ETF/指数缺口 + 复权因子。
+
+    与 `afc sync` 的分工：sync 逐只请求，负责历史缺口与自选池；data-fill 用一次
+    全市场快照覆盖当日行情，10 分钟内跑完，是**每天**的常规增量（15:30 定时任务）。
+    重复跑幂等，upsert 不会造出重复行。
+    """
+    import json as _json
+
+    from app.data.daily_fill import fill_day
+
+    settings = _settings(config)
+    target = _parse_date(day)
+    summary = fill_day(
+        settings,
+        target,
+        force=force,
+        etf=not skip_etf,
+        index=not skip_index,
+        factors=not skip_factor,
+    )
+    typer.echo(_json.dumps(summary, ensure_ascii=False, default=str, indent=2))
+    if summary.get("status") == "partial":
+        raise typer.Exit(code=1)
+
+
 @app.command("update")
 def update(
     config: Annotated[Path | None, typer.Option("--config", "-c")] = None,

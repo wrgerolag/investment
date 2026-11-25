@@ -466,6 +466,17 @@ def job_update_market_data(settings: AppSettings) -> dict[str, Any] | None:
             summary["复权因子"] = maintain_daily_factors(get_engine(settings))
         except Exception as exc:  # noqa: BLE001 - 因子维护失败不影响行情
             logger.warning(f"复权因子日更失败（不影响行情）：{type(exc).__name__}: {exc}")
+
+        # 全市场当日行情：sync 只覆盖 watchlist（19 只），全市场靠收盘后一次快照
+        # （5,500+ 只、约 25 秒）+ ETF/指数按缺失名单补齐。因子上面已经补过，
+        # 这里显式关掉避免同一进程内跑两遍。
+        try:
+            from app.data.daily_fill import fill_day
+
+            summary["全市场补数"] = fill_day(settings, factors=False)
+        except Exception as exc:  # noqa: BLE001 - 补数失败不影响行情主链路
+            logger.warning(f"全市场补数失败（不影响行情）：{type(exc).__name__}: {exc}")
+            summary["全市场补数"] = f"失败：{type(exc).__name__}: {exc}"
         return summary
 
     return _guarded("增量更新行情", run)
