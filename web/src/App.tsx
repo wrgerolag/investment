@@ -27,6 +27,7 @@ const PickScreen = lazy(() => import("./pages/Pick").then((m) => ({ default: m.P
 const Reports = lazy(() => import("./pages/Reports").then((m) => ({ default: m.Reports })));
 const Settings = lazy(() => import("./pages/Settings").then((m) => ({ default: m.Settings })));
 const Ops = lazy(() => import("./pages/Ops").then((m) => ({ default: m.Ops })));
+const Actions = lazy(() => import("./pages/Actions").then((m) => ({ default: m.Actions })));
 const Placeholder = lazy(() => import("./pages/Placeholder").then((m) => ({ default: m.Placeholder })));
 
 export function App() {
@@ -55,6 +56,7 @@ export function App() {
         <Route path="reports" element={<Reports />} />
         <Route path="settings" element={<Settings />} />
         <Route path="ops" element={<Ops />} />
+        <Route path="console" element={<Actions />} />
         <Route path="*" element={<Placeholder title="页面不存在" />} />
       </Route>
     </Routes>

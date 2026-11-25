@@ -12,6 +12,7 @@ from typing import Any
 from app.strategies.advice_follow import AdviceFollowStrategy
 from app.strategies.base import BaseStrategy
 from app.strategies.dual_momentum import DualMomentumTop
+from app.strategies.etf_plan_follow import EtfPlanFollowStrategy
 from app.strategies.inv_vol import InvVolAllocation
 from app.strategies.news_event import NewsEventTilt
 from app.strategies.risk_overlay import RiskOverlay
@@ -28,6 +29,8 @@ STRATEGY_CLASSES: dict[str, type[BaseStrategy]] = {
     NewsEventTilt.name: NewsEventTilt,
     # E 账户：条件单跟单（仓位由冻结的 trade_plan 推荐驱动，不产生目标权重）
     AdviceFollowStrategy.name: AdviceFollowStrategy,
+    # I 账户：ETF 条件单跟单（目标权重直接来自 trade_plan kind='etf'）
+    EtfPlanFollowStrategy.name: EtfPlanFollowStrategy,
 }
 
 

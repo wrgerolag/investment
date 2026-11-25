@@ -63,6 +63,7 @@ const NAV: Array<{ group: string; items: NavItem[] }> = [
     group: "系统",
     items: [
       { to: "/ops", label: "运维" },
+      { to: "/console", label: "操作台" },
       { to: "/reports", label: "报告" },
       { to: "/settings", label: "设置" },
     ],

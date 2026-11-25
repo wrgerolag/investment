@@ -49,6 +49,7 @@ from app.sim.pool import (
     build_account_pool,
     pool_from_account,
 )
+from app.strategies.etf_plan_follow import EtfPlanFollowStrategy, load_plan_codes
 
 #: 允许的最大补跑天数（超过则要求显式确认，避免误操作拉几千天）
 DEFAULT_MAX_CATCHUP = 400
@@ -586,6 +587,14 @@ class SimRunner:
             for code in self.universe_of(account):
                 codes.add(code)
                 types[code] = resolve_asset_type(self.settings, code)
+        # I 账户跟单 ETF 条件单：标的范围就是计划表里出现过的代码。不这样补，
+        # 行情只装了 benchmark，账户每天都因为没有价格而无法成交。
+        for account in accounts:
+            if account.strategy != EtfPlanFollowStrategy.name:
+                continue
+            for code in load_plan_codes(self.settings):
+                codes.add(code)
+                types[code] = "etf"
         types[normalize_code(self.sim_settings.benchmark)] = "index"
 
         engine = SimEngine(

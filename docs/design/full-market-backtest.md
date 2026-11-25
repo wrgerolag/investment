@@ -532,3 +532,56 @@ PBO（19 个全窗口候选 × 252 组合）：**0.127（低）**，样本内最
 
 报告：[bt_dsr_upgrade_20261125.md](../reports/bt_dsr_upgrade_20261125.md)；脚本 `data/audit/run_dsr_upgrade.py`、`run_dsr_tune2.py`、`run_weight_sensitivity.py`、`run_dsr_final.py`；结果 `data/audit/dsr_*.json`。
 
+### 18.9 长样本复验、模拟仓自动跟单与 Web 操作台（2026-11-25 深夜）
+
+**为什么换样本**：10 年样本（2015–2024）同窗口 DSR 0.783 < 0.95，而 holdout 只有 1.71 年、DSR 理论上限 0.88，
+继续在短窗口上讨论「过不过门槛」没有意义。延长到 **2013-01-04~2024-12-31（2,914 日 / 11.56 年）**，多覆盖 2013 钱荒与 2014 牛市两个周期，
+T 增大后检验量随 sqrt(T) 上移。ETF 覆盖支持：2013 年 79 只、2015 年 120 只、2020 年 374 只、2024 年 1,122 只。
+
+**四条结构同窗口对照（100 万本金，同一撮合/成本模型）**
+
+| 结构 | 累计 | CAGR | 波动 | 夏普 | 最大回撤 | 年换手 | 平均仓位 | 成交 | 费用 |
+|---|---|---|---|---|---|---|---|---|---|
+| 最终结构（动态K+宽度闸门+国债+黄金20%） | +100.68% | 6.21% | 9.68% | **0.671** | **−18.54%** | 13.03x | 75.24% | 1,752 | 150.6bps |
+| 动态K（无防御/黄金/宽度闸门） | +112.56% | 6.74% | 13.93% | 0.538 | −22.20% | 14.34x | 51.02% | 1,695 | 165.8bps |
+| 固定 K=5 | +114.14% | 6.81% | 20.67% | 0.422 | −46.63% | 23.83x | 69.92% | 2,710 | 275.6bps |
+| 固定 K=2 | +27.71% | 2.14% | 15.40% | 0.214 | −38.79% | 18.23x | 47.52% | 1,158 | 210.8bps |
+
+最终结构 run `7140a35ae4de474296da0f50d2f736c0`：Sortino 0.863、Calmar 0.335、月胜率 56.64%（143 月）、
+平均持有 22.4 日（中位 14）、买 897 / 卖 855 / 拒单 88、均单笔 128,471 元；基准 510300 同期 +89.37%、波动 23.01%、
+beta 0.186、alpha 4.97%、TE 20.64%、IR −0.082。年度上它在 2014/2019/2023 明显跑输、在 2016/2018/2021/2022 少亏或小赚——
+「熊市抗跌、牛市不缺席」，不是每年都赚。
+
+**长样本 DSR/PSR**：PSR **0.9414**；window（N=5、sd 0.192）**0.849**；family（N=102）0.656；cumulative（N=284）0.272；
+全部 `insufficient`。要过 0.95 分别需要夏普约 0.98 / 1.4 / 2.2，当前 0.671；PBO 仍为 0.127（低）。
+因此定位不变：**研究候选 + 小资金前向跟踪**，不靠缩短样本或减少试验数「凑」门槛。
+报告 `data/reports/bt_long_window_20261125.md`；脚本 `data/audit/run_long_window.py`、`dsr_long_scopes.py`。
+
+**模拟仓自动跟单（I-etf-plan）**
+
+- 新策略 `app/strategies/etf_plan_follow.py::EtfPlanFollowStrategy`（name `etf-plan-follow`）：读取 `trade_plan(kind=etf)` 的 `plan_date<=day` 最新一批，
+  把每行 `weight` 直接当目标权重；`rejected` 行跳过；没有计划就空仓。它**不自己选品**，只执行报告。
+- `config.yaml` 新增账户 `I-etf-plan`（name「I ETF 条件单跟单」、`initial_cash: 10000`、`start_date: 2026-10-16`、params 空）。
+- `app/sim/runner.py::build_engine` 对跟单账户追加计划里出现过的全部代码（`asset_type=etf`），否则行情只装基准、无法成交。
+- `save_etf_plan` 改为**所有动作都落库**：`hold` 行同样写一条（`status=hold`、`entry_trigger/limit` 为空、`amount=0`），
+  避免「继续持有」缺失导致跟单把目标读成 0 而清仓；可执行行仍是 `pending/rejected`，`plan_tracking` 不会把 hold 当新推荐回放。
+- 历史回填 `data/audit/backfill_etf_plans.py`：2026-10-16 起 7 个周五调仓日（10-16/23/30、11-06/13/20/25）全部 `gate=0`，
+  每个调仓日写 2 条（518880 buy 20%、511010 hold 80%）。
+- `afc sim run --force` 结果：I 账户补 29 个交易日、成交 1 笔（2026-10-19 买 518880 200 股 @8.557277），
+  期末权益 9,722.17（−2.78%）、现金 8,288.37。**关键发现：1 万元本金买不起 1 手 511010（约 14,184 元）**，
+  80% 的国债防御腿被整手与资金规模挡住，账户大部分时间只能持有 20% 黄金——这说明「1 万」不足以验证完整结构，
+  要么把本金提高到 ≥2 万元，要么接受只有黄金腿可用。
+
+**周报调度**：`app/scheduler/jobs.py::job_etf_weekly_plan`（周五 16:35，id `etf_weekly_plan`）→ `build_etf_plan` →
+有买卖时 `save_etf_plan` → 写 `data/reports/etf_weekly_<YYYYMMDD>.md`（含 `render_report` 文本与 I 账户快照 `sim_equity` 最新行）；
+每日 `etf_daily_report`（16:25）保持不变，非调仓日写「今日无操作」。两者都需要重启服务/应用后才会加载。
+
+**Web 操作台**：后端 `app/web/action_job.py`（单例动作队列，同一时刻只跑一个）+ `app/web/api_actions.py`（14 个动作：
+`data.fill/health/update/universe`、`etf.plan/daily`、`sim.update`、`plan.generate`、`paper.reconcile`、`bt.run/report/admit/pbo/reconcile`）；
+接口 `GET /api/actions`、`GET /api/actions/status`、`POST /api/actions/{key}`（202 + 轮询，忙时 409）。
+前端 `/console` 页（`web/src/pages/Actions.tsx`）按分组渲染卡片、参数表单（bool/select/date/int/money/text）、运行状态与结果；
+「系统」导航新增「操作台」。另外 `/api/settings/editable` 与「设置 → 预算与参数」页可修改 21 个白名单字段（含预算总额、ETF 报告权益、佣金/滑点、风控阈值），
+写入 `data/settings_overrides.json`，`restart_required` 字段标注需重启的项。
+
+**仍未做**：退市回补剩 108 只（baostock 10002007 超时）；ETF 每日/周报调度需重启后加载；`SimEngine` 同策略同池 Level B 对账。
+

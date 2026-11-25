@@ -918,10 +918,12 @@ def save_etf_plan(settings: AppSettings, report: EtfPlanReport) -> int:
     """把可执行动作写入 `trade_plan`（kind=etf），并入统一台账。"""
     rows: list[dict[str, Any]] = []
     for a in report.actions:
-        if a.action not in ("buy", "add", "reduce", "exit"):
+        executable = a.action in ("buy", "add", "reduce", "exit")
+        if executable and a.delta_shares == 0:
             continue
-        if a.delta_shares == 0:
-            continue
+        # 「继续持有」也要落库：这份表同时是目标组合的账本，模拟仓跟单要读完整
+        # 权重。只写有成交的行，会让下一次跟单把没写进去的持仓当成「目标 0」卖掉。
+        # 但持有行不带触发价，否则台账回放会把它当成一条新的买入推荐。
         rows.append(
             {
                 "plan_date": report.as_of,
@@ -931,21 +933,21 @@ def save_etf_plan(settings: AppSettings, report: EtfPlanReport) -> int:
                 "asset_type": "etf",
                 "action": a.action,
                 "last_price": a.ref_price,
-                "entry_trigger": a.entry_trigger,
-                "entry_limit": a.entry_limit,
+                "entry_trigger": a.entry_trigger if executable else None,
+                "entry_limit": a.entry_limit if executable else None,
                 "stop_price": a.stop_price,
                 "stop_basis": a.stop_basis or None,
                 "holding_mode": "trading",
                 "entry_style": "market" if a.action in ("reduce", "exit") else "breakout",
                 "shares": a.shares_to_trade,
-                "amount": a.amount,
+                "amount": a.amount if executable else 0.0,
                 "weight": a.weight,
                 "score": a.score,
                 "reasons_json": json.dumps(a.reasons, ensure_ascii=False),
                 "risks_json": json.dumps(a.risks, ensure_ascii=False),
                 "blocked": a.blocked or None,
                 "expires_on": report.as_of + timedelta(days=PLAN_TTL_DAYS),
-                "status": "pending" if a.tradable else "rejected",
+                "status": ("pending" if a.tradable else "rejected") if executable else "hold",
             }
         )
     if not rows:

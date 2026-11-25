@@ -703,6 +703,77 @@ def job_etf_daily_report(settings: AppSettings) -> dict[str, Any] | None:
     return _guarded("ETF 每日报告", run)
 
 
+def job_etf_weekly_plan(settings: AppSettings) -> dict[str, Any] | None:
+    """周五 16:35 生成下周 ETF 条件单周报，并把这份计划落库给模拟仓跟单。
+
+    每日报告回答「今天挂什么单」，周报回答「这周的目标组合长什么样、
+    模拟仓 I 跟到了哪一步」。两者读的是同一份计划逻辑，不会互相矛盾，
+    也不会给用户两份不同的建议。
+    """
+
+    def run() -> dict[str, Any]:
+        if not is_trading_day(settings):
+            logger.info("今天不是交易日，跳过 ETF 周报")
+            return {"skipped": "非交易日"}
+        from pathlib import Path
+
+        from app.analysis.etf_plan import build_etf_plan, render_report, save_etf_plan
+
+        try:
+            report = build_etf_plan(settings)
+        except ValueError as exc:
+            logger.warning(f"[ETF 周报] 未生成：{exc}")
+            return {"skipped": str(exc)}
+
+        saved = 0
+        if report.buys or report.sells:
+            saved = save_etf_plan(settings, report)
+
+        snap = _account_snapshot(settings, "I-etf-plan")
+        lines: list[str] = [
+            f"# ETF 条件单周报 · {report.as_of.isoformat()}",
+            "",
+            f"> {report.headline}",
+            "",
+            "~~~text",
+        ]
+        lines.extend(render_report(report))
+        lines += ["~~~", "", "## 模拟仓 I（1 万元，自动跟单）", ""]
+        if snap is None:
+            lines.append("模拟仓还没有净值记录（账户刚启用或计划尚未被跟单执行）。")
+        else:
+            dd_text = "--" if snap["drawdown"] is None else format(snap["drawdown"], ".2%")
+            lines.append(f"- 最新结算日：{snap['trade_date']}")
+            lines.append(
+                f"- 权益：{snap['equity']:,.2f}"
+                f"（现金 {snap['cash']:,.2f} / 市值 {snap['market_value']:,.2f}）"
+            )
+            lines.append(f"- 持仓数：{snap['position_count']}")
+            lines.append(f"- 回撤：{dd_text}")
+        lines += [
+            "",
+            "---",
+            "",
+            "*周报与每日报告共用同一份条件单逻辑；模拟仓只读计划、不自动下单。*",
+            "",
+        ]
+        directory = Path("data/reports")
+        directory.mkdir(parents=True, exist_ok=True)
+        name = "etf_weekly_" + report.as_of.strftime("%Y%m%d") + ".md"
+        path = directory / name
+        path.write_text("\n".join(lines), encoding="utf-8")
+        logger.info(f"[ETF 周报] {report.as_of} {report.headline}；落库 {saved} 条；{path}")
+        return {
+            "report_date": report.as_of.isoformat(),
+            "headline": report.headline,
+            "actions": len(report.buys) + len(report.sells),
+            "saved": saved,
+            "path": str(path),
+            "sim": snap,
+        }
+
+    return _guarded("ETF 周报", run)
+
 def job_daily_report(settings: AppSettings) -> dict[str, Any] | None:
     """18:10 生成每日报告（18 点后，此时行情/计划/事件抽取都已完成）。"""
 
@@ -716,6 +787,34 @@ def job_daily_report(settings: AppSettings) -> dict[str, Any] | None:
         return {"trade_date": str(report.trade_date), "length": len(report.content_md)}
 
     return _guarded("每日报告", run)
+
+
+def _account_snapshot(settings: AppSettings, account_id: str) -> dict[str, Any] | None:
+    """模拟仓某账户的最新净值快照（表缺失或账户未建仓时返回 None）。"""
+    from sqlalchemy import text
+
+    from app.db import get_engine, read_df
+
+    sql = text(
+        "SELECT trade_date, equity, cash, market_value, drawdown, position_count "
+        "FROM sim_equity WHERE account_id = :aid ORDER BY trade_date DESC LIMIT 1"
+    )
+    try:
+        frame = read_df(sql, {"aid": account_id}, engine=get_engine(settings))
+    except Exception as exc:  # noqa: BLE001 - 表还没建时不该挡住周报
+        logger.debug(f"[ETF 周报] 读取模拟仓快照失败：{exc}")
+        return None
+    if frame.empty:
+        return None
+    row = frame.iloc[0]
+    return {
+        "trade_date": str(row["trade_date"]),
+        "equity": float(row["equity"] or 0.0),
+        "cash": float(row["cash"] or 0.0),
+        "market_value": float(row["market_value"] or 0.0),
+        "drawdown": None if row["drawdown"] is None else float(row["drawdown"]),
+        "position_count": int(row["position_count"] or 0),
+    }
 
 
 def _equity_snapshot(report: Any) -> dict[str, float]:
@@ -1065,6 +1164,21 @@ def build_scheduler(settings: AppSettings, *, background: bool = False):
         name="每交易日 ETF 每日操作报告（非调仓日也出）",
         replace_existing=True,
     )
+    # ETF 周报：周五收盘后再出一次（每日报告已覆盖当天，这份是给周末复盘用）。
+    _etf_weekly = _etf_total + 10
+    scheduler.add_job(
+        job_etf_weekly_plan,
+        CronTrigger(
+            day_of_week="fri",
+            hour=(_etf_weekly // 60) % 24,
+            minute=_etf_weekly % 60,
+            timezone=tz,
+        ),
+        args=[settings],
+        id="etf_weekly_plan",
+        name="每周五 ETF 条件单周报（落库供模拟仓跟单）",
+        replace_existing=True,
+    )
     scheduler.add_job(
         job_daily_report,
         CronTrigger(day_of_week="mon-fri", hour=report_h, minute=report_m, timezone=tz),
@@ -1193,6 +1307,7 @@ __all__ = [
     "job_news_update",
     "job_sim_update",
     "job_etf_daily_report",
+    "job_etf_weekly_plan",
     "job_daily_report",
     "job_full_pipeline",
 ]

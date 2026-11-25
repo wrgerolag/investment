@@ -324,6 +324,9 @@ python -m app.cli etf plan --equity 1000000 --save
 python -m app.cli etf state
 # 每日操作报告（每个交易日；非调仓日写「今日无操作」，含条件单价格）
 python -m app.cli etf daily --equity 1000000
+# 模拟仓 I-etf-plan：1 万元按条件单自动跟单（config.yaml simulation.accounts；周五 16:35 出周报）
+python -m app.cli sim run --force
+# Web 操作台：所有手工命令都有按钮（页面 /console，接口 /api/actions）；预算/成本等 21 个参数在「设置 → 预算与参数」可改
 # 与 SimEngine 对账（成交序列重放；Level A 只验记账）/ DSR 三态准入
 python -m app.cli bt reconcile <run_id>
 python -m app.cli bt admit <run_id> --record
