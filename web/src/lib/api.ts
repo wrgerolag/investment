@@ -451,7 +451,7 @@ export class ApiError extends Error {
 
 const JSON_HEADERS = { Accept: "application/json" };
 
-async function request<T>(
+export async function request<T>(
   path: string,
   init?: RequestInit,
 ): Promise<{ data: T; meta: Record<string, unknown> }> {

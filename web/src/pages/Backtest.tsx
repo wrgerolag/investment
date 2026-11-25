@@ -7,6 +7,7 @@ import { AsyncBlock } from "../components/AsyncBlock";
 import { ObjectTable } from "../components/ObjectTable";
 import { Delta, Money } from "../components/Delta";
 import { OosVerdictNote } from "../components/evidence/ValidationCard";
+import { PortfolioBacktestPanel } from "../components/PortfolioBacktestPanel";
 import { fmtDate, fmtNum } from "../lib/format";
 import { METRIC_METHOD_NOTE } from "../lib/metricMethod";
 import type { BacktestPayload } from "../types/pages";
@@ -173,7 +174,7 @@ function CurveDataTable({ points }: { points: Array<Record<string, unknown>> }) 
   );
 }
 
-export function Backtest() {
+function SingleBacktest() {
   const freshness = useFreshness();
   // 表单状态（不是后端 payload.params）：payload 的 strategy 在**顶层**，
   // params 只有 {fast, slow, cash}；页面按 query string 把四个字段平铺发给后端。
@@ -209,22 +210,16 @@ export function Backtest() {
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">回测</h1>
-          <p className="page-desc">历史参数复盘 · 回测收益不等于未来收益，参数越贴合历史越可能过拟合</p>
-        </div>
-        <div className="page-actions">
-          <button
-            type="button"
-            className="btn secondary"
-            onClick={() => setSubmitted({ ...form })}
-            disabled={query.isFetching}
-          >
-            {query.isFetching ? <span className="spinner" aria-hidden="true" /> : null}
-            运行回测
-          </button>
-        </div>
+      <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 4 }}>
+        <button
+          type="button"
+          className="btn secondary"
+          onClick={() => setSubmitted({ ...form })}
+          disabled={query.isFetching}
+        >
+          {query.isFetching ? <span className="spinner" aria-hidden="true" /> : null}
+          运行回测
+        </button>
       </div>
 
       <FreshnessBanner freshness={freshness.data} onRefresh={() => void query.refetch()} refreshing={query.isFetching} />
@@ -387,6 +382,44 @@ export function Backtest() {
         换一组参数收益可能完全不同；回测收益不等于未来收益。
       </div>
       <OosVerdictNote data={validation.data} />
+    </>
+  );
+}
+
+type BacktestMode = "single" | "portfolio";
+
+/** 回测页两个口径：单标的执行复盘（旧接口）与全市场组合回测（/api/bt/*）。 */
+export function Backtest() {
+  const [mode, setMode] = useState<BacktestMode>("single");
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <h1 className="page-title">回测</h1>
+          <p className="page-desc">历史参数复盘 · 单标看执行，组合看全市场资本驱动；回测收益不等于未来收益</p>
+        </div>
+        <div className="page-actions">
+          <div className="tabs" role="tablist" aria-label="回测类型">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "single"}
+              onClick={() => setMode("single")}
+            >
+              单标的
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "portfolio"}
+              onClick={() => setMode("portfolio")}
+            >
+              组合策略
+            </button>
+          </div>
+        </div>
+      </div>
+      {mode === "single" ? <SingleBacktest /> : <PortfolioBacktestPanel />}
     </>
   );
 }

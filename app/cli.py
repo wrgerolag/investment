@@ -4970,6 +4970,126 @@ def bt_list_cmd(
     typer.echo(frame[[c for c in columns if c in frame.columns]].to_string(index=False))
 
 
+
+@bt_app.command("admit")
+def bt_admit_cmd(
+    run_id: Annotated[str, typer.Argument(help="回测 run_id（afc bt list 可查）")],
+    family: Annotated[str | None, typer.Option("--family", help="试验族名，默认 bt:<policy>")] = None,
+    n_trials: Annotated[
+        int | None, typer.Option("--n-trials", help="覆盖族规模，默认累计口径")
+    ] = None,
+    record: Annotated[
+        bool, typer.Option("--record", help="把判定登记为 evaluation 试验（不计入族规模）")
+    ] = False,
+    as_json: Annotated[bool, typer.Option("--json", help="输出 JSON")] = False,
+    config: Annotated[Path | None, typer.Option("--config", "-c")] = None,
+) -> None:
+    """用准入门槛（DSR / 三态）评估一次回测。"""
+    import json as _json
+
+    from app.analysis.bt_admission import evaluate_run
+    from app.db import get_engine
+
+    settings = _settings(config)
+    _ensure_schema(settings)
+    try:
+        result = evaluate_run(
+            run_id,
+            settings,
+            family=family,
+            n_trials=n_trials,
+            record=record,
+            engine=get_engine(settings),
+        )
+    except ValueError as error:
+        typer.secho(str(error), fg=typer.colors.RED)
+        raise typer.Exit(code=1) from error
+    if as_json:
+        typer.echo(_json.dumps(result, ensure_ascii=False, indent=2, default=str))
+        return
+
+    def _fmt(value: object, digits: int = 3) -> str:
+        if value is None:
+            return "—"
+        if isinstance(value, (int, float)):
+            return f"{value:.{digits}f}"
+        return str(value)
+
+    color = {
+        "pass": typer.colors.GREEN,
+        "insufficient": typer.colors.YELLOW,
+        "reject": typer.colors.RED,
+    }.get(str(result.get("verdict")), typer.colors.WHITE)
+    typer.secho(str(result.get("verdict_label") or result.get("verdict")), fg=color, bold=True)
+    typer.echo(
+        f"运行 {run_id}｜策略 {result.get('policy')}｜"
+        f"{result.get('start')} ~ {result.get('end')}（{_fmt(result.get('n_years'), 2)} 年）"
+    )
+    typer.echo(
+        f"夏普 {_fmt(result.get('sharpe'))}｜CAGR {_fmt(result.get('cagr'))}｜"
+        f"最大回撤 {_fmt(result.get('max_drawdown'))}"
+    )
+    typer.echo(
+        f"噪声基准 SR0 {_fmt(result.get('sr0'))}｜DSR {_fmt(result.get('dsr'))}"
+        f"（门槛 {result.get('thresholds', {}).get('accept_dsr')}）"
+    )
+    typer.echo(
+        f"族规模 N={result.get('n_trials')}（{result.get('n_trials_source')}）｜"
+        f"跨试验夏普 sd {_fmt(result.get('sharpe_sd'))}（n={result.get('n_dispersion')}）"
+    )
+    for reason in result.get("reasons") or []:
+        typer.echo(f"  · {reason}")
+    power = result.get("power") or {}
+    if power.get("underpowered"):
+        typer.secho(
+            f"  ! 样本功效不足：可检测夏普下限 {power.get('min_detectable_sharpe')}",
+            fg=typer.colors.YELLOW,
+        )
+    if result.get("trial"):
+        typer.echo(f"试验记录：{result['trial']['trial_id']}（新建={result['trial']['created']}）")
+
+@bt_app.command("reconcile")
+def bt_reconcile_cmd(
+    run_id: Annotated[str, typer.Argument(help="回测 run_id")],
+    tolerance: Annotated[float, typer.Option("--tolerance", help="逐日差异容忍度（元）")] = 1e-6,
+    json_out: Annotated[bool, typer.Option("--json", help="输出 JSON")] = False,
+    config: Annotated[Path | None, typer.Option("--config", "-c")] = None,
+) -> None:
+    """与 SimEngine 逐日对账（验收红线①，Level A 成交重放）。"""
+    import json as _json
+
+    from app.bt.reconcile import reconcile_run
+
+    settings = _settings(config)
+    _ensure_schema(settings)
+    try:
+        result = reconcile_run(settings, run_id, tolerance=tolerance)
+    except (KeyError, ValueError) as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+    if json_out:
+        typer.echo(_json.dumps(result, ensure_ascii=False, indent=2, default=str))
+    else:
+        labels = {"exact": "逐日精确一致", "rounding": "差异在 6 位小数舍入预算内", "fail": "存在无法解释的差异"}
+        typer.echo(f"对账 {result['run_id'][:8]}  {result['start']} ~ {result['end']}  {result['days']} 天")
+        typer.echo(f"重放成交 {result['fills_replayed']} 笔")
+        typer.echo(
+            f"最大权益差 {result['max_abs_equity_diff']:.8f}  最大现金差 "
+            f"{result['max_abs_cash_diff']:.8f}  股数差 {result['max_abs_shares_diff']:.8f}"
+        )
+        typer.echo(
+            f"逐笔成交额差 {result['max_abs_amount_diff']:.8f}  费用差 "
+            f"{result['max_abs_fee_diff']:.8f}  舍入预算 {result['rounding_budget']:.8f}"
+        )
+        typer.echo(f"判定：{result['status']}（{labels.get(result['status'], result['status'])}）")
+        if result["errors"]:
+            typer.echo(f"错误 {len(result['errors'])} 条：{result['errors'][0]}")
+    if result["status"] == "fail":
+        raise typer.Exit(code=1)
+
+
+
+
 @bt_app.command("sweep")
 def bt_sweep_cmd(
     start: Annotated[str, typer.Option("--start", help="回测起始日 YYYY-MM-DD")],

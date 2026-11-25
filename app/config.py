@@ -663,6 +663,30 @@ class TradingCostSettings(BaseModel):
         )
 
 
+class BudgetSettings(BaseModel):
+    """组合预算（用户级资金口径，设置页可改）。"""
+
+    #: 组合总预算（元）：Web 组合回测的默认初始资金、ETF 条件单的默认权益。
+    total_capital: float = Field(default=100000.0, gt=0.0)
+    #: ETF 条件单单独使用的权益（元）。0 = 跟随 total_capital。
+    etf_plan_equity: float = Field(default=0.0, ge=0.0)
+
+    @property
+    def effective_etf_equity(self) -> float:
+        """ETF 条件单实际使用的权益（0 表示跟随总预算）。"""
+        return float(self.etf_plan_equity or self.total_capital)
+
+
+class EtfPlanSettings(BaseModel):
+    """ETF 条件单报告的默认参数（设置页可改）。"""
+
+    #: 单只单日最多吃掉 ADV20 的比例（容量上限）。
+    participation: float = Field(default=0.05, gt=0.0, le=0.5)
+    #: 止损 = 买入限价 - N × ATR(14)。
+    stop_atr_multiple: float = Field(default=1.5, gt=0.0, le=10.0)
+    #: 生成报告后是否默认写入 trade_plan(kind='etf')。
+    auto_save: bool = False
+
 class SimAccountConfig(BaseModel):
     """一个策略模拟仓的配置。"""
 
@@ -1089,6 +1113,10 @@ class AppSettings(BaseSettings):
     risk_budget: RiskBudgetSettings = Field(default_factory=RiskBudgetSettings)
     #: 出场/入场闸门/组合约束（F01-F08 的单一真源）
     execution: ExecutionSettings = Field(default_factory=ExecutionSettings)
+    #: 用户级资金预算（设置页可改）
+    budget: BudgetSettings = Field(default_factory=BudgetSettings)
+    #: ETF 条件单默认参数（设置页可改）
+    etf_plan: EtfPlanSettings = Field(default_factory=EtfPlanSettings)
     #: 多策略模拟仓
     simulation: SimulationSettings = Field(default_factory=SimulationSettings)
     #: 消息面抓取
@@ -1341,6 +1369,21 @@ def load_settings(
             os.environ["AFC_CONFIG_FILE"] = previous
 
     settings.config_path = str(path) if path is not None else None
+    # 设置页写入的覆盖层：YAML 之上、显式 kwargs 之下（显式参数最后再盖一次）。
+    try:
+        from app.settings_store import apply_overrides, load_overrides
+
+        overrides_data = load_overrides()
+        if overrides_data:
+            settings = apply_overrides(settings, overrides_data)
+            if overrides:
+                merged = settings.model_dump()
+                for key, value in overrides.items():
+                    merged[key] = value
+                settings = type(settings)(**merged)
+                settings.config_path = str(path) if path is not None else None
+    except Exception as exc:  # noqa: BLE001 - 覆盖文件问题必须显式暴露
+        raise ConfigError(f"用户参数覆盖（data/settings_overrides.json）加载失败：{exc}") from exc
     return settings
 
 
@@ -1355,6 +1398,8 @@ __all__ = [
     "DataSourceSettings",
     "StrategySettings",
     "ScoringSettings",
+    "BudgetSettings",
+    "EtfPlanSettings",
     "WebSettings",
     "AppSettings",
     "load_settings",

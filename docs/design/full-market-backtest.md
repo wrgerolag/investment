@@ -300,7 +300,7 @@ afc etf state
 afc etf daily --equity 1000000
 ```
 
-Web：`GET /api/bt/runs`、`GET /api/bt/runs/{id}`（净值曲线 + 成交）、`POST /api/bt/run`（后台任务，复用 `app/web/lab_job.py` 的单例模式）、Backtest 页面（净值、回撤、年度表、成交明细、稳健性卡片）。
+Web（2026-11-25 已落地）：`GET /api/bt/policies`、`GET /api/bt/runs`、`GET /api/bt/runs/{id}`（净值曲线 + 成交 + 持仓）、`GET /api/bt/compare`、`GET /api/bt/run/status`、`POST /api/bt/run`（后台单例任务 `app/web/bt_job.py`）、`POST /api/bt/runs/{id}/report` 与 `/admit`。回测页分「单标的 / 组合策略」两个 tab：组合页含净值与基准、指标、年度收益、成交明细、DSR 准入判定。可写参数见 §18.7。
 
 ---
 
@@ -315,7 +315,7 @@ Web：`GET /api/bt/runs`、`GET /api/bt/runs/{id}`（净值曲线 + 成交）、
 | **M4** | 报告/Web/CLI/文档 + walk-forward + trials 登记 | 报告含稳健性四件套；`afc bt sweep` 可用；CHARTER/PLAN 更新 | 1.5 天 |
 | **合计** | | | **约 8.5 天** |
 
-**实施状态（2026-11-25）**：M2 的向量化引擎与 `stock_momentum`、M3 的组合构建/风控/容量已落地（§18）；M0 的退市股回补与价格限制规则表已落地（北交所按策略排除），M1 的 `SimEngine` 对账与 M4 的 Web/`sweep` 尚未做。
+**实施状态（2026-11-25 晚）**：M0 退市股回补（剩 108 只待 baostock 恢复）与价格限制规则表、M2 向量化引擎与 `stock_momentum`、M3 组合构建/风控/容量、M4 报告/CLI/`sweep`/walk-forward 均已落地（§18）。M1 的 `SimEngine` 对账以「成交序列重放」口径完成（Level A，§18.7；执行层差异单列解释）；M4 的 Web `/api/bt/*` 与 DSR 准入已落地（§18.7）。
 
 **验收红线**（任一不过即视为没做完）：
 1. 与 `SimEngine` 的共同子集对账：日净值逐笔一致（差 < 1e-6，或差异有逐条解释）。
@@ -379,8 +379,8 @@ Web：`GET /api/bt/runs`、`GET /api/bt/runs/{id}`（净值曲线 + 成交）、
 
 ### 18.3 尚未落地
 
-- **M1 对账**：与 `SimEngine` 在共同子集上逐日对账（验收红线①）。
-- **M4 剩余**：Web 页面与 `/api/bt/*`。`afc bt sweep` / walk-forward / 容量曲线 / DSR 已落地（DSR 计算见 §18.6，结论未过 0.95 门槛），见 §18.5。
+- ~~M1 对账~~：已完成 Level A 成交序列重放（§18.7），四个 run 的权益/现金差都在 6 位小数舍入预算内、股数与逐笔成交额完全一致；执行层（开盘价、ADV 滑点、死区、整手）差异在 §18.7 单列解释，尚未做「同策略同池双引擎逐日」的 Level B 对账。
+- ~~M4 剩余~~：Web `/api/bt/*` 与回测页已落地；DSR 已接入 `admission.three_state` 与 `afc bt admit`（§18.7），当前结论仍是未过 0.95。
 - **退市回补**：200/308（2020 年后退市）已完成，剩 108 只因 baostock 服务端超时（10002007）待补；本地 229/244 有日线，15 只完全无行情，报告按此声明覆盖率。
 
 ### 18.4 真实库运行结果（2026-11-25）
@@ -460,4 +460,29 @@ ETF 诊断要点（run 93285400）：选品 IC −0.009（405 笔），五分档
 - 结论：候选在全窗口与 holdout 的风险调整后表现优于两个基线，但 DEV 落后、DSR 未过；定位为「研究候选 + 小资金纸面试跑」，不是已验证 alpha。
 - **ETF 条件单报告**：`afc etf plan` 输出目标权重/买卖股数（整手）/触发价/限价/ATR 止损/理由，`--save` 写 `trade_plan(kind='etf')`（Web 计划页白名单已加 etf），`--commit` 更新模型组合状态 `data/etf/model_state.json`；真实 2026-11-25 运行因 510300 < MA200（3.97 < 4.6284）输出 0 目标空仓，2026-06-30 输出 3 笔买入（588710/588170/589020）。
 - **每日操作报告（2026-11-25 晚新增）**：`afc etf daily` 每个交易日都给一份报告，非调仓日只维护持仓与保护止损并显式写「今日无操作」，方便用户每天挂条件单。实现要点：`resolve_daily_mode` 用交易所日历补齐决策日之后的交易日，修掉「面板截止到决策日 → 最后一天被周频判断当成调仓日」的坑；`build_hold_actions` 只产 hold；报告写 `data/reports/etf_daily_<日期>.md`；调度 `job_etf_daily_report` 在 `plan_time` 之后 5 分钟（16:25）每交易日运行，首次运行无状态文件时按默认模型权益 100,000 元初始化；`app/sim/advice.py` 的采纳 SQL 已排除 `kind='etf'`，避免 E-advice 吞掉 ETF 计划。真实输出：2026-11-25（周三）gate 0、bear、空仓 → 「今日无操作」，下一次调仓日 2026-11-27；2026-06-26（周五）gate 1.0、K=3、目标仓位 27.35% → 三笔买入条件单（588710/588170/589020，限价 3.721/3.623/2.924，ATR 止损 3.455/3.364/2.713）。
+
+### 18.7 对账、DSR 准入、Web 回测页与可写设置（2026-11-25 晚）
+
+本轮把 M1 验收红线①、M4 剩余的 Web `/api/bt/*`、DSR 接入 admission 与「参数要有页面可改」四件事补齐。
+
+**与 SimEngine 对账（Level A）**：`app/bt/reconcile.py` + `afc bt reconcile <run_id>`。做法是把 `bt_trade` 的成交序列重放到 `SimEngine._fill_buy/_fill_sell`，逐日与 `bt_equity` 比权益/现金、与 `bt_holding` 比股数：
+
+| run | 区间/成交 | 最大权益差 | 最大现金差 | 股数差 | 逐笔成交额差 | 舍入预算 | 判定 |
+|---|---|---:|---:|---:|---:|---:|---|
+| 93285400（etf_rotation） | 2,157 日 / 896 笔 | 2.1e-5 | 2.0e-5 | 0 | 0 | 2.99e-5 | rounding |
+| 5c3df2e2（mixed） | 942 日 / 2,344 笔 | 3.2e-5 | 3.2e-5 | 0 | 0 | 4.84e-5 | rounding |
+| 54843e05（etf 2024） | 242 日 / 124 笔 | 3.5e-6 | — | 0 | 0 | 1.1e-5 | rounding |
+| 38088a53（stock 2023–2026） | 942 日 / 1,310 笔 | 1.14e-5 | — | 0 | 0 | 3.6e-5 | rounding |
+
+漂移来源是 `bt_trade.price` / `bt_equity` 在 `NUMERIC(20,6)` 上的逐笔 ±1e-6 舍入随机游走（相对 100 万本金约 2e-11），不是系统性记账错误；预算按 `1e-6×√成交笔数` 给。实现上修掉四个坑：`bt_trade.price` 只有 6 位小数（用 `amount/shares` 反推成交价，否则首日差 0.25 元）、两侧都 `round(6)`、每日现金也 `round(6)`（引擎写库时舍入）、`Panel.price` 第一个参数是 DataFrame 不是列名。**口径边界**：Level A 只验记账（费用与成交价已给定），执行层差异（D+1 开盘 vs 收盘、固定/ADV 滑点、0.02 死区、整手、参与率）不在对账内；报告 `notes` 已声明。测试 `tests/test_bt_reconcile.py` 2 条（精确/舍入/失败三档 + 股数差 + errors）。
+
+**DSR 准入**：`app/analysis/bt_admission.py` 的 `evaluate_run` 读 `bt_run/bt_equity`、算夏普与年数、按 `data/trials.jsonl` 的累计族规模（当前 247）与跨试验夏普 sd（0.26）调 `admission.three_state`，返回 `verdict/dsr/sr0/reasons`；`record=True` 写 `KIND_EVALUATION` 试验。CLI `afc bt admit <run_id> [--family --n-trials --record --json]` 与 `POST /api/bt/runs/{id}/admit` 同一实现。实测 93285400：夏普 0.236、SR0 0.215、**DSR 0.522**、N=247 → insufficient；动态 ETF holdout 口径 0.482 同样未过 0.95。DSR 只是准入的必要条件，不替代样本外与容量检验。
+
+**Web `/api/bt/*`**：`app/web/api_bt.py` 挂 `policies / runs / runs/{id} / runs/{id}/report / runs/{id}/admit / compare / run/status / run` 八个端点，`app/web/bt_job.py` 是后台单例（同一时刻只允许一次回测，占用时 409 `bt_busy`）。前端 `web/src/components/PortfolioBacktestPanel.tsx` 接进回测页的「组合策略」tab：策略选择、起止日期、资金（默认取 `budget.total_capital`）、基准、params JSON、后台轮询、运行历史与对比、净值曲线（基准归一到起点）、指标/年度/成交、导出报告与准入判定。`web/src/types/bt.ts` 与 `web/src/lib/apiBt.ts` 是类型与调用层。
+
+**可写设置**：`app/settings_store.py` 定义 21 个白名单字段（`budget.total_capital`、`budget.etf_plan_equity`、回测初始资金、风控、交易成本、执行/条件单、模拟仓），写独立覆盖文件 `data/settings_overrides.json`（不动 YAML，删除键即回退，原子写）；`app/config.py::load_settings` 在 YAML 之后、显式 kwargs 之前应用覆盖层，非法值直接报 `ConfigError`。`app/web/api_settings.py` 提供 `GET/PUT /api/settings/editable` 与 `POST /api/settings/editable/reset`，保存后就地替换 `app.state.settings`（标注需要重启的字段）。前端设置页新增「预算与参数」tab（`EditableSettingsPanel.tsx`）：分组渲染、百分比 ×100 显示、脏值计数、整组恢复默认。测试 `tests/test_settings_store.py` 6 条（白名单、保存/重载、非法值拒绝、未知键忽略、按组清除、全清）。
+
+**验证**：`python -m pytest tests -q` 全绿、`ruff check app scripts tests` 全过、`cd web && npm run typecheck && npm run build` 通过（`web/dist` 已更新）。
+
+**仍未做**：退市回补剩 108 只（baostock 10002007 超时）；ETF 每日报告的调度需要重启服务/应用后才会加载；`SimEngine` 同策略同池的 Level B 对账。
 

@@ -324,6 +324,9 @@ python -m app.cli etf plan --equity 1000000 --save
 python -m app.cli etf state
 # 每日操作报告（每个交易日；非调仓日写「今日无操作」，含条件单价格）
 python -m app.cli etf daily --equity 1000000
+# 与 SimEngine 对账（成交序列重放；Level A 只验记账）/ DSR 三态准入
+python -m app.cli bt reconcile <run_id>
+python -m app.cli bt admit <run_id> --record
 python -m app.cli fund-screen                 # 已停用（ETF-only）：执行即退出码 2
 python -m app.cli fund-test 110022            # 已停用（同上）
 python -m app.cli fund rank                   # 已停用：同类排名不再入库
@@ -602,8 +605,11 @@ cd web
 npm run dev          # http://127.0.0.1:5173/app/
 ```
 
-P0 范围：总览（KPI / 温度趋势 / 最新交易计划 / 数据状态）、持仓（明细 / 录成交 / 成交流水撤销）、
-全站数据新鲜度横幅；其余页面为占位页，过渡期请继续使用旧看板。设计规范见 `docs/design/design-spec.html`。
+页面：总览、持仓、选股、选 ETF、股票池、模拟仓、计划、回测（单标的 / 组合策略两个 tab）、
+模拟账户、报告、运维、设置（自选池 / 目标权重 / 预算与参数 / 数据源 / 质量 / 水位 / 补深 / 研究）。
+其中「回测 → 组合策略」接 `/api/bt/*`（后台任务 + 净值/基准/年度/成交/DSR 准入），
+「设置 → 预算与参数」可改预算资金、回测初始资金、风控与交易成本（写 `data/settings_overrides.json`，
+部分字段重启生效）；数据新鲜度横幅全站可见。设计规范见 `docs/design/design-spec.html`。
 
 ### 登录自动追平（电脑不常开就用这个）
 

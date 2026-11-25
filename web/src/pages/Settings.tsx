@@ -10,15 +10,17 @@ import { DataTable, type Column } from "../components/DataTable";
 import { AssetBadge, Badge } from "../components/Badge";
 import { useToast } from "../components/Toast";
 import { ResearchTrialTable } from "../components/evidence/ResearchTrialTable";
+import { EditableSettingsPanel } from "../components/EditableSettingsPanel";
 import { useJob } from "../hooks/useSyncJob";
 import { fmtDate, fmtDateTime, fmtMoney, fmtNum } from "../lib/format";
 import type { SettingsPosition } from "../types/pages";
 
-type Tab = "watchlist" | "targets" | "sources" | "quality" | "sync" | "deepen" | "research";
+type Tab = "watchlist" | "targets" | "params" | "sources" | "quality" | "sync" | "deepen" | "research";
 
 const TABS: Array<{ key: Tab; label: string }> = [
   { key: "watchlist", label: "自选池" },
   { key: "targets", label: "目标权重" },
+  { key: "params", label: "预算与参数" },
   { key: "sources", label: "数据源" },
   { key: "quality", label: "数据质量" },
   { key: "sync", label: "同步水位" },
@@ -316,6 +318,7 @@ export function Settings() {
         </div>
         <div className="card-body">
           <AsyncBlock isLoading={query.isLoading} isError={query.isError} error={query.error} isEmpty={false} skeletonRows={4} onRetry={() => void query.refetch()}>
+            {tab === "params" && <EditableSettingsPanel />}
             {tab === "watchlist" && (
               <div className="grid-main">
                 {groups.map((group) => (

@@ -19,7 +19,7 @@ from loguru import logger
 from app import __version__
 from app.config import AppSettings
 from app.web import api as web_api
-from app.web import api_evidence, api_lab, api_ops, api_pages, routes
+from app.web import api_bt, api_evidence, api_lab, api_ops, api_pages, api_settings, routes
 from app.web.filters import register_filters
 
 #: 新前端（React SPA）构建产物。`web/dist` 不存在时整个 /app 挂载跳过，
@@ -151,7 +151,10 @@ def create_app(settings: AppSettings | None = None) -> FastAPI:
     app.include_router(web_api.router)
     # 页面只读数据出口：行情/信号/温度/基金/回测/选股 + 模拟仓/报告/设置/证据层
     app.include_router(api_pages.router)
+    app.include_router(api_settings.router)
     app.include_router(api_evidence.router)
+    # 组合回测：运行列表/明细/曲线/成交/准入判定/后台运行
+    app.include_router(api_bt.router)
     # 模拟仓实验（R8）：实验列表/明细/运行/评估
     app.include_router(api_lab.router)
     # 运维中心：操作目录、长任务启停、数据状态、调度器开关
