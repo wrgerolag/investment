@@ -104,17 +104,25 @@
   （主板 10%、创业板/科创板 20%、北交所 30%、ST 5%）；ST 未知时用非 ST 阈值。
 * 停牌：`volume=0` 或当日无行 → 不可成交；回测执行层统一按「停牌不能成交」处理。
 
-### 2.6 数据质量巡检（P2）
+### 2.6 数据质量巡检（P2，已实施）
 
-新增 `afc data-health`（只读）输出 `data/reports/data_health_<date>.md/json`：
+`afc data-health [--since-days 60] [--out-dir] [--json-only]`（只读，实测约 20 秒）输出
+`data/reports/data_health_<stamp>.md/.json`；结论 `fail` 时退出码 2，供定时任务告警。
+实现在 `app/data/health.py`，六项：
 
-1. 覆盖率：每类标的「最近交易日有行」的比例；退市股是否覆盖到退市日。
-2. 缺口：连续缺失 > 5 个交易日的代码清单。
-3. 异常：股票单日 |ret|>25%、ETF |ret|>15%、`close<=0`、`volume<0`、重复行。
-4. 因子：`adj_factor_build` 覆盖（done+no_events vs 应有）、`adj_factor_step` 空但
-   有 raw 行的代码。
-5. 基准：指数最早日、最新日。
-6. 水位：`sync_state(last_date)` 与库内最大日的差。
+1. 覆盖率：各资产类型 `active` 标的在**全市场最新日**有行的比例；低于 98% 记问题，
+   stock 低于 90% 直接判 `fail`。
+2. 退市覆盖：`lifecycle_status='delisted'` 的标的是否有本地日线、最后一根是否落在
+   退市日前 7 天内；缺失清单只列前 20 条。
+3. 行情缺口：按 `trade_calendar` 交易日算，`active` 标的落后全市场最新日 > 5 个交易日的清单。
+4. 价格异常：近 N 天 |日收益| > 35% 且当天没有 `adj_factor_step`。
+   阈值取 35% 而非 20%：创业板/科创板日限 20%、北交所 30% 都是制度内波动，
+   20% 会把 108 处正常涨跌报成异常；35% 以上基本只剩未建模的除权/份额折算/重新上市。
+5. 因子台账：`adj_factor_build` 状态分布、因子水位（`__adj_factor__`）与行情最新日的差。
+6. 快照水位：`__snapshot__` 最后成功日。
+
+调度：`job_update_market_data` 每周一顺带跑一次（全量日线扫描 20-30 秒），
+`summary["数据体检"]` 只放 verdict / issues / 报告路径，失败只告警。
 
 ## 3. 每日自动补全（T 日收盘后）
 
@@ -195,6 +203,8 @@
 | 审计 | `data/audit/data_fill_<YYYYMMDD>.json`（每段耗时、写入行数、错误） |
 | CLI | `afc data-fill [--date] [--force] [--skip-etf] [--skip-index] [--skip-factor]` |
 | 调度 | `job_update_market_data` 在 watchlist 同步与因子日更之后调用（`factors=False` 避免同进程跑两遍），失败只告警 |
+| 生命周期刷新 | `app/data/lifecycle.py`：沪深退市名录 → `instrument_delistings`/`instruments`，再用最后行情日 + 120 天流动性规则判定 active/delisted/unlisted/unknown；`fill_day` 每日调用、7 天节流；实测 7,545 只 / 20.5 秒 |
+| 数据体检 | `app/data/health.py` + `afc data-health`（六项、fail 退出码 2）；`job_update_market_data` 每周一执行 |
 
 实际行为与设计的两处偏差：
 
@@ -204,9 +214,14 @@
 2. **收盘前拒绝**：`resolve_day` 在 15:05 前抛错（除非 `--force`），避免把盘中价
    当成收盘价落库；`--date` 只接受当天——历史快照接口不存在，历史缺口必须走 `afc sync`。
 
-未落地：`data-health`（M5）、生命周期周更（M5）。ETF 份额折算已按上面的简化规则落地，
+未落地：M3 余项（freshness / 日报里的「全市场数据」一行）。ETF 份额折算已按上面的简化规则落地，
 但没有单独的 `adj_factor_event` 表——合成阶梯本身带 `src='etf-split'` 前缀，
 已足够追溯；需要人工复核时用候选清单 CSV。
+
+首次体检（2026-11-25 13:15）结论 `fail`，暴露的正是待补缺口而不是代码问题：
+stock 覆盖率 76.41%（4,259/5,574）、etf 76.31%（1,295/1,697），缺口标的最后一根日线
+都停在 2026-11-20（stock 1,186 只、etf 396 只）——2026-11-23/24 两个交易日尚未做全市场补齐；
+另有 124 只退市标的无日线（回补任务进行中）。
 
 ## 4. 接口
 
@@ -232,7 +247,7 @@ python scripts/backfill_delisted_raw.py --apply
 | M2 | `fetch_stock_spot` + `data_fill` 模块 + CLI | 1 天 | 已完成 |
 | M3 | 接入 15:30 作业、freshness、日报一行；单元测试 | 0.5 天 | 15:30 作业与单元测试已完成；freshness / 日报未做 |
 | M4 | ETF 折算候选检测 + 人工确认表 + 合成因子 | 1 天 | 已完成（自动判定代替人工确认表，见 §2.3） |
-| M5 | 生命周期刷新 + data-health 六项 | 1 天 |
+| M5 | 生命周期刷新 + data-health 六项 | 1 天 | 已完成 |
 
 ## 6. 验收标准
 

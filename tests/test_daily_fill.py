@@ -158,12 +158,29 @@ class _Calendar:
 def _sqlite_engine():
     from sqlalchemy import create_engine
 
-    from app.models import adj_factor_build, adj_factor_step, daily_bars, instruments, metadata, sync_state
+    from app.models import (
+        adj_factor_build,
+        adj_factor_step,
+        daily_bars,
+        instrument_delistings,
+        instruments,
+        metadata,
+        sync_state,
+        universe,
+    )
 
     engine = create_engine("sqlite://")
     metadata.create_all(
         engine,
-        tables=[daily_bars, instruments, sync_state, adj_factor_step, adj_factor_build],
+        tables=[
+            daily_bars,
+            instruments,
+            sync_state,
+            adj_factor_step,
+            adj_factor_build,
+            universe,
+            instrument_delistings,
+        ],
     )
     return engine
 
@@ -193,6 +210,11 @@ class TestFillDay:
             return frame
 
         monkeypatch.setattr(daily_fill, "fetch_stock_spot", fake_spot)
+        # 生命周期段默认联网抓交易所退市名录；测试里固定为空表（走库内数据）
+        monkeypatch.setattr(
+            "app.data.lifecycle.fetch_delistings",
+            lambda: pd.DataFrame(columns=["code", "name", "exchange", "list_date", "delist_date"]),
+        )
         self.settings = AppSettings()
         return calls
 

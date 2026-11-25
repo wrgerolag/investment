@@ -873,8 +873,9 @@ def data_fill(
     skip_etf: Annotated[bool, typer.Option("--skip-etf", help="跳过 ETF 缺口补数")] = False,
     skip_index: Annotated[bool, typer.Option("--skip-index", help="跳过指数缺口补数")] = False,
     skip_factor: Annotated[bool, typer.Option("--skip-factor", help="跳过复权因子日更")] = False,
+    skip_lifecycle: Annotated[bool, typer.Option("--skip-lifecycle", help="跳过生命周期刷新")] = False,
 ) -> None:
-    """收盘后全市场补数：股票快照 + ETF/指数缺口 + 复权因子。
+    """收盘后全市场补数：股票快照 + ETF/指数缺口 + 复权因子 + 生命周期。
 
     与 `afc sync` 的分工：sync 逐只请求，负责历史缺口与自选池；data-fill 用一次
     全市场快照覆盖当日行情，10 分钟内跑完，是**每天**的常规增量（15:30 定时任务）。
@@ -893,10 +894,41 @@ def data_fill(
         etf=not skip_etf,
         index=not skip_index,
         factors=not skip_factor,
+        lifecycle=not skip_lifecycle,
     )
     typer.echo(_json.dumps(summary, ensure_ascii=False, default=str, indent=2))
     if summary.get("status") == "partial":
         raise typer.Exit(code=1)
+
+
+@app.command("data-health")
+def data_health(
+    config: Annotated[Path | None, typer.Option("--config", "-c")] = None,
+    since_days: Annotated[int, typer.Option("--since-days", help="价格异常回看天数（默认 60）")] = 60,
+    out_dir: Annotated[Path | None, typer.Option("--out-dir", help="报告目录（默认 data/reports）")] = None,
+    json_only: Annotated[bool, typer.Option("--json-only", help="只打印 JSON")] = False,
+) -> None:
+    """数据体检（只读）：覆盖率、缺口、价格异常、因子与快照台账。
+
+    六项检查见 docs/design/data-gap-fill-and-daily-refresh.md §2.6；结果写
+    `data/reports/data_health_<stamp>.md/.json`。结论 fail 时退出码 2，供定时任务告警。
+    """
+    import json as _json
+
+    from app.data.health import collect, write_report
+
+    settings = _settings(config)
+    summary = collect(settings, since_days=since_days)
+    md_path, json_path = write_report(summary, out_dir=out_dir)
+    if json_only:
+        typer.echo(_json.dumps(summary, ensure_ascii=False, default=str, indent=2))
+    else:
+        typer.echo(f"结论：{summary['verdict']}（{summary['elapsed_seconds']}s）")
+        for issue in summary["issues"]:
+            typer.echo(f"- {issue}")
+        typer.echo(f"报告：{md_path} / {json_path}")
+    if summary["verdict"] == "fail":
+        raise typer.Exit(code=2)
 
 
 @app.command("update")

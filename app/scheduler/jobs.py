@@ -477,6 +477,23 @@ def job_update_market_data(settings: AppSettings) -> dict[str, Any] | None:
         except Exception as exc:  # noqa: BLE001 - 补数失败不影响行情主链路
             logger.warning(f"全市场补数失败（不影响行情）：{type(exc).__name__}: {exc}")
             summary["全市场补数"] = f"失败：{type(exc).__name__}: {exc}"
+
+        # 周一额外做一次数据体检（覆盖率/缺口/价格异常/台账），报告落 data/reports。
+        # 体检要扫全量日线（约 20-30s），所以按周而不是每天；失败只告警。
+        if datetime.now().weekday() == 0:
+            try:
+                from app.data.health import collect, write_report
+
+                report = collect(settings)
+                md_path, _ = write_report(report)
+                summary["数据体检"] = {
+                    "verdict": report["verdict"],
+                    "issues": report["issues"],
+                    "report": str(md_path),
+                }
+            except Exception as exc:  # noqa: BLE001 - 体检失败不影响补数
+                logger.warning(f"数据体检失败：{type(exc).__name__}: {exc}")
+                summary["数据体检"] = f"失败：{type(exc).__name__}: {exc}"
         return summary
 
     return _guarded("增量更新行情", run)

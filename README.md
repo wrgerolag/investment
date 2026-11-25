@@ -287,6 +287,7 @@ python -m app.cli bars 000001 --limit 10     # 看本地日线
 python -m app.cli factor-sync --days 30      # 复权因子日更（baostock 除权事件 → adj_factor_step）
 python -m app.cli data-fill                  # 收盘后全市场补数：一次快照覆盖 5,500+ 只 A 股（15:05 后；重跑幂等）
 python -m app.cli data-fill --skip-etf       # 只补股票与指数（排查用）
+python -m app.cli data-health                # 数据体检（只读，约 20 秒；fail 退出码 2）
 
 # --- 分析 ---
 python -m app.cli score                      # 市场温度 + 信号

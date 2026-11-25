@@ -313,6 +313,7 @@ def fill_day(
     etf: bool = True,
     index: bool = True,
     factors: bool = True,
+    lifecycle: bool = True,
     engine: Any = None,
 ) -> dict[str, Any]:
     """把**当天**的全市场行情与因子补到最新，返回结构化简报。
@@ -321,10 +322,11 @@ def fill_day(
         day: 只能是当天（默认 `now.date()`）；历史缺口走 `afc sync`。
         now: 注入当前时间（测试用）；默认 `datetime.now()`。
         force: 收盘前也允许落库（盘中调试用，会写入未收盘价）。
-        etf / index / factors: 分项开关（排查问题时可以只跑其中一段）。
+        etf / index / factors / lifecycle: 分项开关（排查问题时可以只跑其中一段）。
+            `lifecycle` 自带 7 天到期判断，每天调用也只在到期那天真正重算。
         engine: 注入 Engine（测试/长任务连接池）。
 
-    流程：股票快照 → ETF/指数缺口 → 复权因子日更 → 水位 → 审计 JSON。
+    流程：股票快照 → ETF/指数缺口 → 复权因子日更 → 生命周期（7 天到期）→ 水位 → 审计 JSON。
     任何一段失败都只记进 `errors`，**不让后面几段停摆**：补救是重跑本函数，
     upsert 幂等，重复跑不会造出重复行。
     """
@@ -344,6 +346,7 @@ def fill_day(
         "etf": {},
         "index": {},
         "factor": {},
+        "lifecycle": {},
         "errors": [],
     }
 
@@ -382,7 +385,19 @@ def fill_day(
     else:
         summary["factor"] = {"skipped": "disabled"}
 
-    # 4) 水位 + 审计
+    # 4) 生命周期（退市名录 7 天到期才重算）
+    if lifecycle:
+        try:
+            from app.data.lifecycle import refresh_lifecycle
+
+            summary["lifecycle"] = refresh_lifecycle(engine, now=now)
+        except Exception as exc:  # noqa: BLE001
+            summary["errors"].append(f"生命周期刷新失败：{exc}")
+            logger.warning(f"生命周期刷新失败：{exc}")
+    else:
+        summary["lifecycle"] = {"skipped": "disabled"}
+
+    # 5) 水位 + 审计
     try:
         _save_state(engine, SPOT_STATE_CODE, SPOT_STATE_TYPE, target)
     except Exception as exc:  # noqa: BLE001
