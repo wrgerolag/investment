@@ -68,6 +68,35 @@ DEFAULT_PARAMS: dict[str, Any] = {
     "alt_code": "518880",
     "alt_weight": 0.20,
 }
+# 场外替代：场内 1 手装不下目标金额时的退路。联接基金/场外指数基金 10 元起购，
+# 但不能挂场内条件单、没有日线数据，所以只出现在报告建议里，不写进 trade_plan，
+# 模拟仓也只跟场内成交（用 ETF 收盘价给联接基金估值会凭空造出可交易性）。
+OTC_FALLBACKS: dict[str, dict[str, Any]] = {
+    "511010": {
+        "code": "001512",
+        "name": "易方达中债3-5年期国债指数",
+        "min_amount": 10.0,
+        "note": "国债ETF国泰没有场外联接基金，用同类的场外国债指数基金替代（3-5 年久期）",
+    },
+    "511260": {
+        "code": "001512",
+        "name": "易方达中债3-5年期国债指数",
+        "min_amount": 10.0,
+        "note": "十年国债ETF国泰没有联接基金，用场外国债指数基金替代（久期更短）",
+    },
+    "511360": {
+        "code": "007116",
+        "name": "华宝政金债债券A",
+        "min_amount": 10.0,
+        "note": "短融ETF海富通没有联接基金，用场外短债/政金债指数基金替代",
+    },
+    "518880": {
+        "code": "000216",
+        "name": "华安黄金ETF联接A",
+        "min_amount": 10.0,
+        "note": "黄金ETF华安的场外联接基金，10 元起购",
+    },
+}
 
 
 def _round_tick(price: float, tick: float = 0.001) -> float:
@@ -189,6 +218,7 @@ class EtfAction:
     reasons: list[str] = field(default_factory=list)
     risks: list[str] = field(default_factory=list)
     blocked: str = ""
+    fallback: dict[str, Any] | None = None
 
     @property
     def delta_shares(self) -> int:
@@ -228,6 +258,7 @@ class EtfAction:
             "reasons": self.reasons,
             "risks": self.risks,
             "blocked": self.blocked,
+            "fallback": self.fallback,
         }
 
 
@@ -414,6 +445,33 @@ def build_hold_actions(
     return rows
 
 
+
+def _otc_fallback(
+    code: str,
+    weight: float,
+    equity: float,
+    *,
+    lot_cost: float,
+    reason: str,
+) -> dict[str, Any] | None:
+    """场内一手买不起时给场外替代建议（10 元起购，不能挂场内条件单）。"""
+    spec = OTC_FALLBACKS.get(code)
+    if not spec or weight <= 0 or equity <= 0:
+        return None
+    amount = round(weight * equity, 2)
+    min_amount = float(spec.get("min_amount") or 10.0)
+    if amount < min_amount:
+        return None
+    return {
+        "code": spec["code"],
+        "name": spec["name"],
+        "amount": amount,
+        "min_amount": min_amount,
+        "note": spec.get("note", ""),
+        "reason": reason,
+        "lot_cost": round(lot_cost, 2),
+    }
+
 def build_actions(
     *,
     as_of: date,
@@ -453,6 +511,7 @@ def build_actions(
         risks: list[str] = []
         reasons: list[str] = []
         blocked = ""
+        fallback: dict[str, Any] | None = None
 
         if ref <= 0:
             blocked = "缺少决策日收盘价，无法计算股数"
@@ -473,6 +532,9 @@ def build_actions(
                 blocked = (
                     f"目标权重 {weight:.1%} 约 {weight * equity:,.0f} 元，"
                     f"不足 1 手（约 {ref * lot:,.0f} 元）"
+                )
+                fallback = _otc_fallback(
+                    code, weight, equity, lot_cost=ref * lot, reason=blocked
                 )
         # 卖出先回款
         if target_shares < current and ref > 0:
@@ -498,6 +560,7 @@ def build_actions(
                 reasons=reasons,
                 risks=risks,
                 blocked=blocked,
+                fallback=fallback,
             )
         )
 
@@ -516,6 +579,10 @@ def build_actions(
             row.target_shares = row.current_shares + max(0, affordable)
             if row.target_shares <= row.current_shares:
                 row.blocked = f"可用现金 {cash:,.0f} 元不足 1 手（约 {unit_cost * ETF_LOT:,.0f} 元）"
+                row.fallback = _otc_fallback(
+                    row.code, row.weight, equity,
+                    lot_cost=unit_cost * ETF_LOT, reason=row.blocked,
+                )
                 row.target_shares = row.current_shares
                 continue
             row.risks.append("受可用现金约束，已按能买得起的整手数削减")
@@ -847,10 +914,12 @@ def render_report(report: EtfPlanReport) -> list[str]:
     hold_title = "继续持有"
     if report.daily and not report.rebalance_day:
         hold_title = "继续持有（今日不交易，只维护保护止损）"
+    blocked_rows = [a for a in report.actions if a.blocked]
     for title, items in (
         ("卖出（先处理，回款才能买）", report.sells),
         ("买入/加仓", report.buys),
-        (hold_title, report.holds),
+        ("未执行（想买但不足 1 手，可看场外替代）", blocked_rows),
+        (hold_title, [a for a in report.holds if not a.blocked]),
     ):
         if not items:
             continue
@@ -881,6 +950,14 @@ def render_report(report: EtfPlanReport) -> list[str]:
                 lines.append(f"     注意：{risk}")
             if a.blocked:
                 lines.append(f"     未执行：{a.blocked}")
+            if a.fallback:
+                fb = a.fallback
+                lines.append(
+                    f"     场外替代：{fb['code']} {fb['name']} 申购约 {fb['amount']:,.0f} 元"
+                    f"（{fb['min_amount']:.0f} 元起，T+1 按净值确认，不能用场内条件单）"
+                )
+                if fb.get("note"):
+                    lines.append(f"      说明：{fb['note']}")
         lines.append("")
     lines.append("执行口径：信号在决策日收盘后生成；回测假设次日开盘成交，因此限价按次日可成交区间给。")
     lines.append("T+1：当天买入的份额当天不能卖；止损单请在买入成交后再挂。")
@@ -949,7 +1026,14 @@ def save_etf_plan(settings: AppSettings, report: EtfPlanReport) -> int:
                 "amount": a.amount if executable else 0.0,
                 "weight": a.weight,
                 "score": a.score,
-                "reasons_json": json.dumps(a.reasons, ensure_ascii=False),
+                "reasons_json": json.dumps(
+                    a.reasons
+                    + ([
+                        f"场外替代：{a.fallback['code']} {a.fallback['name']} "
+                        f"申购约 {a.fallback['amount']:,.0f} 元（场内 1 手不足）"
+                    ] if a.fallback else []),
+                    ensure_ascii=False,
+                ),
                 "risks_json": json.dumps(a.risks, ensure_ascii=False),
                 "blocked": a.blocked or None,
                 "expires_on": report.as_of + timedelta(days=PLAN_TTL_DAYS),
@@ -1008,6 +1092,7 @@ __all__ = [
     "EtfPlanReport",
     "ModelHolding",
     "ModelState",
+    "OTC_FALLBACKS",
     "PLAN_KIND",
     "STATE_PATH",
     "build_actions",

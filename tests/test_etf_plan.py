@@ -315,3 +315,41 @@ def test_daily_report_non_rebalance_keeps_holdings():
     assert "510300" in text
     assert "保护止损" in text
 
+
+def test_otc_fallback_suggests_feeder_when_lot_too_large():
+    actions = build_actions(
+        as_of=AS_OF,
+        targets=[_Target("511010", 0.8)],
+        holdings={},
+        prices={"511010": 141.416},
+        prev_prices={"511010": 141.0},
+        names={"511010": "国债ETF国泰"},
+        scores={"511010": 0.0},
+        atrs={"511010": 0.05},
+        adv20={"511010": 5e7},
+        equity=10_000.0,
+        cash=10_000.0,
+    )
+    row = actions[0]
+    assert row.action == "hold"
+    assert "不足 1 手" in row.blocked
+    assert row.fallback is not None
+    assert row.fallback["code"] == "001512"
+    assert row.fallback["amount"] == pytest.approx(8_000.0)
+    report = EtfPlanReport(
+        as_of=AS_OF,
+        policy="etf_rotation_dynamic",
+        equity=10_000.0,
+        cash=10_000.0,
+        gate="0.0",
+        regime="bear",
+        gross=0.8,
+        k_target=1,
+        universe_size=100,
+        actions=actions,
+    )
+    text = "\n".join(render_report(report))
+    assert "场外替代" in text
+    assert "001512" in text
+    assert "10 元起" in text
+
