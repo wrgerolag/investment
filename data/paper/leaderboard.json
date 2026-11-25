@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-11-24T11:46:21",
+  "generated_at": "2026-11-25T12:16:35",
   "paper_start": "2026-11-18",
   "horizon": 5,
   "min_orders": 30,
@@ -10,7 +10,7 @@
   "pooled_orders": {
     "right": 0,
     "wrong": 0,
-    "pending": 5,
+    "pending": 6,
     "no_data": 0,
     "unscored": 0,
     "hit_rate": null,
@@ -77,10 +77,10 @@
     {
       "account_id": "E-advice",
       "strategy": "",
-      "n_orders": 5,
+      "n_orders": 6,
       "n_judged": 0,
       "n_right": 0,
-      "n_pending": 5,
+      "n_pending": 6,
       "n_no_data": 0,
       "hit_rate": null,
       "wilson_lower": null,
