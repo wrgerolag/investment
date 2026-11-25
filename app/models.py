@@ -1030,6 +1030,115 @@ news_factor = Table(
     comment="事件因子物化（每日市场级方向）",
 )
 
+
+# ---------------------------------------------------------------------------
+# 全市场回测（bt_*）
+#
+# 设计见 docs/design/full-market-backtest.md §11。约定：
+# * bt_run 一行 = 一次回测；run_id 由调用方生成（随机 32 位十六进制）；
+# * bt_equity / bt_holding / bt_day 按 (run_id, trade_date) 幂等写入，
+#   断点续跑时直接覆盖当日结果，天然支持重跑；
+# * bt_trade 按 (run_id, seq) 幂等，seq 在 run 内单调递增，**先删后写**
+#   不必要：同一 run 重跑同一段会得到同一批 seq（确定性验收项）。
+# * JSON 字段统一用 Text 存 json.dumps，避免 SQLite 测试库不支持 JSONB。
+# ---------------------------------------------------------------------------
+
+bt_run = Table(
+    "bt_run",
+    metadata,
+    Column("run_id", String(32), primary_key=True),
+    Column("name", String(96), nullable=False, server_default=""),
+    Column("policy", String(32), nullable=False, comment="策略族名字"),
+    Column("params", Text, nullable=True, comment="策略参数 JSON"),
+    Column("universe_spec", Text, nullable=True, comment="宇宙条件 JSON"),
+    Column("cash_start", MONEY, nullable=False),
+    Column("start_date", Date, nullable=False),
+    Column("end_date", Date, nullable=False),
+    Column("benchmark", String(16), nullable=True),
+    Column("code_version", String(16), nullable=False),
+    Column("status", String(16), nullable=False, server_default="running"),
+    Column("summary", Text, nullable=True, comment="指标摘要 JSON"),
+    Column("notes", Text, nullable=True),
+    Column("created_at", TIMESTAMP, server_default=func.now()),
+    Column("finished_at", TIMESTAMP, nullable=True),
+    CheckConstraint("status IN ('running', 'done', 'failed')", name="ck_bt_run_status"),
+    Index("idx_bt_run_policy", "policy", "created_at"),
+)
+
+bt_equity = Table(
+    "bt_equity",
+    metadata,
+    Column("run_id", String(32), nullable=False),
+    Column("trade_date", Date, nullable=False),
+    Column("equity", MONEY, nullable=False),
+    Column("cash", MONEY, nullable=False),
+    Column("market_value", MONEY, nullable=False),
+    Column("positions", Integer, nullable=False, server_default="0"),
+    Column("benchmark", Numeric(18, 6), nullable=True, comment="基准归一化净值"),
+    Column("drawdown", Numeric(12, 8), nullable=True),
+    PrimaryKeyConstraint("run_id", "trade_date", name="pk_bt_equity"),
+    comment="回测逐日净值",
+)
+
+bt_holding = Table(
+    "bt_holding",
+    metadata,
+    Column("run_id", String(32), nullable=False),
+    Column("trade_date", Date, nullable=False),
+    Column("code", String(16), nullable=False),
+    Column("asset_type", String(8), nullable=False),
+    Column("shares", Numeric(20, 4), nullable=False),
+    Column("price", MONEY, nullable=False),
+    Column("weight", Numeric(12, 8), nullable=False),
+    Column("entry_date", Date, nullable=True),
+    Column("entry_price", MONEY, nullable=True),
+    Column("score", Numeric(18, 6), nullable=True),
+    PrimaryKeyConstraint("run_id", "trade_date", "code", "asset_type", name="pk_bt_holding"),
+    comment="回测逐日持仓",
+)
+
+bt_trade = Table(
+    "bt_trade",
+    metadata,
+    Column("run_id", String(32), nullable=False),
+    Column("seq", Integer, nullable=False),
+    Column("trade_date", Date, nullable=False),
+    Column("code", String(16), nullable=False),
+    Column("asset_type", String(8), nullable=False),
+    Column("side", String(8), nullable=False, comment="buy / sell"),
+    Column("price", MONEY, nullable=False),
+    Column("shares", Numeric(20, 4), nullable=False),
+    Column("amount", MONEY, nullable=False),
+    Column("commission", MONEY, nullable=False, server_default="0"),
+    Column("stamp_tax", MONEY, nullable=False, server_default="0"),
+    Column("transfer_fee", MONEY, nullable=False, server_default="0"),
+    Column("slippage_cost", MONEY, nullable=False, server_default="0"),
+    Column("total_fee", MONEY, nullable=False, server_default="0"),
+    Column("reason", String(32), nullable=False, server_default=""),
+    Column("status", String(16), nullable=False, server_default="filled"),
+    Column("score", Numeric(18, 6), nullable=True),
+    Column("target_weight", Numeric(12, 8), nullable=True),
+    PrimaryKeyConstraint("run_id", "seq", name="pk_bt_trade"),
+    CheckConstraint("side IN ('buy', 'sell')", name="ck_bt_trade_side"),
+    Index("idx_bt_trade_date", "run_id", "trade_date"),
+    comment="回测成交流水（含未成交记录）",
+)
+
+bt_day = Table(
+    "bt_day",
+    metadata,
+    Column("run_id", String(32), nullable=False),
+    Column("trade_date", Date, nullable=False),
+    Column("regime", String(48), nullable=False, server_default=""),
+    Column("gross_target", Numeric(12, 8), nullable=False, server_default="0"),
+    Column("n_targets", Integer, nullable=False, server_default="0"),
+    Column("n_fills", Integer, nullable=False, server_default="0"),
+    Column("turnover", Numeric(12, 8), nullable=False, server_default="0"),
+    Column("notes", Text, nullable=True, comment="待执行目标 / 顺延单 JSON"),
+    PrimaryKeyConstraint("run_id", "trade_date", name="pk_bt_day"),
+    comment="回测逐日决策与待执行目标",
+)
+
 # ---------------------------------------------------------------------------
 # 便捷索引
 # ---------------------------------------------------------------------------
@@ -1071,6 +1180,11 @@ ALL_TABLES: dict[str, Table] = {
         research_trial,
         news_factor,
         position_adjustment,
+        bt_run,
+        bt_equity,
+        bt_holding,
+        bt_trade,
+        bt_day,
     )
 }
 
@@ -1101,6 +1215,12 @@ CONFLICT_KEYS: dict[str, list[str]] = {
     "news_event": ["news_date", "source", "title_hash", "prompt_version"],
     # research_trial 只追加（试验登记不能被覆盖）
     "news_factor": ["trade_date", "factor", "source_version"],
+    # 回测：一次性 run 元数据按 run_id；逐日结果按 (run_id, trade_date)
+    "bt_run": ["run_id"],
+    "bt_equity": ["run_id", "trade_date"],
+    "bt_holding": ["run_id", "trade_date", "code", "asset_type"],
+    "bt_trade": ["run_id", "seq"],
+    "bt_day": ["run_id", "trade_date"],
 }
 
 #: 幂等更新时**不应**覆盖的列（主键/创建时间）
@@ -1124,6 +1244,11 @@ IMMUTABLE_COLS: dict[str, set[str]] = {
     "llm_cache": {"cache_key", "created_at"},
     "news_event": {"id", "news_date", "source", "title_hash", "prompt_version", "extracted_at"},
     "news_factor": {"trade_date", "factor", "source_version", "computed_at"},
+    "bt_run": {"run_id", "created_at"},
+    "bt_equity": {"run_id", "trade_date"},
+    "bt_holding": {"run_id", "trade_date", "code", "asset_type"},
+    "bt_trade": {"run_id", "seq"},
+    "bt_day": {"run_id", "trade_date"},
 }
 
 

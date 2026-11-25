@@ -4774,6 +4774,151 @@ def sim_lab_show(
         typer.secho(f"\n已导出 JSON： {json_out}", fg=typer.colors.GREEN)
 
 
+bt_app = typer.Typer(help="全市场资本驱动回测：给初始资金，程序自主选标的、定权重、下单")
+app.add_typer(bt_app, name="bt")
+
+
+@bt_app.command("run")
+def bt_run_cmd(
+    start: Annotated[str, typer.Option("--start", help="回测起始日 YYYY-MM-DD")],
+    end: Annotated[str, typer.Option("--end", help="回测结束日 YYYY-MM-DD")],
+    cash: Annotated[float, typer.Option("--cash", help="初始资金")] = 1_000_000.0,
+    policy: Annotated[
+        str, typer.Option("--policy", help="etf_rotation / stock_momentum / mixed_risk_budget")
+    ] = "etf_rotation",
+    params: Annotated[str, typer.Option("--params", help="策略参数 JSON，例如 {\"top_k\": 5}")] = "",
+    benchmark: Annotated[str, typer.Option("--benchmark", help="基准代码，空串表示不挂基准")] = "510300",
+    name: Annotated[str, typer.Option("--name", help="运行名")] = "",
+    run_id: Annotated[str, typer.Option("--run-id", help="续跑时指定已有 run_id")] = "",
+    resume: Annotated[bool, typer.Option("--resume", help="从上次断点续跑")] = False,
+    participation: Annotated[float, typer.Option("--participation", help="单日单只成交占 ADV20 上限")] = 0.05,
+    config: Annotated[Path | None, typer.Option("--config", "-c")] = None,
+) -> None:
+    """跑全市场回测：程序按策略自主选标的、定权重、下单。
+
+    与 afc backtest 的区别：afc backtest 是单标的固定规则；bt 是资本驱动——
+    输入只有一个初始资金，选多少只、选什么、怎么调仓全由策略决定。
+    """
+    import json as _json
+
+    from app.bt.engine import run_backtest
+    from app.bt.policy import POLICIES
+    from app.db import get_engine
+
+    if policy not in POLICIES:
+        typer.secho(
+            f"未知策略 {policy}，可选：{', '.join(sorted(POLICIES))}", fg=typer.colors.RED, err=True
+        )
+        raise typer.Exit(code=2)
+    parsed_params: dict[str, Any] = {}
+    if params.strip():
+        try:
+            parsed_params = _json.loads(params)
+        except ValueError as exc:
+            typer.secho(f"--params 不是合法 JSON：{exc}", fg=typer.colors.RED, err=True)
+            raise typer.Exit(code=2) from exc
+    start_day = _parse_date(start)
+    end_day = _parse_date(end)
+    if start_day is None or end_day is None:
+        typer.secho("--start 与 --end 必须是 YYYY-MM-DD", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2)
+    if end_day < start_day:
+        typer.secho("--end 不能早于 --start", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2)
+    settings = _settings(config)
+    _ensure_schema(settings)
+
+    def _progress(done: int, total: int, equity: float) -> None:
+        if done == 1 or done % 20 == 0 or done == total:
+            typer.echo(f"  [{done}/{total}] 权益 {equity:,.2f}")
+
+    typer.secho(f"回测 {policy} {start_day} ~ {end_day} 初始资金 {cash:,.0f}", fg=typer.colors.CYAN)
+    result = run_backtest(
+        settings,
+        cash=cash,
+        start=start_day,
+        end=end_day,
+        policy=policy,
+        params=parsed_params,
+        benchmark=benchmark,
+        name=name,
+        participation=participation,
+        run_id=run_id or None,
+        resume=resume,
+        progress=_progress,
+        engine=get_engine(settings),
+    )
+    summary = result.summary or {}
+    typer.echo("")
+    typer.secho(f"完成 {result.run_id}（{result.days} 个交易日）", fg=typer.colors.GREEN, bold=True)
+    typer.echo(
+        f"  期末权益 {result.equity_final:,.2f}  累计 {_lab_pct(result.total_return)}"
+        f"  CAGR {_lab_pct(summary.get('cagr'))}  夏普 {_lab_num(summary.get('sharpe'))}"
+        f"  回撤 {_lab_pct(summary.get('max_drawdown'))}  成交 {summary.get('n_trades')} 笔"
+    )
+    typer.echo(f"  出报告： python -m app.cli bt report {result.run_id}")
+
+
+@bt_app.command("report")
+def bt_report_cmd(
+    run_id: Annotated[str, typer.Argument(help="回测 run_id")],
+    out_dir: Annotated[Path, typer.Option("--out-dir", help="报告目录")] = Path("data/reports"),
+    json_only: Annotated[bool, typer.Option("--json-only", help="只导出 JSON")] = False,
+    config: Annotated[Path | None, typer.Option("--config", "-c")] = None,
+) -> None:
+    """导出一次回测的三件套报告（Markdown / JSON / CSV）。"""
+    from app.bt.report import write_report
+    from app.db import get_engine
+
+    settings = _settings(config)
+    _ensure_schema(settings)
+    try:
+        files = write_report(get_engine(settings), run_id, out_dir=out_dir, json_only=json_only)
+    except KeyError as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+    typer.secho(f"报告已导出（{run_id}）", fg=typer.colors.GREEN, bold=True)
+    for label, path in files.items():
+        typer.echo(f"  {label}: {path}")
+
+
+@bt_app.command("compare")
+def bt_compare_cmd(
+    run_ids: Annotated[list[str] | None, typer.Argument(help="要对比的 run_id，省略取最近几次")] = None,
+    limit: Annotated[int, typer.Option("--limit", help="省略 run_id 时取最近几次")] = 8,
+    config: Annotated[Path | None, typer.Option("--config", "-c")] = None,
+) -> None:
+    """把多次回测的核心指标拼成一张对比表。"""
+    from app.bt.report import compare_runs
+    from app.db import get_engine
+
+    settings = _settings(config)
+    _ensure_schema(settings)
+    frame = compare_runs(get_engine(settings), run_ids or None, limit=limit)
+    if frame.empty:
+        typer.secho("还没有任何回测运行", fg=typer.colors.YELLOW)
+        raise typer.Exit(code=1)
+    typer.echo(frame.to_string(index=False))
+
+
+@bt_app.command("list")
+def bt_list_cmd(
+    limit: Annotated[int, typer.Option("--limit", help="列出最近几次")] = 20,
+    config: Annotated[Path | None, typer.Option("--config", "-c")] = None,
+) -> None:
+    """列出最近的回测运行。"""
+    from app.bt.report import list_runs
+    from app.db import get_engine
+
+    settings = _settings(config)
+    _ensure_schema(settings)
+    frame = list_runs(get_engine(settings), limit=limit)
+    if frame.empty:
+        typer.secho("还没有任何回测运行", fg=typer.colors.YELLOW)
+        return
+    columns = ["run_id", "name", "policy", "start_date", "end_date", "status", "cash_start"]
+    typer.echo(frame[[c for c in columns if c in frame.columns]].to_string(index=False))
+
 if __name__ == "__main__":
     try:
         app()

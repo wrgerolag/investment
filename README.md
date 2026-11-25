@@ -308,6 +308,11 @@ python -m app.cli backtest 510300 --strategy grid
 
 # 逐笔事后评价（成交口径为主、信号口径对照；写 data/reports/trade_review_*.{md,csv,json}）
 python scripts/trade_review.py --horizons 1,5,20
+
+# 全市场回测（日频：收盘出信号、次日开盘成交；报告写 data/reports/bt_*）
+python -m app.cli bt run --start 2018-01-02 --end 2026-11-24 --cash 1000000 --policy etf_rotation --name etf-core
+python -m app.cli bt report <run_id>
+python -m app.cli bt compare
 python -m app.cli fund-screen                 # 已停用（ETF-only）：执行即退出码 2
 python -m app.cli fund-test 110022            # 已停用（同上）
 python -m app.cli fund rank                   # 已停用：同类排名不再入库

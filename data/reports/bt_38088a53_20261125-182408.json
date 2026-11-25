@@ -1,0 +1,100 @@
+{
+  "run": {
+    "run_id": "38088a53eba44240bc4b0c0b0bb88b3b",
+    "name": "stock-mom-3y",
+    "policy": "stock_momentum",
+    "params": {
+      "top_k": 30
+    },
+    "universe_spec": {
+      "min_history": 250,
+      "min_adv_stock": 30000000.0,
+      "min_adv_etf": 3000000.0,
+      "min_close": 2.0,
+      "exclude_st": false,
+      "exclude_bse": true,
+      "exclude_anomalies": true
+    },
+    "cash_start": 1000000.0,
+    "start_date": "2023-01-03",
+    "end_date": "2026-11-24",
+    "benchmark": "510300",
+    "code_version": "0.1.0",
+    "status": "done",
+    "notes": null,
+    "created_at": "2026-11-25 18:21:41.105041",
+    "finished_at": "2026-11-25 18:21:50.488645"
+  },
+  "metrics": {
+    "start": "2023-01-03",
+    "end": "2026-11-24",
+    "days": 942,
+    "years": 3.738,
+    "cash_start": 1000000.0,
+    "equity_final": 496267.367531,
+    "total_return": -0.503732632469,
+    "cagr": -0.17091490146557176,
+    "volatility": 0.2763642441644269,
+    "sharpe": -0.5405325640584129,
+    "sortino": -0.8106369143020619,
+    "max_drawdown": -0.5292542026047455,
+    "calmar": -0.3229353694772895,
+    "monthly_win_rate": 0.43478260869565216,
+    "n_months": 46,
+    "turnover_annual": 10.042422612226353,
+    "avg_positions": 25.266738660907127,
+    "avg_exposure": 0.86876805486317,
+    "n_orders": 1527,
+    "n_filled": 1310,
+    "n_rejected": 217,
+    "n_buy": 724,
+    "n_sell": 586,
+    "gross_amount": 25930183.350399002,
+    "total_fee": 14462.368781,
+    "fee_bps": 209.37397565644707,
+    "fee_bps_turnover": 5.577426347344922,
+    "avg_trade_amount": 19794.033091907637,
+    "avg_holding_days": 52.94,
+    "median_holding_days": 45.5,
+    "n_closed_lots": 784,
+    "yearly": {
+      "2023": -0.283152646773,
+      "2024": -0.1632256760832983,
+      "2025": 0.09650881384483068,
+      "2026": -0.24548381501600747
+    },
+    "benchmark": {
+      "total_return": 0.11152800000000007,
+      "cagr": 0.028689815558607945,
+      "volatility": 0.17524556080150067,
+      "beta": 0.9721318161811396,
+      "alpha": -0.19180087216326688,
+      "correlation": 0.6164393147699887,
+      "tracking_error": 0.21766467059503497,
+      "information_ratio": -0.8867623913065371,
+      "excess_return": -0.6152606324690001,
+      "yearly": {
+        "2023": -0.10005600000000003,
+        "2024": 0.17407527579493842,
+        "2025": 0.20841243912087992,
+        "2026": -0.1294498559301258
+      },
+      "start": "2023-01-03",
+      "end": "2026-11-24"
+    }
+  },
+  "summary": {
+    "final_equity": 496267.37,
+    "total_return": -0.503733,
+    "cagr": -0.170915,
+    "volatility": 0.276364,
+    "sharpe": -0.5405,
+    "max_drawdown": -0.529254,
+    "days": 942,
+    "n_trades": 1310,
+    "n_rejected": 217,
+    "total_fee": 14462.37,
+    "fee_bps": 209.37
+  },
+  "generated_at": "2026-11-25T18:24:08"
+}

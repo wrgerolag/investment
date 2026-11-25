@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import socket
 import sys
 import time
 from datetime import date, datetime
@@ -63,6 +64,9 @@ CONFLICT = ["asset_type", "code", "trade_date", "adjust"]
 FINAL_STATUSES = {"done", "no_bars", "no_factor", "unsupported"}
 SOURCE = "baostock:delisted"
 MAX_ATTEMPTS = 3
+# baostock 用裸 socket，卡死时没有任何超时（2026-11-25 曾停在 200/308 四小时）；
+# 全局默认 60 秒让单只失败后进入重试而不是永久挂起。
+socket.setdefaulttimeout(60)
 
 CANDIDATES_SQL = """
 SELECT d.code, d.delist_date, i.list_date
