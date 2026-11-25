@@ -281,7 +281,7 @@ def run_backtest(
         gross_target = 0.0
         n_targets = 0
         if policy_obj.is_rebalance_day(panel, i):
-            plan = policy_obj.plan(panel, universe, i, equity=equity)
+            plan = policy_obj.plan(panel, universe, i, equity=equity, positions=positions)
             targets = build_targets(
                 plan, panel, i, equity, liquidity_participation=participation
             )

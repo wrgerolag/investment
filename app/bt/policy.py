@@ -116,7 +116,15 @@ class BasePolicy:
     def is_rebalance_day(self, panel: Panel, i: int) -> bool:
         raise NotImplementedError
 
-    def plan(self, panel: Panel, universe: UniverseMask, i: int, *, equity: float) -> Plan:
+    def plan(
+        self,
+        panel: Panel,
+        universe: UniverseMask,
+        i: int,
+        *,
+        equity: float,
+        positions: dict[str, Any] | None = None,
+    ) -> Plan:
         raise NotImplementedError
 
     # ---- 公共工具 ----
@@ -251,7 +259,16 @@ class EtfRotationPolicy(BasePolicy):
     def is_rebalance_day(self, panel: Panel, i: int) -> bool:
         return _is_last_of_week(panel.dates, i)
 
-    def plan(self, panel: Panel, universe: UniverseMask, i: int, *, equity: float) -> Plan:
+    def plan(
+        self,
+        panel: Panel,
+        universe: UniverseMask,
+        i: int,
+        *,
+        equity: float,
+        positions: dict[str, Any] | None = None,
+    ) -> Plan:
+        del positions
         gate = float(self._gate[i])
         candidates = self._row_candidates(
             panel,
@@ -288,6 +305,338 @@ class EtfRotationPolicy(BasePolicy):
         )
 
 
+
+def _corr_matrix(
+    panel: Panel,
+    codes: Sequence[str],
+    i: int,
+    *,
+    window: int = 120,
+    default: float = 0.6,
+) -> np.ndarray:
+    """候选两两相关系数矩阵（日收益，窗口默认 120 日）。"""
+    k = len(codes)
+    if k == 0:
+        return np.zeros((0, 0))
+    if k == 1:
+        return np.ones((1, 1))
+    start = max(1, i + 1 - window)
+    sub = panel.close.iloc[start : i + 1]
+    if all(code in sub.columns for code in codes) and len(sub) >= 30:
+        rets = sub[list(codes)].pct_change(fill_method=None)
+        corr = rets.corr().to_numpy(dtype="float64")
+        corr = np.nan_to_num(corr, nan=default)
+    else:
+        corr = np.full((k, k), default, dtype="float64")
+    np.fill_diagonal(corr, 1.0)
+    corr = np.clip(corr, -0.4, 0.97)
+    return corr
+
+
+def _portfolio_sigma(sigmas: np.ndarray, corr: np.ndarray) -> float:
+    """1/sigma 风险平价权重下的组合年化波动。"""
+    if sigmas.size == 0:
+        return 0.0
+    w = 1.0 / np.maximum(sigmas, 0.02)
+    w = w / w.sum()
+    cov = corr * np.outer(sigmas, sigmas)
+    var = float(w @ cov @ w)
+    return float(np.sqrt(max(var, 1e-8)))
+
+class EtfRotationDynamicPolicy(EtfRotationPolicy):
+    """ETF 动态轮动：持有哪几只、持有几只、总仓位多少都由信号与风险决定。
+
+    与 etf_rotation 的差别只在持仓集合的确定方式：
+
+    * 候选池按合成分数取前 pool_top（默认 12）只，且分数需高于 score_floor；
+    * K 在 [k_min, k_max] 内取使 gross(K) * mean_score(K) 最大的那个：
+      多持一只带来的分散（gross 上升）与分数稀释（mean_score 下降）相抵即停；
+    * 组合波动用候选 60 日波动 + 120 日相关矩阵估计，权重仍由 portfolio 层
+      按 1/sigma 风险平价分配；
+    * 已有持仓有排名缓冲（rank <= buffer_mult * K）与最短持有期，替换需要
+      分数优势超过 swap_gap，借此压低换手——滑点是本策略的主要成本。
+    """
+
+    name = "etf_rotation_dynamic"
+
+    def _sigma_for(self, panel: Panel, i: int, cands: Sequence[Candidate]) -> float:
+        sigmas = np.array([max(c.sigma, 0.02) for c in cands], dtype="float64")
+        if sigmas.size <= 1:
+            return float(sigmas[0]) if sigmas.size else 0.0
+        corr = _corr_matrix(
+            panel,
+            [c.code for c in cands],
+            i,
+            window=int(self.param("corr_window", 120)),
+            default=float(self.param("corr_default", 0.6)),
+        )
+        return _portfolio_sigma(sigmas, corr)
+
+    def _choose_k(
+        self,
+        panel: Panel,
+        i: int,
+        pool: Sequence[Candidate],
+        k_min: int,
+        k_max: int,
+        vol_target: float,
+    ) -> dict[str, float]:
+        upper = min(k_max, len(pool))
+        if upper < 1:
+            return {"k": 0.0, "gross_unit": 0.0, "sigma_p": 0.0, "mean_score": 0.0}
+        ks = range(max(1, k_min), upper + 1) if upper >= k_min else range(upper, upper + 1)
+        best: dict[str, float] | None = None
+        for k in ks:
+            subset = pool[:k]
+            sigma_p = self._sigma_for(panel, i, subset)
+            gross = min(1.0, vol_target / sigma_p) if sigma_p > 0 else 1.0
+            mean_score = float(np.mean([c.score for c in subset]))
+            objective = gross * mean_score
+            if best is None or objective > best["objective"] + 1e-12:
+                best = {
+                    "k": float(k),
+                    "gross_unit": float(gross),
+                    "sigma_p": float(sigma_p),
+                    "mean_score": float(mean_score),
+                    "objective": float(objective),
+                }
+        return best or {"k": 0.0, "gross_unit": 0.0, "sigma_p": 0.0, "mean_score": 0.0}
+
+    def _rank_map(self, panel: Panel, universe: UniverseMask, i: int) -> dict[str, int]:
+        """当日 ETF 候选的分数排名（1 = 最强）。"""
+        codes = universe.mask.columns
+        row_mask = universe.mask.iloc[i].to_numpy(dtype=bool)
+        scores = self._score.iloc[i].to_numpy(dtype="float64")
+        assets = np.array([panel.asset_types[c] for c in codes], dtype=object)
+        valid = row_mask & np.isin(assets, [ETF]) & np.isfinite(scores)
+        if not valid.any():
+            return {}
+        ranked = np.argsort(-np.where(valid, scores, -np.inf))
+        out: dict[str, int] = {}
+        for pos, j in enumerate(ranked):
+            if not valid[j]:
+                break
+            out[str(codes[j])] = pos + 1
+        return out
+
+    def _held_candidates(
+        self,
+        panel: Panel,
+        i: int,
+        positions: dict[str, Any] | None,
+        ranks: dict[str, int],
+    ) -> list[dict[str, Any]]:
+        row_score = self._score.iloc[i]
+        row_sigma = self._sigma.iloc[i]
+        out: list[dict[str, Any]] = []
+        for code, pos in (positions or {}).items():
+            if getattr(pos, "asset_type", ETF) != ETF:
+                continue
+            if code not in row_score.index:
+                continue
+            score = float(row_score.get(code, np.nan))
+            sigma = float(row_sigma.get(code, np.nan))
+            if not (np.isfinite(score) and np.isfinite(sigma) and sigma > 0):
+                continue
+            entry = getattr(pos, "entry_date", None)
+            age = 0
+            if entry is not None:
+                try:
+                    age = max(0, i - panel.day_index[entry])
+                except (KeyError, TypeError):
+                    age = 0
+            out.append({
+                "code": code,
+                "score": score,
+                "sigma": sigma,
+                "rank": ranks.get(code, 10**6),
+                "age": age,
+            })
+        out.sort(key=lambda h: h["rank"])
+        return out
+
+    def _apply_turnover_controls(
+        self,
+        held: list[dict[str, Any]],
+        pool: Sequence[Candidate],
+        k_star: int,
+        k_max: int,
+        ranks: dict[str, int],
+        buffer_mult: float,
+        min_hold: int,
+        exit_floor: float,
+        swap_gap: float,
+        max_replace: int,
+    ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+        keep: list[dict[str, Any]] = []
+        dropped: list[dict[str, Any]] = []
+        for h in held:
+            if h["score"] <= exit_floor:
+                dropped.append({**h, "why": "exit_floor"})
+            elif h["rank"] <= buffer_mult * k_star or h["age"] < min_hold:
+                keep.append(h)
+            else:
+                dropped.append({**h, "why": "rank"})
+        keep.sort(key=lambda h: h["rank"])
+        if len(keep) > k_max:
+            dropped.extend({**h, "why": "k_max"} for h in keep[k_max:])
+            keep = keep[:k_max]
+
+        selected = list(keep)
+        used = {h["code"] for h in selected}
+        added: list[str] = []
+        for cand in pool:
+            if len(selected) >= k_star:
+                break
+            if cand.code in used:
+                continue
+            selected.append({
+                "code": cand.code,
+                "score": cand.score,
+                "sigma": cand.sigma,
+                "rank": ranks.get(cand.code, 10**6),
+                "age": 0,
+            })
+            used.add(cand.code)
+            added.append(cand.code)
+
+        swaps: list[dict[str, Any]] = []
+        if max_replace > 0 and len(selected) >= k_star:
+            for cand in pool:
+                if len(swaps) >= max_replace:
+                    break
+                if cand.code in used:
+                    continue
+                worst: dict[str, Any] | None = None
+                for h in selected:
+                    if h["age"] < min_hold or h["rank"] <= k_star:
+                        continue
+                    if worst is None or h["score"] < worst["score"]:
+                        worst = h
+                if worst is None:
+                    break
+                if cand.score < worst["score"] + swap_gap:
+                    continue
+                selected.remove(worst)
+                used.discard(worst["code"])
+                selected.append({
+                    "code": cand.code,
+                    "score": cand.score,
+                    "sigma": cand.sigma,
+                    "rank": ranks.get(cand.code, 10**6),
+                    "age": 0,
+                })
+                used.add(cand.code)
+                swaps.append({"in": cand.code, "out": worst["code"], "gap": cand.score - worst["score"]})
+
+        selected.sort(key=lambda h: -h["score"])
+        info = {
+            "held": [h["code"] for h in held],
+            "kept": [h["code"] for h in keep],
+            "added": added,
+            "dropped": [{"code": d["code"], "why": d["why"]} for d in dropped],
+            "swaps": swaps,
+        }
+        return selected, info
+
+    def plan(
+        self,
+        panel: Panel,
+        universe: UniverseMask,
+        i: int,
+        *,
+        equity: float,
+        positions: dict[str, Any] | None = None,
+    ) -> Plan:
+        gate = float(self._gate[i])
+        reason = self._gate_reason[i] if i < len(self._gate_reason) else "unknown"
+        vol_target = float(self.param("vol_target", 0.15))
+        pool_top = int(self.param("pool_top", 12))
+        k_min = max(1, int(self.param("k_min", 2)))
+        k_max = max(k_min, int(self.param("k_max", 8)))
+        score_floor = float(self.param("score_floor", 0.0))
+        buffer_mult = float(self.param("buffer_mult", 2.0))
+        min_hold = max(0, int(self.param("min_hold_days", 10)))
+        exit_floor = float(self.param("exit_floor", -0.5))
+        swap_gap = float(self.param("swap_gap", 0.8))
+        max_replace = max(0, int(self.param("max_replace", 4)))
+
+        pool = self._row_candidates(
+            panel,
+            universe,
+            i,
+            score=self._score,
+            sigma=self._sigma,
+            asset_types=(ETF,),
+            limit=pool_top,
+            min_score=score_floor,
+        )
+        notes: dict[str, Any] = {
+            "gate": gate,
+            "pool": len(pool),
+            "k_min": k_min,
+            "k_max": k_max,
+        }
+        if gate <= 0.0 or not pool:
+            notes["reason"] = "gate_zero" if gate <= 0.0 else "no_candidate"
+            sleeve = Sleeve(
+                name="etf_core",
+                asset_types={ETF},
+                candidates=[],
+                gross_budget=0.0,
+                max_names=0,
+                max_weight=0.0,
+            )
+            return Plan(sleeves=[sleeve], regime=reason, notes=notes)
+
+        choice = self._choose_k(panel, i, pool, k_min, k_max, vol_target)
+        k_star = max(1, int(choice["k"]))
+        ranks = self._rank_map(panel, universe, i)
+        held = self._held_candidates(panel, i, positions, ranks)
+        selected, info = self._apply_turnover_controls(
+            held,
+            pool,
+            k_star,
+            k_max,
+            ranks,
+            buffer_mult,
+            min_hold,
+            exit_floor,
+            swap_gap,
+            max_replace,
+        )
+        candidates = [
+            Candidate(code=h["code"], score=float(h["score"]), sigma=float(h["sigma"]), asset_type=ETF)
+            for h in selected
+        ]
+        sigma_p = self._sigma_for(panel, i, candidates) if candidates else 0.0
+        gross = min(1.0, vol_target / sigma_p) * gate if sigma_p > 0 else 0.0
+        n = max(1, len(candidates))
+        max_weight = float(_clip(1.2 / n, 0.12, 0.40))
+        sleeve = Sleeve(
+            name="etf_core",
+            asset_types={ETF},
+            candidates=candidates,
+            gross_budget=float(gross),
+            max_names=len(candidates),
+            max_weight=max_weight,
+        )
+        notes.update(
+            {
+                "k_star": k_star,
+                "k_selected": len(candidates),
+                "gross": gross,
+                "sigma_p": sigma_p,
+                "mean_score": choice["mean_score"],
+                "objective": choice["objective"],
+                "buffer_mult": buffer_mult,
+                "min_hold_days": min_hold,
+                "swap_gap": swap_gap,
+                **info,
+            }
+        )
+        return Plan(sleeves=[sleeve], regime=reason, notes=notes)
+
 class StockMomentumPolicy(BasePolicy):
     """个股横截面动量（设计稿 §7.2）。月频调仓，20-50 只，单只 <= 5%。"""
 
@@ -314,7 +663,16 @@ class StockMomentumPolicy(BasePolicy):
     def is_rebalance_day(self, panel: Panel, i: int) -> bool:
         return _is_last_of_month(panel.dates, i)
 
-    def plan(self, panel: Panel, universe: UniverseMask, i: int, *, equity: float) -> Plan:
+    def plan(
+        self,
+        panel: Panel,
+        universe: UniverseMask,
+        i: int,
+        *,
+        equity: float,
+        positions: dict[str, Any] | None = None,
+    ) -> Plan:
+        del positions
         top_k = int(self.param("top_k", 30))
         limit = int(top_k * 3)
         candidates = self._row_candidates(
@@ -369,8 +727,11 @@ class MixedRiskBudgetPolicy(BasePolicy):
         stock_params = dict(self.param("stock_params", {}) or {})
         self._etf = EtfRotationPolicy({**etf_params, "vol_target": 0.15})
         self._stock = StockMomentumPolicy({**stock_params, "vol_target": 0.20})
-        self.etf_budget = float(self.param("etf_budget", 0.6))
+        self.etf_budget = float(self.param("etf_budget", 1.0))
         self.stock_budget = float(self.param("stock_budget", 0.4))
+        # 个股动量 2023-2026 的 IC 为 -0.083（五档单调递减），方向是反的：
+        # 默认关闭股票袖套，只留 ETF。要研究时显式传 enable_stock=True。
+        self.enable_stock = bool(self.param("enable_stock", False))
 
     def prepare(self, panel, universe, benchmark_close=None, *, themes=None) -> None:
         self._etf.prepare(panel, universe, benchmark_close)
@@ -379,17 +740,25 @@ class MixedRiskBudgetPolicy(BasePolicy):
     def is_rebalance_day(self, panel: Panel, i: int) -> bool:
         return self._etf.is_rebalance_day(panel, i) or self._stock.is_rebalance_day(panel, i)
 
-    def plan(self, panel: Panel, universe: UniverseMask, i: int, *, equity: float) -> Plan:
+    def plan(
+        self,
+        panel: Panel,
+        universe: UniverseMask,
+        i: int,
+        *,
+        equity: float,
+        positions: dict[str, Any] | None = None,
+    ) -> Plan:
         sleeves: list[Sleeve] = []
         regimes: list[str] = []
         if self._etf.is_rebalance_day(panel, i):
-            etf_plan = self._etf.plan(panel, universe, i, equity=equity)
+            etf_plan = self._etf.plan(panel, universe, i, equity=equity, positions=positions)
             for sleeve in etf_plan.sleeves:
                 sleeve.gross_budget = min(sleeve.gross_budget, self.etf_budget)
                 sleeves.append(sleeve)
             regimes.append(etf_plan.regime)
-        if self._stock.is_rebalance_day(panel, i):
-            stock_plan = self._stock.plan(panel, universe, i, equity=equity)
+        if self.enable_stock and self._stock.is_rebalance_day(panel, i):
+            stock_plan = self._stock.plan(panel, universe, i, equity=equity, positions=positions)
             for sleeve in stock_plan.sleeves:
                 sleeve.gross_budget = min(sleeve.gross_budget, self.stock_budget)
                 sleeves.append(sleeve)
@@ -397,12 +766,13 @@ class MixedRiskBudgetPolicy(BasePolicy):
         return Plan(
             sleeves=sleeves,
             regime="+".join(regimes) or "hold",
-            notes={"etf_budget": self.etf_budget, "stock_budget": self.stock_budget},
+            notes={"etf_budget": self.etf_budget, "stock_budget": self.stock_budget, "enable_stock": self.enable_stock},
         )
 
 
 POLICIES: dict[str, type[BasePolicy]] = {
     EtfRotationPolicy.name: EtfRotationPolicy,
+    EtfRotationDynamicPolicy.name: EtfRotationDynamicPolicy,
     StockMomentumPolicy.name: StockMomentumPolicy,
     MixedRiskBudgetPolicy.name: MixedRiskBudgetPolicy,
 }
@@ -422,6 +792,7 @@ __all__ = [
     "STOCK",
     "BasePolicy",
     "Candidate",
+    "EtfRotationDynamicPolicy",
     "EtfRotationPolicy",
     "MixedRiskBudgetPolicy",
     "Plan",

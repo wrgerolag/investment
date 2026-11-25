@@ -319,6 +319,9 @@ python -m app.cli bt capacity --start 2018-01-02 --end 2026-11-24 --policy etf_r
 python -m app.cli bt sweep --start 2018-01-02 --end 2026-11-24 --policy etf_rotation --folds 3 --grid '{"top_k": [2, 3, 5]}'
 # 单次回测拆解（暴露/成本/执行/归因/选股能力；写 data/reports/bt_diagnosis_*）
 python scripts/bt_diagnose.py --run-id <run_id>
+# ETF 条件单报告（动态 K 策略；目标权重/买卖股数/触发价/限价/ATR 止损）
+python -m app.cli etf plan --equity 1000000 --save
+python -m app.cli etf state
 python -m app.cli fund-screen                 # 已停用（ETF-only）：执行即退出码 2
 python -m app.cli fund-test 110022            # 已停用（同上）
 python -m app.cli fund rank                   # 已停用：同类排名不再入库

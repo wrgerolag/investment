@@ -2300,7 +2300,7 @@ def plan_cmd(
 def track_cmd(
     config: Annotated[Path | None, typer.Option("--config", "-c")] = None,
     days: Annotated[int, typer.Option("--days", help="回溯多少个自然日")] = 90,
-    kind: Annotated[str | None, typer.Option("--kind", help="只看 stock 或 fund")] = None,
+    kind: Annotated[str | None, typer.Option("--kind", help="只看 stock / fund / etf")] = None,
     write: Annotated[bool, typer.Option("--write/--no-write", help="是否回写到库里")] = True,
     source: Annotated[
         str,
@@ -2323,8 +2323,8 @@ def track_cmd(
 
     settings = _settings(config)
     _ensure_schema(settings)
-    if kind and kind not in ("stock", "fund"):
-        typer.secho("--kind 只能是 stock 或 fund", fg=typer.colors.RED, err=True)
+    if kind and kind not in ("stock", "fund", "etf"):
+        typer.secho("--kind 只能是 stock / fund / etf", fg=typer.colors.RED, err=True)
         raise typer.Exit(code=2)
     if source not in ("actual", "replay", "both"):
         typer.secho("--source 只能是 actual / replay / both", fg=typer.colors.RED, err=True)
@@ -4792,6 +4792,8 @@ def bt_run_cmd(
     run_id: Annotated[str, typer.Option("--run-id", help="续跑时指定已有 run_id")] = "",
     resume: Annotated[bool, typer.Option("--resume", help="从上次断点续跑")] = False,
     participation: Annotated[float, typer.Option("--participation", help="单日单只成交占 ADV20 上限")] = 0.05,
+    allow_holdout: Annotated[bool, typer.Option("--allow-holdout", help="放行与 holdout 重叠的区间并写 data/holdout_access.log")] = False,
+    purpose: Annotated[str, typer.Option("--purpose", help="显式放行 holdout 的用途（写进访问日志）")] = "",
     config: Annotated[Path | None, typer.Option("--config", "-c")] = None,
 ) -> None:
     """跑全市场回测：程序按策略自主选标的、定权重、下单。
@@ -4825,6 +4827,26 @@ def bt_run_cmd(
     if end_day < start_day:
         typer.secho("--end 不能早于 --start", fg=typer.colors.RED, err=True)
         raise typer.Exit(code=2)
+
+    from app.analysis import holdout as holdout_mod
+
+    try:
+        holdout_record = holdout_mod.guard_range(
+            start_day,
+            end_day,
+            allow_holdout=allow_holdout,
+            purpose=purpose,
+            caller="afc bt run",
+            params=parsed_params,
+        )
+    except holdout_mod.HoldoutViolation as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    if holdout_record.get("holdout_overlap"):
+        typer.secho(
+            f"样本外盖章 {holdout_record.get('stamp')}（用途：{purpose or '未填写'}）",
+            fg=typer.colors.YELLOW,
+        )
     settings = _settings(config)
     _ensure_schema(settings)
 
@@ -4857,6 +4879,34 @@ def bt_run_cmd(
         f"  回撤 {_lab_pct(summary.get('max_drawdown'))}  成交 {summary.get('n_trades')} 笔"
     )
     typer.echo(f"  出报告： python -m app.cli bt report {result.run_id}")
+
+    from app.analysis import trials as trials_mod
+
+    trial, created = trials_mod.record_trial(
+        script="afc bt run",
+        kind=trials_mod.KIND_PARAM_TRIAL,
+        family=f"bt:{policy}",
+        account="bt",
+        strategy=policy,
+        params=parsed_params,
+        window=[start_day.isoformat(), end_day.isoformat()],
+        metrics={
+            "final_equity": result.equity_final,
+            "total_return": result.total_return,
+            "cagr": summary.get("cagr"),
+            "sharpe": summary.get("sharpe"),
+            "max_drawdown": summary.get("max_drawdown"),
+            "days": result.days,
+        },
+        n_obs=result.days,
+        note=(
+            f"holdout_stamp={holdout_record.get('stamp')}"
+            if holdout_record.get("holdout_overlap")
+            else "train/dev"
+        ),
+    )
+    if created:
+        typer.echo(f"  试验已登记： {trial['trial_id']}")
 
 
 @bt_app.command("report")
@@ -4980,6 +5030,19 @@ def bt_sweep_cmd(
     if start_day is None or end_day is None or end_day < start_day:
         typer.secho("--start/--end 必须是 YYYY-MM-DD 且 end 不早于 start", fg=typer.colors.RED, err=True)
         raise typer.Exit(code=2)
+
+    from app.analysis import holdout as holdout_mod
+
+    try:
+        holdout_mod.guard_range(
+            start_day,
+            end_day,
+            caller="afc bt sweep",
+            params=base_params,
+        )
+    except holdout_mod.HoldoutViolation as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
     combos = sweep_mod.expand_grid(parsed_grid)
     settings = _settings(config)
     _ensure_schema(settings)
@@ -5102,6 +5165,19 @@ def bt_capacity_cmd(
     if start_day is None or end_day is None or end_day < start_day:
         typer.secho("--start/--end 必须是 YYYY-MM-DD 且 end 不早于 start", fg=typer.colors.RED, err=True)
         raise typer.Exit(code=2)
+
+    from app.analysis import holdout as holdout_mod
+
+    try:
+        holdout_mod.guard_range(
+            start_day,
+            end_day,
+            caller="afc bt capacity",
+            params=base_params,
+        )
+    except holdout_mod.HoldoutViolation as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
     settings = _settings(config)
     _ensure_schema(settings)
     engine = get_engine(settings)
@@ -5140,6 +5216,125 @@ def bt_capacity_cmd(
     typer.secho("报告已导出", fg=typer.colors.GREEN, bold=True)
     for label, path in files.items():
         typer.echo(f"  {label}: {path}")
+
+etf_app = typer.Typer(help="ETF 组合：模型组合状态与条件单计划（只出报告，不自动下单）")
+app.add_typer(etf_app, name="etf")
+
+
+@etf_app.command("plan")
+def etf_plan_cmd(
+    config: Annotated[Path | None, typer.Option("--config", "-c")] = None,
+    as_of: Annotated[str | None, typer.Option("--as-of", help="决策日（YYYY-MM-DD，默认最近交易日）")] = None,
+    equity: Annotated[float | None, typer.Option("--equity", help="组合权益（元）；首次运行必填")] = None,
+    cash: Annotated[float | None, typer.Option("--cash", help="可用现金（元），默认按权益减持仓市值推算")] = None,
+    policy: Annotated[
+        str, typer.Option("--policy", help="策略名（默认 etf_rotation_dynamic）")
+    ] = "etf_rotation_dynamic",
+    params: Annotated[str | None, typer.Option("--params", help="策略参数 JSON")] = None,
+    state: Annotated[Path | None, typer.Option("--state", help="模型组合状态文件")] = None,
+    save: Annotated[bool, typer.Option("--save/--no-save", help="写入 trade_plan(kind=etf)")] = False,
+    commit: Annotated[bool, typer.Option("--commit", help="把本次目标写回状态文件（确认要按计划调仓）")] = False,
+    json_out: Annotated[Path | None, typer.Option("--json", help="导出 JSON 到文件")] = None,
+    out: Annotated[Path | None, typer.Option("--out", help="导出文本报告到文件")] = None,
+) -> None:
+    """生成 ETF 组合条件单：目标权重、整手股数、触发/限价/止损与理由。
+
+    信号用决策日收盘，成交按次日开盘（与回测同一假设）。默认只打印；
+    --save 写入统一台账，--commit 才更新模型组合状态（会覆盖旧状态）。
+    """
+    import json as _json
+    from datetime import date as _date
+
+    from app.analysis import etf_plan as etf_mod
+
+    parsed: dict | None = None
+    if params:
+        try:
+            parsed = _json.loads(params)
+        except _json.JSONDecodeError as exc:
+            typer.secho(f"--params 不是合法 JSON：{exc}", fg=typer.colors.RED)
+            raise typer.Exit(code=2) from exc
+        if not isinstance(parsed, dict):
+            typer.secho("--params 必须是 JSON 对象", fg=typer.colors.RED)
+            raise typer.Exit(code=2)
+
+    settings = _settings(config)
+    _ensure_schema(settings)
+    try:
+        report = etf_mod.build_etf_plan(
+            settings,
+            as_of=_date.fromisoformat(as_of) if as_of else None,
+            equity=equity,
+            cash=cash,
+            policy=policy,
+            params=parsed,
+            state_path=state,
+        )
+    except ValueError as exc:
+        typer.secho(str(exc), fg=typer.colors.RED)
+        raise typer.Exit(code=2) from exc
+
+    text = "\n".join(etf_mod.render_report(report))
+    typer.echo("")
+    typer.echo(text)
+
+    if save:
+        count = etf_mod.save_etf_plan(settings, report)
+        typer.secho(f"\n已写入 trade_plan(kind=etf)：{count} 条", fg=typer.colors.GREEN)
+    if commit:
+        path = etf_mod.commit_state(report, state_path=state)
+        typer.secho(f"模型组合状态已更新：{path}", fg=typer.colors.GREEN)
+    if json_out:
+        json_out.parent.mkdir(parents=True, exist_ok=True)
+        json_out.write_text(
+            _json.dumps(report.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        typer.secho(f"JSON 已导出：{json_out}", fg=typer.colors.GREEN)
+    if out:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(text + "\n", encoding="utf-8")
+        typer.secho(f"报告已导出：{out}", fg=typer.colors.GREEN)
+
+
+@etf_app.command("state")
+def etf_state_cmd(
+    state: Annotated[Path | None, typer.Option("--state", help="模型组合状态文件")] = None,
+    json_out: Annotated[Path | None, typer.Option("--json", help="导出 JSON 到文件")] = None,
+) -> None:
+    """查看模型组合状态（权益、现金、持仓与建仓价）。"""
+    import json as _json
+
+    from app.analysis.etf_plan import STATE_PATH, ModelState
+
+    path = state or STATE_PATH
+    model = ModelState.load(path)
+    if model.equity <= 0 and not model.holdings:
+        typer.secho(
+            f"还没有模型组合状态：{path}\n"
+            "  先运行： python -m app.cli etf plan --equity 100000 --commit",
+            fg=typer.colors.YELLOW,
+        )
+        raise typer.Exit(code=1)
+    typer.secho(f"\n模型组合状态 {path}", fg=typer.colors.CYAN, bold=True)
+    typer.echo(f"  决策日 {model.as_of}   更新于 {model.updated_at}")
+    typer.echo(f"  权益 {model.equity:,.2f} 元   现金 {model.cash:,.2f} 元")
+    if model.holdings:
+        typer.echo("\n  " + f"{'代码':8s} {'股数':>8s} {'建仓日':>12s} {'成本价':>8s} {'评分':>6s}")
+        typer.echo("  " + "-" * 48)
+        for code, holding in sorted(model.holdings.items()):
+            typer.echo(
+                f"  {code:8s} {holding.shares:>8d} {holding.entry_date.isoformat():>12s} "
+                f"{holding.entry_price:>8.3f} {holding.score:>6.2f}"
+            )
+    else:
+        typer.echo("  当前空仓")
+    if json_out:
+        json_out.parent.mkdir(parents=True, exist_ok=True)
+        json_out.write_text(
+            _json.dumps(model.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        typer.secho(f"JSON 已导出：{json_out}", fg=typer.colors.GREEN)
+
 
 if __name__ == "__main__":
     try:

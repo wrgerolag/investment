@@ -554,12 +554,12 @@ def api_plans(request: Request, kind: str = "", days: int = 0) -> JSONResponse:
     """交易计划列表。
 
     Args:
-        kind: `stock` / `fund`；留空返回全部。
+        kind: `stock` / `fund` / `etf`；留空返回全部。
         days: 相对**最新计划日**回溯的自然日数。0（默认）= 只看最新一版计划。
     """
     kind = (kind or "").strip().lower()
-    if kind and kind not in ("stock", "fund"):
-        return fail(400, "bad_request", "kind 只能是 stock / fund", details={"kind": kind})
+    if kind and kind not in ("stock", "fund", "etf"):
+        return fail(400, "bad_request", "kind 只能是 stock / fund / etf", details={"kind": kind})
     if days < 0 or days > 365:
         return fail(400, "bad_request", "days 必须在 0..365 之间", details={"days": days})
 
