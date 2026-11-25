@@ -642,6 +642,9 @@ def adopt_plans(
         WHERE plan_date <= :as_of
           AND (blocked IS NULL OR blocked = '')
           AND entry_trigger > 0 AND action IN ('buy', 'add')
+          -- ETF 条件单是独立的模型组合（kind='etf'），由用户按自己的资金规模挂单；
+          -- 混进 E-advice 会被 max_positions / per_position_cap 截断并污染样本。
+          AND COALESCE(kind, 'stock') <> 'etf'
     """
     params: dict[str, Any] = {"as_of": as_of}
     if since is not None:

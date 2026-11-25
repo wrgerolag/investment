@@ -14,8 +14,11 @@ from app.analysis.etf_plan import (
     ModelHolding,
     ModelState,
     build_actions,
+    build_hold_actions,
     commit_state,
     render_report,
+    resolve_daily_mode,
+    write_daily_report,
 )
 
 AS_OF = date(2026, 11, 25)
@@ -172,4 +175,143 @@ def test_commit_state_writes_targets_and_cash(tmp_path):
     assert state.holdings["510300"].shares == 25_000
     assert state.cash >= 0
     assert state.equity == 100_000.0
+
+
+class _Panel:
+    def __init__(self, dates):
+        self.dates = dates
+
+
+class _WeeklyPolicy:
+    """每周最后一个交易日调仓（测试里简化为周五）。"""
+
+    def is_rebalance_day(self, panel, i):
+        return panel.dates[i].weekday() == 4
+
+
+def test_resolve_daily_mode_reports_next_rebalance():
+    dates = [
+        date(2026, 11, 24),
+        date(2026, 11, 25),
+        date(2026, 11, 26),
+        date(2026, 11, 27),
+        date(2026, 11, 30),
+        date(2026, 12, 1),
+        date(2026, 12, 4),
+    ]
+    is_reb, nxt = resolve_daily_mode(_WeeklyPolicy(), _Panel(dates), 1)
+    assert is_reb is False
+    assert nxt == date(2026, 11, 27)
+    is_reb2, nxt2 = resolve_daily_mode(_WeeklyPolicy(), _Panel(dates), 3)
+    assert is_reb2 is True
+    assert nxt2 == date(2026, 12, 4)
+
+    # 面板常截止到决策日：周三不能因为“没有下一天”被误判成调仓日
+    truncated = dates[:2]
+    is_reb3, nxt3 = resolve_daily_mode(
+        _WeeklyPolicy(),
+        _Panel(truncated),
+        1,
+        upcoming=[date(2026, 11, 26), date(2026, 11, 27)],
+    )
+    assert is_reb3 is False
+    assert nxt3 == date(2026, 11, 27)
+
+
+def test_build_hold_actions_never_trades():
+    rows = build_hold_actions(
+        as_of=AS_OF,
+        holdings={"510300": 1000},
+        prices={"510300": 4.0},
+        prev_prices={"510300": 3.98},
+        names={"510300": "沪深300ETF"},
+        scores={"510300": 1.5},
+        atrs={"510300": 0.05},
+        equity=100_000.0,
+    )
+    assert len(rows) == 1
+    action = rows[0]
+    assert action.action == "hold"
+    assert action.current_shares == action.target_shares == 1000
+    assert action.delta_shares == 0
+    assert action.stop_price < 4.0
+    assert "保护止损" in action.stop_basis
+    assert abs(action.weight - 0.04) < 1e-9
+
+
+def test_hold_stop_respects_limit_down():
+    # ATR 给得很大时，止损也不能低于当日跌停价（否则条件单永远不触发）
+    rows = build_hold_actions(
+        as_of=AS_OF,
+        holdings={"510300": 1000},
+        prices={"510300": 4.0},
+        prev_prices={"510300": 4.0},
+        names={"510300": "沪深300ETF"},
+        scores={},
+        atrs={"510300": 1.0},
+        equity=100_000.0,
+    )
+    assert rows[0].stop_price >= 4.0 * 0.9
+
+
+def test_daily_report_says_no_action_when_flat(tmp_path):
+    report = EtfPlanReport(
+        as_of=AS_OF,
+        policy="etf_rotation_dynamic",
+        equity=100_000.0,
+        cash=100_000.0,
+        gate="0.0",
+        regime="bear",
+        gross=0.0,
+        k_target=0,
+        universe_size=100,
+        actions=[],
+        daily=True,
+        rebalance_day=False,
+        next_rebalance=date(2026, 11, 27),
+    )
+    text = "\n".join(render_report(report))
+    assert "今日无操作" in text
+    assert "2026-11-27" in text
+    payload = report.to_dict()
+    assert payload["daily"] is True
+    assert payload["rebalance_day"] is False
+    assert payload["headline"] == "今日无操作"
+    path = write_daily_report(report, out_dir=tmp_path)
+    assert path.exists()
+    content = path.read_text(encoding="utf-8")
+    assert "今日无操作" in content
+    assert "不自动下单" in content
+
+
+def test_daily_report_non_rebalance_keeps_holdings():
+    report = EtfPlanReport(
+        as_of=AS_OF,
+        policy="etf_rotation_dynamic",
+        equity=100_000.0,
+        cash=0.0,
+        gate="0.0",
+        regime="bear",
+        gross=0.04,
+        k_target=1,
+        universe_size=100,
+        actions=build_hold_actions(
+            as_of=AS_OF,
+            holdings={"510300": 1000},
+            prices={"510300": 4.0},
+            prev_prices={"510300": 4.0},
+            names={"510300": "沪深300ETF"},
+            scores={},
+            atrs={"510300": 0.05},
+            equity=100_000.0,
+        ),
+        daily=True,
+        rebalance_day=False,
+        next_rebalance=date(2026, 11, 27),
+    )
+    text = "\n".join(render_report(report))
+    assert "今日无操作" in text
+    assert "非调仓日" in text
+    assert "510300" in text
+    assert "保护止损" in text
 

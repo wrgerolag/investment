@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -49,6 +50,7 @@ CASH_BUFFER = 0.002
 STATE_PATH = Path("data/etf/model_state.json")
 DEFAULT_POLICY = "etf_rotation_dynamic"
 DEFAULT_BENCHMARK = "510300"
+DEFAULT_MODEL_EQUITY = 100_000.0
 
 
 def _round_tick(price: float, tick: float = 0.001) -> float:
@@ -227,6 +229,9 @@ class EtfPlanReport:
     notes: list[str] = field(default_factory=list)
     state_path: str = str(STATE_PATH)
     state_existed: bool = False
+    rebalance_day: bool = True
+    next_rebalance: date | None = None
+    daily: bool = False
 
     @property
     def buys(self) -> list[EtfAction]:
@@ -239,6 +244,21 @@ class EtfPlanReport:
     @property
     def holds(self) -> list[EtfAction]:
         return [a for a in self.actions if a.action == "hold"]
+
+    @property
+    def no_action_today(self) -> bool:
+        return not self.buys and not self.sells
+
+    @property
+    def headline(self) -> str:
+        if self.no_action_today:
+            return "今日无操作"
+        parts: list[str] = []
+        if self.sells:
+            parts.append(f"卖出 {len(self.sells)} 笔")
+        if self.buys:
+            parts.append(f"买入/加仓 {len(self.buys)} 笔")
+        return "今日操作：" + "，".join(parts)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -258,6 +278,11 @@ class EtfPlanReport:
             "notes": self.notes,
             "state_path": self.state_path,
             "state_existed": self.state_existed,
+            "rebalance_day": self.rebalance_day,
+            "next_rebalance": self.next_rebalance.isoformat() if self.next_rebalance else None,
+            "daily": self.daily,
+            "no_action_today": self.no_action_today,
+            "headline": self.headline,
         }
 
 
@@ -268,6 +293,108 @@ def _clamp_stop(stop: float, ref_price: float, code: str, as_of: date) -> float:
         return _round_tick(stop)
     lower = ref_price * (1.0 - pct)
     return _round_tick(max(stop, lower * 1.001))
+
+
+def resolve_daily_mode(
+    policy_obj: Any,
+    panel: Any,
+    i: int,
+    *,
+    upcoming: Sequence[date] | None = None,
+) -> tuple[bool, date | None]:
+    """判断决策日是否调仓日，并给出下一次调仓日（每日报告用）。
+
+    panel 通常截止到决策日，而周频/月频策略靠“下一天是否同一周/月”判断，
+    最后一天会被误判成调仓日。传入 upcoming（决策日之后的交易日）即可修正。
+    """
+    checker = getattr(policy_obj, "is_rebalance_day", None)
+    dates = list(getattr(panel, "dates", []))
+    if not callable(checker):
+        return True, None
+    future = [d for d in (upcoming or []) if not dates or d > dates[-1]]
+    all_dates = dates + future
+    probe = SimpleNamespace(dates=all_dates)
+    try:
+        is_rebalance = bool(checker(probe, i))
+        for j in range(i + 1, len(all_dates)):
+            if bool(checker(probe, j)):
+                return is_rebalance, all_dates[j]
+        return is_rebalance, None
+    except Exception:  # noqa: BLE001 - 自定义策略可能依赖 panel 其他字段
+        is_rebalance = bool(checker(panel, i))
+        for j in range(i + 1, len(dates)):
+            if bool(checker(panel, j)):
+                return is_rebalance, dates[j]
+        return is_rebalance, None
+
+
+def _policy_state(policy_obj: Any, i: int) -> tuple[float, str]:
+    """读策略当日闸门与制度标签（非调仓日也要披露，便于判断风险）。"""
+    gate_arr = getattr(policy_obj, "_gate", None)
+    gate = float(gate_arr[i]) if gate_arr is not None and i < len(gate_arr) else 0.0
+    reasons = getattr(policy_obj, "_gate_reason", None)
+    regime = str(reasons[i]) if reasons is not None and i < len(reasons) else ""
+    return gate, regime
+
+
+def build_hold_actions(
+    *,
+    as_of: date,
+    holdings: dict[str, int],
+    prices: dict[str, float],
+    prev_prices: dict[str, float],
+    names: dict[str, str],
+    scores: dict[str, float],
+    atrs: dict[str, float | None],
+    equity: float,
+    stop_multiple: float = DEFAULT_STOP_MULTIPLE,
+) -> list[EtfAction]:
+    """非调仓日：只维护现有持仓与保护止损，绝不产生买卖。"""
+    rows: list[EtfAction] = []
+    for code in sorted(holdings):
+        shares = int(holdings.get(code) or 0)
+        if shares <= 0:
+            continue
+        ref = float(prices.get(code) or 0.0)
+        prev = float(prev_prices.get(code) or ref)
+        atr = atrs.get(code)
+        risks: list[str] = []
+        if ref <= 0:
+            weight = 0.0
+            stop = 0.0
+            basis = "缺少决策日收盘价，无法给止损"
+            risks.append("缺价：请手动核对该标的的止损位")
+        else:
+            weight = shares * ref / equity if equity > 0 else 0.0
+            if atr:
+                stop = _clamp_stop(ref - stop_multiple * atr, ref, code, as_of)
+                basis = f"持仓保护止损：ATR({ATR_PERIOD})x{stop_multiple:g}"
+            else:
+                stop = _round_tick(ref * 0.93)
+                basis = "持仓保护止损：缺少 ATR，按 -7% 兜底"
+                risks.append("ATR 不可用，止损用 -7% 兜底，波动大的品种要手动放宽")
+        rows.append(
+            EtfAction(
+                code=code,
+                name=names.get(code, code),
+                action="hold",
+                current_shares=shares,
+                target_shares=shares,
+                weight=float(weight),
+                score=float(scores.get(code) or 0.0),
+                ref_price=ref,
+                prev_close=prev,
+                entry_trigger=_round_tick(ref),
+                entry_limit=_round_tick(ref),
+                stop_price=stop,
+                stop_basis=basis,
+                atr=atr,
+                atr_pct=(atr / ref) if (atr and ref > 0) else None,
+                reasons=["非调仓日：维持现有持仓，只更新保护止损"],
+                risks=risks,
+            )
+        )
+    return rows
 
 
 def build_actions(
@@ -456,13 +583,22 @@ def build_etf_plan(
     state_path: Path | str | None = None,
     participation: float = 0.05,
     stop_multiple: float = DEFAULT_STOP_MULTIPLE,
+    daily: bool = False,
     engine: Any = None,
 ) -> EtfPlanReport:
-    """生成决策日的 ETF 组合条件单计划。"""
+    """生成决策日的 ETF 组合条件单计划。
+
+    daily=True 时按回测口径区分调仓日/非调仓日：非调仓日不产生买卖，
+    只输出现有持仓与保护止损（避免把"今天没到调仓日"误读成"清仓"）。
+    """
     settings = settings or load_settings()
     engine = engine or get_engine(settings)
     today = date.today()
-    calendar = get_calendar(engine, start=(as_of or today) - timedelta(days=40), end=as_of or today)
+    calendar = get_calendar(
+        engine,
+        start=(as_of or today) - timedelta(days=40),
+        end=(as_of or today) + timedelta(days=20),
+    )
     if as_of is None:
         days = [d for d in calendar.trading_days(today - timedelta(days=40), today) if d <= today]
         if not days:
@@ -491,10 +627,14 @@ def build_etf_plan(
 
     state_file = Path(state_path) if state_path else STATE_PATH
     state = ModelState.load(state_file)
+    used_default_equity = False
     if equity is None:
-        equity = state.equity
-    if equity is None or equity <= 0:
-        raise ValueError("请用 --equity 指定组合权益（模型组合首次运行时必须给）")
+        equity = state.equity if (state.equity or 0.0) > 0 else None
+    if equity is None:
+        equity = DEFAULT_MODEL_EQUITY
+        used_default_equity = True
+    if equity <= 0:
+        raise ValueError("组合权益必须大于 0（--equity）")
 
     raw_row = panel.raw_close.iloc[i]
     prev_row = panel.raw_close.iloc[i - 1]
@@ -523,6 +663,64 @@ def build_etf_plan(
         )
         for code, shares in holdings.items()
     }
+
+    upcoming = calendar.trading_days(as_of + timedelta(days=1), as_of + timedelta(days=20))
+    is_rebalance, next_rebalance = resolve_daily_mode(
+        policy_obj, panel, i, upcoming=upcoming
+    )
+    universe_size = int(universe.on(as_of).sum()) if hasattr(universe, "on") else 0
+
+    if daily and not is_rebalance:
+        gate_value, regime = _policy_state(policy_obj, i)
+        hold_atrs: dict[str, float | None] = {}
+        for code in holdings:
+            hold_atrs[code], _bars = _load_atr(settings, code, as_of)
+        actions = build_hold_actions(
+            as_of=as_of,
+            holdings=holdings,
+            prices=prices,
+            prev_prices=prev_prices,
+            names=names,
+            scores={
+                code: float(state.holdings[code].score) if code in state.holdings else 0.0
+                for code in holdings
+            },
+            atrs=hold_atrs,
+            equity=equity,
+            stop_multiple=stop_multiple,
+        )
+        notes = [
+            f"gate={round(gate_value, 4)}",
+            "非调仓日：本策略周频换仓，今天只维护持仓与保护止损，不做买卖",
+        ]
+        if next_rebalance is not None:
+            notes.append(f"下一次调仓日：{next_rebalance.isoformat()}（信号取该日收盘）")
+        if gate_value <= 0.0 and holdings:
+            notes.append("闸门已转空：按回测口径要等调仓日才清仓，是否提前减仓请自行决定")
+        if used_default_equity:
+            notes.append(
+                f"首次运行：未给 --equity 且无状态文件，"
+                f"按默认模型权益 {DEFAULT_MODEL_EQUITY:,.0f} 元初始化"
+            )
+        notes.append("模型组合状态文件：" + str(state_file))
+        return EtfPlanReport(
+            as_of=as_of,
+            policy=policy,
+            equity=equity,
+            cash=cash,
+            gate=str(round(gate_value, 4)),
+            regime=regime,
+            gross=float(sum(a.weight for a in actions)),
+            k_target=len(holdings),
+            universe_size=universe_size,
+            actions=actions,
+            notes=notes,
+            state_path=str(state_file),
+            state_existed=state_file.exists(),
+            rebalance_day=False,
+            next_rebalance=next_rebalance,
+            daily=daily,
+        )
 
     plan = policy_obj.plan(panel, universe, i, equity=equity, positions=positions)
     targets = build_targets(plan, panel, i, equity, liquidity_participation=participation)
@@ -558,6 +756,20 @@ def build_etf_plan(
     else:
         notes = [str(x) for x in raw_notes]
     notes.append(f"决策日收盘信号，成交按次日开盘；共 {len(targets)} 只目标持仓")
+    if daily:
+        notes.append("调仓日：以下是本次目标组合与次日条件单")
+        if next_rebalance is not None:
+            notes.append(f"下一次调仓日：{next_rebalance.isoformat()}")
+    elif not is_rebalance:
+        notes.append(
+            "注意：今天不是周频调仓日；本命令仍按当日信号出计划，与回测口径不同，"
+            "每天看操作请用 afc etf daily"
+        )
+    if used_default_equity:
+        notes.append(
+            f"首次运行：未给 --equity 且无状态文件，"
+            f"按默认模型权益 {DEFAULT_MODEL_EQUITY:,.0f} 元初始化"
+        )
     notes.append("模型组合状态文件：" + str(state_file))
     gate_value = raw_notes.get("gate", "") if isinstance(raw_notes, dict) else ""
     report = EtfPlanReport(
@@ -569,11 +781,14 @@ def build_etf_plan(
         regime=str(plan.regime or ""),
         gross=float(sum(t.weight for t in targets)),
         k_target=len(targets),
-        universe_size=int(universe.on(as_of).sum()) if hasattr(universe, "on") else len(targets),
+        universe_size=max(universe_size, len(targets)),
         actions=actions,
         notes=notes,
         state_path=str(state_file),
         state_existed=state_file.exists(),
+        rebalance_day=is_rebalance,
+        next_rebalance=next_rebalance,
+        daily=daily,
     )
     for action in report.actions:
         action.reasons.append(f"score={score_by_code.get(action.code, 0.0):.2f}")
@@ -588,18 +803,29 @@ def render_report(report: EtfPlanReport) -> list[str]:
         f"  组合权益 {report.equity:,.2f} 元   可用现金 {report.cash:,.2f} 元"
         f"   目标仓位 {report.gross:.0%}   {report.k_target} 只",
     ]
+    if report.daily:
+        lines.insert(1, f"  {report.headline}")
+        if not report.rebalance_day:
+            lines.append("  口径：非调仓日（周频换仓），只维护持仓与保护止损")
     if report.notes:
         for note in report.notes:
             lines.append(f"  · {note}")
     lines.append("")
     if not report.actions:
-        lines.append("今日没有持仓、也没有目标：不挂单。")
+        lines.append("今日无操作：当前空仓，也没有需要买入的目标（不挂单）。")
+        if report.next_rebalance is not None:
+            lines.append(
+                f"下一次调仓日：{report.next_rebalance.isoformat()}（当天收盘后出新的目标）"
+            )
         return lines
 
+    hold_title = "继续持有"
+    if report.daily and not report.rebalance_day:
+        hold_title = "继续持有（今日不交易，只维护保护止损）"
     for title, items in (
         ("卖出（先处理，回款才能买）", report.sells),
         ("买入/加仓", report.buys),
-        ("继续持有", report.holds),
+        (hold_title, report.holds),
     ):
         if not items:
             continue
@@ -634,7 +860,39 @@ def render_report(report: EtfPlanReport) -> list[str]:
     lines.append("执行口径：信号在决策日收盘后生成；回测假设次日开盘成交，因此限价按次日可成交区间给。")
     lines.append("T+1：当天买入的份额当天不能卖；止损单请在买入成交后再挂。")
     lines.append("本报告不自动下单，也不代表投资建议；挂单前请核对券商里的真实持仓与资金。")
+    if report.daily:
+        lines.append(f"今日结论：{report.headline}")
+        if report.next_rebalance is not None:
+            lines.append(
+                f"下一次调仓日：{report.next_rebalance.isoformat()}（周频；当天收盘后出新的目标）"
+            )
     return lines
+
+
+def write_daily_report(
+    report: EtfPlanReport, *, out_dir: Path | str = Path("data/reports")
+) -> Path:
+    """把每日操作报告写成 markdown（调度任务与 CLI 共用，空仓也写）。"""
+    directory = Path(out_dir)
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / f"etf_daily_{report.as_of.isoformat()}.md"
+    body = render_report(report)
+    md = [
+        f"# ETF 每日操作报告 · {report.as_of.isoformat()}",
+        "",
+        f"> {report.headline}",
+        "",
+        "~~~text",
+        *body,
+        "~~~",
+        "",
+        "---",
+        "",
+        "*由 ashare-fund-copilot 生成；数据来自本地库，不自动下单。*",
+        "",
+    ]
+    path.write_text("\n".join(md), encoding="utf-8")
+    return path
 
 
 def save_etf_plan(settings: AppSettings, report: EtfPlanReport) -> int:
@@ -723,7 +981,10 @@ __all__ = [
     "STATE_PATH",
     "build_actions",
     "build_etf_plan",
+    "build_hold_actions",
     "commit_state",
     "render_report",
+    "resolve_daily_mode",
     "save_etf_plan",
+    "write_daily_report",
 ]

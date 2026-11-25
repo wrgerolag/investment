@@ -295,6 +295,9 @@ afc bt capacity --start 2018-01-02 --end 2026-11-24 --policy etf_rotation --cash
 # ETF 条件单报告（动态 K 策略；输出目标权重/股数/触发价/限价/止损）
 afc etf plan --equity 1000000 --save
 afc etf state
+
+# 每日操作报告（每个交易日收盘后；非调仓日明确写「今日无操作」）
+afc etf daily --equity 1000000
 ```
 
 Web：`GET /api/bt/runs`、`GET /api/bt/runs/{id}`（净值曲线 + 成交）、`POST /api/bt/run`（后台任务，复用 `app/web/lab_job.py` 的单例模式）、Backtest 页面（净值、回撤、年度表、成交明细、稳健性卡片）。
@@ -436,7 +439,7 @@ ETF 诊断要点（run 93285400）：选品 IC −0.009（405 笔），五分档
 
 ### 18.6 动态 K ETF 策略与严格验证（2026-11-25）
 
-新增 `EtfRotationDynamicPolicy`（`app/bt/policy.py`）+ 单元测试 `tests/test_bt_dynamic.py`（6 条）+ 条件单模块 `app/analysis/etf_plan.py`（`afc etf plan/state`、`tests/test_etf_plan.py` 9 条）。完整验证报告：`data/reports/bt_dynamic_final_20261125.md`；原始结果 `data/audit/dynamic_final_results.json`。
+新增 `EtfRotationDynamicPolicy`（`app/bt/policy.py`）+ 单元测试 `tests/test_bt_dynamic.py`（6 条）+ 条件单模块 `app/analysis/etf_plan.py`（`afc etf plan/state/daily`、`tests/test_etf_plan.py` 14 条）。完整验证报告：`data/reports/bt_dynamic_final_20261125.md`；原始结果 `data/audit/dynamic_final_results.json`。
 
 **预登记与切分**：训练 2015-01-05~2022-12-30（29 组网格，选出 buffer 1.5 / hold 5 / swap 1.2 / vol_target 0.15）→ DEV 2023-01-02~2024-12-31（只复核不改参）→ walk-forward 3 折（2015–2024，邻域 8 组）→ holdout-once 2025-01-01~2026-10-15（`guard_range` 盖章：候选 `da30277be81b080d`、默认 `2102ec1e2f06f6d5`、K5 `e451a7d0e2b3492d`）。
 
@@ -456,4 +459,5 @@ ETF 诊断要点（run 93285400）：选品 IC −0.009（405 笔），五分档
 - **DSR**：累计族规模 245、跨试验夏普 sd 0.2603、SR0 0.737；训练 0.213、DEV 0.387、holdout 0.482，**全部 < 0.95**，不能排除多重检验噪声。
 - 结论：候选在全窗口与 holdout 的风险调整后表现优于两个基线，但 DEV 落后、DSR 未过；定位为「研究候选 + 小资金纸面试跑」，不是已验证 alpha。
 - **ETF 条件单报告**：`afc etf plan` 输出目标权重/买卖股数（整手）/触发价/限价/ATR 止损/理由，`--save` 写 `trade_plan(kind='etf')`（Web 计划页白名单已加 etf），`--commit` 更新模型组合状态 `data/etf/model_state.json`；真实 2026-11-25 运行因 510300 < MA200（3.97 < 4.6284）输出 0 目标空仓，2026-06-30 输出 3 笔买入（588710/588170/589020）。
+- **每日操作报告（2026-11-25 晚新增）**：`afc etf daily` 每个交易日都给一份报告，非调仓日只维护持仓与保护止损并显式写「今日无操作」，方便用户每天挂条件单。实现要点：`resolve_daily_mode` 用交易所日历补齐决策日之后的交易日，修掉「面板截止到决策日 → 最后一天被周频判断当成调仓日」的坑；`build_hold_actions` 只产 hold；报告写 `data/reports/etf_daily_<日期>.md`；调度 `job_etf_daily_report` 在 `plan_time` 之后 5 分钟（16:25）每交易日运行，首次运行无状态文件时按默认模型权益 100,000 元初始化；`app/sim/advice.py` 的采纳 SQL 已排除 `kind='etf'`，避免 E-advice 吞掉 ETF 计划。真实输出：2026-11-25（周三）gate 0、bear、空仓 → 「今日无操作」，下一次调仓日 2026-11-27；2026-06-26（周五）gate 1.0、K=3、目标仓位 27.35% → 三笔买入条件单（588710/588170/589020，限价 3.721/3.623/2.924，ATR 止损 3.455/3.364/2.713）。
 

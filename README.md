@@ -322,6 +322,8 @@ python scripts/bt_diagnose.py --run-id <run_id>
 # ETF 条件单报告（动态 K 策略；目标权重/买卖股数/触发价/限价/ATR 止损）
 python -m app.cli etf plan --equity 1000000 --save
 python -m app.cli etf state
+# 每日操作报告（每个交易日；非调仓日写「今日无操作」，含条件单价格）
+python -m app.cli etf daily --equity 1000000
 python -m app.cli fund-screen                 # 已停用（ETF-only）：执行即退出码 2
 python -m app.cli fund-test 110022            # 已停用（同上）
 python -m app.cli fund rank                   # 已停用：同类排名不再入库

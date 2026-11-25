@@ -659,6 +659,50 @@ def job_trade_plan(settings: AppSettings) -> dict[str, Any] | None:
     return _guarded("交易计划", run)
 
 
+def job_etf_daily_report(settings: AppSettings) -> dict[str, Any] | None:
+    """16:25 生成 ETF 每日操作报告（空仓/非调仓日也出，明确写“今日无操作”）。
+
+    用户要求每天都能照着报告挂条件单，所以报告**每天必出**：
+    调仓日给买卖动作与条件单价，非调仓日只列持仓与保护止损。
+    """
+
+    def run() -> dict[str, Any]:
+        if not is_trading_day(settings):
+            logger.info("今天不是交易日，跳过 ETF 每日报告")
+            return {"skipped": "非交易日"}
+        from app.analysis.etf_plan import (
+            build_etf_plan,
+            save_etf_plan,
+            write_daily_report,
+        )
+
+        try:
+            report = build_etf_plan(settings, daily=True)
+        except ValueError as exc:
+            logger.warning(f"[ETF 日报] 未生成：{exc}")
+            return {"skipped": str(exc)}
+
+        path = write_daily_report(report)
+        saved = 0
+        if report.buys or report.sells:
+            saved = save_etf_plan(settings, report)
+        logger.info(
+            f"[ETF 日报] {report.as_of} {report.headline}；"
+            f"调仓日={report.rebalance_day}；落库 {saved} 条；{path}"
+        )
+        return {
+            "report_date": report.as_of.isoformat(),
+            "headline": report.headline,
+            "rebalance_day": report.rebalance_day,
+            "next_rebalance": report.next_rebalance.isoformat() if report.next_rebalance else None,
+            "actions": len(report.buys) + len(report.sells),
+            "saved": saved,
+            "path": str(path),
+        }
+
+    return _guarded("ETF 每日报告", run)
+
+
 def job_daily_report(settings: AppSettings) -> dict[str, Any] | None:
     """18:10 生成每日报告（18 点后，此时行情/计划/事件抽取都已完成）。"""
 
@@ -1005,6 +1049,22 @@ def build_scheduler(settings: AppSettings, *, background: bool = False):
         name=f"每交易日 {settings.schedule.plan_time} 生成可执行交易计划（股票每日）",
         replace_existing=True,
     )
+    # ETF 每日操作报告：排在建仓计划之后 5 分钟，行情已由 15:30 的补数任务补齐。
+    # 每天都出（含非调仓日/空仓），以便用户每天有确定的挂单结论。
+    _etf_total = plan_h * 60 + plan_m + 5
+    scheduler.add_job(
+        job_etf_daily_report,
+        CronTrigger(
+            day_of_week="mon-fri",
+            hour=(_etf_total // 60) % 24,
+            minute=_etf_total % 60,
+            timezone=tz,
+        ),
+        args=[settings],
+        id="etf_daily_report",
+        name="每交易日 ETF 每日操作报告（非调仓日也出）",
+        replace_existing=True,
+    )
     scheduler.add_job(
         job_daily_report,
         CronTrigger(day_of_week="mon-fri", hour=report_h, minute=report_m, timezone=tz),
@@ -1070,6 +1130,14 @@ def describe_schedule(settings: AppSettings) -> list[dict[str, str]]:
                 "日内频率无意义且频繁申赎会被赎回费吃掉）"
             ),
         },
+        {
+            "任务": "ETF 每日操作报告",
+            "时间": f"每交易日 {sched.plan_time} 后 5 分钟",
+            "说明": (
+                "给出当天该挂的条件单，或明确“今日无操作”：周频调仓日才换仓，"
+                "非调仓日只维护保护止损；报告写到 data/reports/etf_daily_<日期>.md"
+            ),
+        },
         {"任务": "每日报告", "时间": f"每交易日 {sched.report_time}", "说明": "汇总日报并入库"},
         {
             "任务": "事件抽取（谷时）",
@@ -1124,6 +1192,7 @@ __all__ = [
     "job_score_and_signals",
     "job_news_update",
     "job_sim_update",
+    "job_etf_daily_report",
     "job_daily_report",
     "job_full_pipeline",
 ]

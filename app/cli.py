@@ -5296,6 +5296,86 @@ def etf_plan_cmd(
         typer.secho(f"报告已导出：{out}", fg=typer.colors.GREEN)
 
 
+@etf_app.command("daily")
+def etf_daily_cmd(
+    config: Annotated[Path | None, typer.Option("--config", "-c")] = None,
+    as_of: Annotated[str | None, typer.Option("--as-of", help="决策日（YYYY-MM-DD，默认最近交易日）")] = None,
+    equity: Annotated[float | None, typer.Option("--equity", help="组合权益（元）；首次运行必填")] = None,
+    cash: Annotated[float | None, typer.Option("--cash", help="可用现金（元），默认按权益减持仓市值推算")] = None,
+    policy: Annotated[
+        str, typer.Option("--policy", help="策略名（默认 etf_rotation_dynamic）")
+    ] = "etf_rotation_dynamic",
+    params: Annotated[str | None, typer.Option("--params", help="策略参数 JSON")] = None,
+    state: Annotated[Path | None, typer.Option("--state", help="模型组合状态文件")] = None,
+    save: Annotated[bool, typer.Option("--save/--no-save", help="有买卖动作时写入 trade_plan(kind=etf)")] = True,
+    commit: Annotated[bool, typer.Option("--commit", help="把本次目标写回状态文件（确认要按计划调仓）")] = False,
+    write: Annotated[bool, typer.Option("--write/--no-write", help="写 data/reports/etf_daily_<日期>.md")] = True,
+    out_dir: Annotated[Path, typer.Option("--out-dir", help="每日报告目录")] = Path("data/reports"),
+    json_out: Annotated[Path | None, typer.Option("--json", help="导出 JSON 到文件")] = None,
+) -> None:
+    """**每日操作报告**：今天该挂什么单，或明确「今日无操作」。
+
+    与 plan 的区别：plan 无论哪天都按当日信号重算；daily 严格按回测口径，
+    只在周频调仓日产生买卖，非调仓日只维护持仓与保护止损，并写「今日无操作」。
+    每天收盘后跑一次即可（也可由调度任务自动生成）。
+    """
+    import json as _json
+    from datetime import date as _date
+
+    from app.analysis import etf_plan as etf_mod
+
+    parsed: dict | None = None
+    if params:
+        try:
+            parsed = _json.loads(params)
+        except _json.JSONDecodeError as exc:
+            typer.secho(f"--params 不是合法 JSON：{exc}", fg=typer.colors.RED)
+            raise typer.Exit(code=2) from exc
+        if not isinstance(parsed, dict):
+            typer.secho("--params 必须是 JSON 对象", fg=typer.colors.RED)
+            raise typer.Exit(code=2)
+
+    settings = _settings(config)
+    _ensure_schema(settings)
+    try:
+        report = etf_mod.build_etf_plan(
+            settings,
+            as_of=_date.fromisoformat(as_of) if as_of else None,
+            equity=equity,
+            cash=cash,
+            policy=policy,
+            params=parsed,
+            state_path=state,
+            daily=True,
+        )
+    except ValueError as exc:
+        typer.secho(str(exc), fg=typer.colors.RED)
+        raise typer.Exit(code=2) from exc
+
+    typer.echo("")
+    typer.echo("\n".join(etf_mod.render_report(report)))
+    color = typer.colors.GREEN if not report.no_action_today else typer.colors.CYAN
+    typer.secho("\n" + report.headline, fg=color, bold=True)
+
+    if write:
+        report_path = etf_mod.write_daily_report(report, out_dir=out_dir)
+        typer.secho(f"每日报告已写入：{report_path}", fg=typer.colors.GREEN)
+    if save and (report.buys or report.sells):
+        count = etf_mod.save_etf_plan(settings, report)
+        typer.secho(f"已写入 trade_plan(kind=etf)：{count} 条", fg=typer.colors.GREEN)
+    elif save:
+        typer.echo("今日没有买卖动作，trade_plan 未写入新记录。")
+    if commit:
+        state_path = etf_mod.commit_state(report, state_path=state)
+        typer.secho(f"模型组合状态已更新：{state_path}", fg=typer.colors.GREEN)
+    if json_out:
+        json_out.parent.mkdir(parents=True, exist_ok=True)
+        json_out.write_text(
+            _json.dumps(report.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        typer.secho(f"JSON 已导出：{json_out}", fg=typer.colors.GREEN)
+
+
 @etf_app.command("state")
 def etf_state_cmd(
     state: Annotated[Path | None, typer.Option("--state", help="模型组合状态文件")] = None,
