@@ -463,7 +463,18 @@ def test_sim_accounts_have_distinct_universes() -> None:
     accounts = (raw.get("simulation") or {}).get("accounts") or []
     # 池化账户（S/F）不写死 universe：它们的标的池由 pool 配置在 start_date
     # 从全市场冻结，天然与 A/B/C 的固定池不同源。这里只校验固定池账户。
-    fixed = [account for account in accounts if not account.get("pool")]
+    # 跟单账户（I）的标的池来自 trade_plan(kind=etf) 的实时计划，既不是固定池
+    # 也不是 pool 冻结池，单独按策略名排除。
+    follow = [a for a in accounts if a.get("strategy") == "etf-plan-follow"]
+    assert follow, "跟单账户 I-etf-plan 必须出现在模板里"
+    assert all(not a.get("universe") and not a.get("pool") for a in follow), (
+        "跟单账户的标的来自条件单表，不要手写 universe 或 pool"
+    )
+    fixed = [
+        account
+        for account in accounts
+        if not account.get("pool") and account.get("strategy") != "etf-plan-follow"
+    ]
     pool_accounts = [account for account in accounts if account.get("pool")]
     assert fixed, "至少要有 A/B/C 三个固定池账户"
     assert pool_accounts, "S/F 池化账户必须出现在模板里（只配 pool，不写 universe）"

@@ -29,6 +29,8 @@ data/sim_backup_*.json
 data/*.deprecated
 # 定时体检产物（每日一份，证据看报告目录即可）
 data/reports/data_health_*
+# 设置页写入的运行时覆盖（每台机器自己的预算/成本参数，别入库）
+data/settings_overrides.json
 
 # Python
 __pycache__/

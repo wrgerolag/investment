@@ -575,6 +575,8 @@ beta 0.186、alpha 4.97%、TE 20.64%、IR −0.082。年度上它在 2014/2019/2
 **周报调度**：`app/scheduler/jobs.py::job_etf_weekly_plan`（周五 16:35，id `etf_weekly_plan`）→ `build_etf_plan` →
 有买卖时 `save_etf_plan` → 写 `data/reports/etf_weekly_<YYYYMMDD>.md`（含 `render_report` 文本与 I 账户快照 `sim_equity` 最新行）；
 每日 `etf_daily_report`（16:25）保持不变，非调仓日写「今日无操作」。两者都需要重启服务/应用后才会加载。
+两个任务都显式传入 `settings.budget.effective_etf_equity` 作为报告权益（默认取 `budget.total_capital`，可在「设置 → 预算与参数」改成 10000 与模拟仓一致；
+否则报告会按默认 10 万给股数，和 1 万模拟仓对不上）。目标金额不足 1 手的行会在报告里写明「未执行：目标权重 X% 约 Y 元，不足 1 手（约 Z 元）」，不再静默降级为「继续持有」。
 
 **Web 操作台**：后端 `app/web/action_job.py`（单例动作队列，同一时刻只跑一个）+ `app/web/api_actions.py`（14 个动作：
 `data.fill/health/update/universe`、`etf.plan/daily`、`sim.update`、`plan.generate`、`paper.reconcile`、`bt.run/report/admit/pbo/reconcile`）；

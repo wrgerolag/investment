@@ -677,7 +677,9 @@ def job_etf_daily_report(settings: AppSettings) -> dict[str, Any] | None:
         )
 
         try:
-            report = build_etf_plan(settings, daily=True)
+            report = build_etf_plan(
+                settings, daily=True, equity=settings.budget.effective_etf_equity
+            )
         except ValueError as exc:
             logger.warning(f"[ETF 日报] 未生成：{exc}")
             return {"skipped": str(exc)}
@@ -720,7 +722,9 @@ def job_etf_weekly_plan(settings: AppSettings) -> dict[str, Any] | None:
         from app.analysis.etf_plan import build_etf_plan, render_report, save_etf_plan
 
         try:
-            report = build_etf_plan(settings)
+            report = build_etf_plan(
+                settings, equity=settings.budget.effective_etf_equity
+            )
         except ValueError as exc:
             logger.warning(f"[ETF 周报] 未生成：{exc}")
             return {"skipped": str(exc)}

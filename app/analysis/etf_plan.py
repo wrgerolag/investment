@@ -468,6 +468,12 @@ def build_actions(
                         f"（目标 {target_shares} 股），已削减"
                     )
                     target_shares = max(0, cap_shares)
+            if target_shares == 0 and weight > 0 and current == 0:
+                # 目标金额低于 1 手（如 1 万本金的 80% 国债 = 8,000 元 < 1 手 14,141 元）
+                blocked = (
+                    f"目标权重 {weight:.1%} 约 {weight * equity:,.0f} 元，"
+                    f"不足 1 手（约 {ref * lot:,.0f} 元）"
+                )
         # 卖出先回款
         if target_shares < current and ref > 0:
             cash += (current - target_shares) * ref
@@ -869,7 +875,7 @@ def render_report(report: EtfPlanReport) -> list[str]:
                     f"     条件单：次日开盘卖出，触发/限价 {a.entry_trigger:.3f} /"
                     f" {a.entry_limit:.3f}"
                 )
-            else:
+            elif a.stop_price > 0 and a.stop_basis:
                 lines.append(f"     保护止损 {a.stop_price:.3f}（{a.stop_basis}）")
             for risk in a.risks:
                 lines.append(f"     注意：{risk}")
@@ -947,7 +953,11 @@ def save_etf_plan(settings: AppSettings, report: EtfPlanReport) -> int:
                 "risks_json": json.dumps(a.risks, ensure_ascii=False),
                 "blocked": a.blocked or None,
                 "expires_on": report.as_of + timedelta(days=PLAN_TTL_DAYS),
-                "status": ("pending" if a.tradable else "rejected") if executable else "hold",
+                "status": (
+                    ("pending" if a.tradable else "rejected")
+                    if executable
+                    else ("rejected" if a.blocked else "hold")
+                ),
             }
         )
     if not rows:
