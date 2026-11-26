@@ -166,14 +166,26 @@ def execute_orders(
     st_codes: frozenset[str] | set[str] = frozenset(),
     max_retry: int = MAX_RETRY_DAYS,
     equity: float | None = None,
+    fill: str = "open",
+    slippage_rate: float | None = None,
 ) -> ExecutionResult:
     """在 day 的开盘执行调仓单（卖先于买，现金约束逐笔检查）。
 
     equity 是**信号日收盘**的权益（不是当天收盘，避免开盘决策用到未来价）。
+
+    fill / slippage_rate 只给 Level B 对账（app.bt.sim_bridge）对齐口径，
+    默认值保持既有行为逐位不变：
+
+    * fill="open"（默认）：用当日开盘价成交，涨跌停按开盘价判；
+      fill="close"：用当日收盘价成交（SimEngine 的口径），涨跌停按收盘价判。
+    * slippage_rate is None（默认）：滑点走 rules.slippage_bps(adv20) 的
+      ADV 分档；给一个数值则覆盖成固定滑点（SimEngine 的口径）。
     """
     costs = costs or TradingCostSettings()
-    open_qfq = panel.open.iloc[i]
-    raw_open = panel.raw_open.iloc[i]
+    if fill not in ("open", "close"):
+        raise ValueError(f"fill 只能是 open 或 close，收到 {fill!r}")
+    price_row = panel.close.iloc[i] if fill == "close" else panel.open.iloc[i]
+    raw_row = panel.raw_close.iloc[i] if fill == "close" else panel.raw_open.iloc[i]
     prev_raw_close = panel.raw_close.iloc[i - 1] if i > 0 else None
     prev_amount = panel.amount.iloc[i - 1] if i > 0 else None
     adv = panel.adv20.iloc[i - 1] if i > 0 else None
@@ -190,8 +202,8 @@ def execute_orders(
         )
 
     for order in orders:
-        price = _series_get(open_qfq, order.code)
-        raw = _series_get(raw_open, order.code)
+        price = _series_get(price_row, order.code)
+        raw = _series_get(raw_row, order.code)
         if price is None or price <= 0 or raw is None:
             _carry_or_drop(fills, carried, day, order, price, "suspended", max_retry)
             continue
@@ -211,10 +223,13 @@ def execute_orders(
                 continue
 
         capacity = _capacity_shares(adv, prev_amount, order.code, price, participation)
-        bps = rules.slippage_bps(_series_get(adv, order.code))
+        if slippage_rate is None:
+            slip = rules.slippage_bps(_series_get(adv, order.code)) / 10000.0
+        else:
+            slip = float(slippage_rate)
         cost_cfg = replace(
             costs,
-            slippage_rate=bps / 10000.0,
+            slippage_rate=slip,
             stamp_tax_rate=rules.stamp_tax_rate(day),
         )
 

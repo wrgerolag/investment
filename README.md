@@ -332,6 +332,8 @@ python -m app.cli sim run --force
 # 与 SimEngine 对账（成交序列重放；Level A 只验记账）/ DSR 三态准入
 python -m app.cli bt reconcile <run_id>
 python -m app.cli bt admit <run_id> --record
+# 同策略同池双引擎逐日对账（Level B：决策层一致 + 执行层 ablation 归因；报告写 data/reports/bt_levelb_*）
+python -m app.cli bt levelb --strategy inv-vol --codes 510300,510500,511010,518880 --start 2024-01-02 --end 2024-12-31 --cash 20000 --ablations
 # DSR 族口径（同窗口/同族/累计）与 PBO 过拟合检验（结构升级结论见 data/reports/bt_dsr_upgrade_20261125.md）
 python -m app.cli bt admit <run_id> --scope window
 python -m app.cli bt pbo --policy etf_rotation_dynamic --start 2015-01-05 --end 2024-12-31

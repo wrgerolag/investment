@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import json
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -36,7 +36,7 @@ from app.bt.execute import (
     mark_equity,
 )
 from app.bt.panel import load_panel
-from app.bt.policy import make_policy
+from app.bt.policy import BasePolicy, make_policy
 from app.bt.portfolio import Target, build_targets
 from app.bt.universe import UniverseSpec, detect_anomalies, load_instruments, pit_universe
 from app.data.calendar import get_calendar
@@ -156,12 +156,24 @@ def run_backtest(
     resume: bool = False,
     progress: Callable[[int, int, float], None] | None = None,
     engine=None,
+    codes: Sequence[str] | None = None,
+    policy_obj: BasePolicy | None = None,
+    fill: str = "open",
+    slippage_rate: float | None = None,
 ) -> RunResult:
-    """跑一次回测（resume=True 时从已落库的最后一天继续）。"""
+    """跑一次回测（resume=True 时从已落库的最后一天继续）。
+
+    codes / policy_obj / fill / slippage_rate 是 Level B 对账（app.bt.sim_bridge）
+    要用的可选口子，默认值下行为与之前逐位一致：
+
+    * codes：只把这些代码装进面板（默认 None = 全市场，旧行为）；
+    * policy_obj：直接给策略实例，优先于按名字 make_policy（默认 None）；
+    * fill / slippage_rate：透传给 execute_orders（默认开盘成交 + ADV 分档滑点）。
+    """
     if start > end:
         raise ValueError(f"start {start} 晚于 end {end}")
     engine = engine or get_engine(settings)
-    policy_obj = make_policy(policy, params)
+    policy_obj = policy_obj or make_policy(policy, params)
     spec = universe_spec or UniverseSpec()
     asset_types = tuple(policy_obj.default_asset_types)
     costs = costs or TradingCostSettings()
@@ -171,7 +183,7 @@ def run_backtest(
     days = cal.trading_days(warmup_start, end)
     if not days:
         raise ValueError("区间内没有交易日")
-    panel = load_panel(days, asset_types=asset_types, engine=engine)
+    panel = load_panel(days, asset_types=asset_types, codes=codes, engine=engine)
     instruments = load_instruments(asset_types=asset_types, engine=engine)
     anomalies = detect_anomalies(panel) if spec.exclude_anomalies else None
     universe = pit_universe(panel, instruments, spec, anomalies=anomalies)
@@ -233,6 +245,8 @@ def run_backtest(
                 participation=participation,
                 st_codes=st_codes,
                 equity=prev_equity,
+                fill=fill,
+                slippage_rate=slippage_rate,
             )
             # 现金按落库精度（NUMERIC(20,6)）取整：续跑读回的值与内存值完全一致，
             # 否则 1e-6 级的舍入差会在逐日复利中放大成续跑与全量重跑不一致。

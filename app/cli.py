@@ -5092,6 +5092,118 @@ def bt_reconcile_cmd(
         raise typer.Exit(code=1)
 
 
+@bt_app.command("levelb")
+def bt_levelb_cmd(
+    strategy: Annotated[
+        str, typer.Option("--strategy", help="app.strategies 策略名，例如 inv-vol / trend-guard")
+    ] = "inv-vol",
+    codes: Annotated[
+        str, typer.Option("--codes", help="标的池，逗号分隔（两套引擎使用同一只池）")
+    ] = "510300,510500,511010,518880",
+    start: Annotated[str, typer.Option("--start", help="回测起始日 YYYY-MM-DD")] = "2024-01-01",
+    end: Annotated[str, typer.Option("--end", help="回测结束日 YYYY-MM-DD")] = "2024-12-31",
+    cash: Annotated[float, typer.Option("--cash", help="初始资金（两套引擎各自都用它）")] = 20_000.0,
+    benchmark: Annotated[str, typer.Option("--benchmark", help="基准代码，两套引擎的 regime 都按它算")] = "000300",
+    band: Annotated[
+        float, typer.Option("--band", help="再平衡死区（占权益比例），默认 0.004 对齐 bt 的成交门限")
+    ] = 0.004,
+    participation: Annotated[float, typer.Option("--participation", help="bt 侧单日单只成交占 ADV20 上限")] = 0.10,
+    params: Annotated[str, typer.Option("--params", help='策略参数 JSON，例如 {"vol_window": 60}')] = "",
+    tolerance: Annotated[float, typer.Option("--tolerance", help="决策层/逐日差异容忍度")] = 1e-6,
+    ablations: Annotated[
+        bool, typer.Option("--ablations/--no-ablations", help="是否跑价格时点/滑点口径对照组")
+    ] = True,
+    json_out: Annotated[bool, typer.Option("--json", help="输出 JSON")] = False,
+    config: Annotated[Path | None, typer.Option("--config", "-c")] = None,
+) -> None:
+    """同一策略同一标的池，两套引擎各自决策+执行后逐日对账（验收红线①，Level B）。"""
+    import json as _json
+
+    from app.bt.sim_bridge import reconcile_level_b
+
+    settings = _settings(config)
+    _ensure_schema(settings)
+    parsed_params: dict[str, Any] = {}
+    if params.strip():
+        try:
+            parsed_params = _json.loads(params)
+        except ValueError as exc:
+            typer.secho(f"--params 不是合法 JSON：{exc}", fg=typer.colors.RED, err=True)
+            raise typer.Exit(code=2) from exc
+    start_day = _parse_date(start)
+    end_day = _parse_date(end)
+    if start_day is None or end_day is None:
+        typer.secho("--start 与 --end 必须是 YYYY-MM-DD", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2)
+    if end_day < start_day:
+        typer.secho("--end 不能早于 --start", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2)
+    pool = [item.strip() for item in codes.split(",") if item.strip()]
+    if not pool:
+        typer.secho("--codes 不能为空", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2)
+    try:
+        result = reconcile_level_b(
+            settings,
+            strategy=strategy,
+            codes=pool,
+            start=start_day,
+            end=end_day,
+            cash=cash,
+            params=parsed_params,
+            benchmark=benchmark,
+            band=band,
+            participation=participation,
+            tolerance=tolerance,
+            ablations=ablations,
+        )
+    except (KeyError, ValueError, RuntimeError) as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+    if json_out:
+        typer.echo(_json.dumps(result, ensure_ascii=False, indent=2, default=str))
+    else:
+        npv = result["npv"]
+        decisions = result["decisions"]
+        trades = result["trades"]
+        labels = {
+            "exact": "逐日精确一致",
+            "explained": "有差异但已归因",
+            "fail": "决策层不一致",
+        }
+        typer.echo(
+            f"Level B 对账 {result['bt']['run_id'][:8]}  {result['config']['start']} ~ "
+            f"{result['config']['end']}  {npv['days']} 天"
+        )
+        typer.echo(
+            f"策略 {result['config']['strategy']}  池 {','.join(result['config']['codes'])}  "
+            f"初始资金 {cash:,.2f}  基准 {result['config']['benchmark']}"
+        )
+        typer.echo(
+            f"决策层 max|Δw| {decisions['max_abs_weight_diff']:.10f}  不一致日 "
+            f"{decisions['n_mismatch_days']} → {decisions['status']}"
+        )
+        typer.echo(
+            f"执行层 sim {trades['sim_trades']} 笔 / bt {trades['bt_trades']} 笔  未匹配 "
+            f"{trades['n_unmatched_sim']}/{trades['n_unmatched_bt']}  股数差 "
+            f"{trades['max_abs_shares_diff']:.4f}  成交额差 {trades['max_abs_amount_diff']:.4f}"
+        )
+        typer.echo(
+            f"净值层 max|Δequity| {npv['max_abs_equity_diff']:.6f}  max|Δcash| "
+            f"{npv['max_abs_cash_diff']:.6f}  首差日 {npv['first_diff_date'] or '无'}"
+        )
+        typer.echo(
+            f"期末权益 sim {result['sim']['final_equity']:.2f} / bt {result['bt']['final_equity']:.2f}"
+        )
+        typer.echo(f"判定：{result['status']}（{labels.get(result['status'], result['status'])}）")
+        typer.echo(f"报告：{result['report_path']}")
+        for note in (result["notes"] or [])[:5]:
+            typer.echo(f"  · {note}")
+    if result["status"] == "fail":
+        raise typer.Exit(code=1)
+
+
+
 
 
 @bt_app.command("pbo")

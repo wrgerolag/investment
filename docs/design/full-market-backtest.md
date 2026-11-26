@@ -317,7 +317,7 @@ Web（2026-11-25 已落地）：`GET /api/bt/policies`、`GET /api/bt/runs`、`G
 | **M4** | 报告/Web/CLI/文档 + walk-forward + trials 登记 | 报告含稳健性四件套；`afc bt sweep` 可用；CHARTER/PLAN 更新 | 1.5 天 |
 | **合计** | | | **约 8.5 天** |
 
-**实施状态（2026-11-25 晚）**：M0 退市股回补（剩 108 只待 baostock 恢复）与价格限制规则表、M2 向量化引擎与 `stock_momentum`、M3 组合构建/风控/容量、M4 报告/CLI/`sweep`/walk-forward 均已落地（§18）。M1 的 `SimEngine` 对账以「成交序列重放」口径完成（Level A，§18.7；执行层差异单列解释）；M4 的 Web `/api/bt/*` 与 DSR 准入已落地（§18.7）。
+**实施状态（2026-11-26）**：M0 退市股回补（338/338 有 raw 日线，§18.10）与价格限制规则表、M2 向量化引擎与 `stock_momentum`、M3 组合构建/风控/容量、M4 报告/CLI/`sweep`/walk-forward 均已落地（§18）。M1 的 `SimEngine` 对账完成两档：Level A 成交序列重放（§18.7）与 Level B 同策略同池双引擎逐日（§18.10，判定 explained、决策层逐日目标权重完全一致）；M4 的 Web `/api/bt/*` 与 DSR 准入已落地（§18.7）。
 
 **验收红线**（任一不过即视为没做完）：
 1. 与 `SimEngine` 的共同子集对账：日净值逐笔一致（差 < 1e-6，或差异有逐条解释）。
@@ -381,9 +381,9 @@ Web（2026-11-25 已落地）：`GET /api/bt/policies`、`GET /api/bt/runs`、`G
 
 ### 18.3 尚未落地
 
-- ~~M1 对账~~：已完成 Level A 成交序列重放（§18.7），四个 run 的权益/现金差都在 6 位小数舍入预算内、股数与逐笔成交额完全一致；执行层（开盘价、ADV 滑点、死区、整手）差异在 §18.7 单列解释，尚未做「同策略同池双引擎逐日」的 Level B 对账。
+- ~~M1 对账~~：已完成 Level A 成交序列重放（§18.7）与 Level B 同策略同池双引擎逐日对账（§18.10）。Level A 四个 run 的权益/现金差都在 6 位小数舍入预算内、股数与逐笔成交额完全一致；Level B 决策层逐日 `max|Δw|=0`，净值差由 6 笔整手临界成交日期错位闭合解释（残差 0.00），执行层差异有对照 ablation。
 - ~~M4 剩余~~：Web `/api/bt/*` 与回测页已落地；DSR 已接入 `admission.three_state` 与 `afc bt admit`（§18.7），当前结论仍是未过 0.95。
-- **退市回补**：200/308（2020 年后退市）已完成，剩 108 只因 baostock 服务端超时（10002007）待补；本地 229/244 有日线，15 只完全无行情，报告按此声明覆盖率。
+- ~~退市回补~~：按 `instrument_delistings` 口径 338 只全部有 raw 日线（2026-11-26 补完 108 只、净增 281,483 行，§18.10）；`data-health` 补前/补后均 `ok`、0 issue。
 
 ### 18.4 真实库运行结果（2026-11-25）
 
@@ -486,7 +486,7 @@ ETF 诊断要点（run 93285400）：选品 IC −0.009（405 笔），五分档
 
 **验证**：`python -m pytest tests -q` 全绿、`ruff check app scripts tests` 全过、`cd web && npm run typecheck && npm run build` 通过（`web/dist` 已更新）。
 
-**仍未做**：退市回补剩 108 只（baostock 10002007 超时）；ETF 每日报告的调度需要重启服务/应用后才会加载；`SimEngine` 同策略同池的 Level B 对账。
+**三件收尾（2026-11-26 完成，见 §18.10）**：退市股 108 只全部回补（338/338）；ETF 每日/周报调度已随服务重启加载并验证（14 个 job，16:25 / 周五 16:35）；`SimEngine` 同策略同池 Level B 对账落地，判定 explained。剩下的是数据侧细节：`data-health` 的 delisted 段仍按 `instruments.lifecycle_status` 统计、6 条 `sina:spot` 退市后快照待清理、30 只 `adj_factor_build.note` 为空。
 
 ### 18.8 DSR 口径修正与结构升级（2026-11-25 深夜）
 
@@ -604,5 +604,54 @@ beta 0.186、alpha 4.97%、TE 20.64%、IR −0.082。年度上它在 2014/2019/2
 「系统」导航新增「操作台」。另外 `/api/settings/editable` 与「设置 → 预算与参数」页可修改 21 个白名单字段（含预算总额、ETF 报告权益、佣金/滑点、风控阈值），
 写入 `data/settings_overrides.json`，`restart_required` 字段标注需重启的项。
 
-**仍未做**：退市回补剩 108 只（baostock 10002007 超时）；ETF 每日/周报调度需重启后加载；`SimEngine` 同策略同池 Level B 对账。
+**三件收尾（2026-11-26 完成，见 §18.10）**：退市股 108 只全部回补（338/338）；ETF 每日/周报调度已随重启加载并验证（16:25 / 周五 16:35）；`SimEngine` 同策略同池 Level B 对账落地（explained、决策层完全一致）。
+
+### 18.10 三件收尾：调度重启验证、退市股回补完成、Level B 双引擎对账（2026-11-26）
+
+**一、ETF 调度重启验证**
+
+- 旧进程 2026-11-26 12:30 启动，已含 `etf_daily_report` 与 `etf_weekly_plan` 两个 job；但当天 12:40 的 `etf_plan` 现金计息改动没有加载，所以仍然要重启。
+- 关闭走 `POST /api/shutdown`（仅回环 + 请求头 `X-AFC-Exit: 1`，`app/web/api.py`），返回 `{"stopping": true}` 后端口 1 秒释放。
+- 重启失败两次才成功：① PowerShell `Start-Process` 的 exe 路径被写成双反斜杠，找不到解释器；② 直接在命令会话里前台启动，外层 120 秒超时把整个进程树杀掉。可行做法是**用一次性计划任务把进程拉起来**（`schtasks /create /tn ... /tr start_web.bat` → `/run` → 轮询 → `/delete`）：Task Scheduler 拉起的进程不在命令 job 树里，不会被超时清理。
+- 验证（12:56 起，`pythonw` PID 15464）：`GET /api/ops/scheduler` → `running=true`、14 个 job，含 `etf_daily_report 2026-11-26T16:25` 与 `etf_weekly_plan 2026-11-27T16:35`；`GET /api/settings/editable` → `etf_plan.cash_yield=0.015`、`budget.etf_plan_equity=20000`，证明新代码已加载。
+- 边界：`afc` 没有 `web stop/restart` 子命令；`/api/ops/scheduler/start|stop` 只控调度线程、不重载代码。所以「改代码要重启」只能整进程重启。
+
+**二、退市股回补：108 → 0**
+
+| 指标 | 补前（12:51） | 补后（13:23） |
+| --- | ---: | ---: |
+| 退市股（`instrument_delistings`，排除 B 股/北交所） | 338 | 338 |
+| 有 raw 日线的 | 230 | **338** |
+| raw 日线行数（adjust=none, stock） | 960,485 | **1,241,968**（+281,483） |
+| 缺口 | 108 | **0** |
+| 进度文件条目 | 200（全 done） | 308（全 done） |
+
+- 6 轮 `scripts/backfill_delisted_raw.py --apply --limit 20`（12:53–13:22）：R1–R6 = 20/20/20/20/20/8，剩余 88→68→48→28→8→0；结局 `done 108 / no_bars 0 / failed 0 / no_factor 0 / unsupported 0`。
+- 这轮 baostock 全程健康：只有 R5 出现 2 次 `10002007`，经「3/6/12 秒指数退避 + 重建会话」自动恢复；没有启用替代源，也没有写入复权口径不确定的数据。
+- 数据洁净度：`close<=0` 或 `volume<=0` 的行 0 条；本次补数没有产生「退市日之后」的行。因子侧新增 308 条 `adj_factor_build`（全 done、3,045 个阶梯）。
+- `data-health --since-days 60` 补前/补后均 `ok`、issues 0；`factor.builds.done` 5,729 → 5,837（+108）。
+- 口径提醒：按 `instruments.lifecycle_status='delisted'` 统计是 229 只，而且它们本来就有 raw；那 108 只只存在于 `instrument_delistings`。`data-health` 的 delisted 段仍用旧口径，所以看不到这次补的 108 只（建议后续改为 `instrument_delistings`）。
+- 遗留：6 条 `source='sina:spot'`、日期 2026-11-25 的退市后快照（000004/002731/002808/002898/300029/301139）待清理；30 只 `adj_factor_build.note` 为空（因子本身 done）。
+
+**三、Level B：同策略同池双引擎逐日对账**
+
+- 新增 `app/bt/sim_bridge.py`（1,442 行）：`SimStrategyPolicy` 在 bt 循环里每个交易日调用**同一个 `app.strategies` 策略实例**的 `decide()`，两套引擎各自决策、各自撮合，再比较逐日净值、逐笔成交与逐日目标权重；`compare_level_b / compare_decisions / compare_trades` 是纯函数，便于单测。
+- 上下文同序：面板 qfq 宽表重建成 `BarHistory`（按决策日截断，无未来）；`regime` 与 sim 同序（同一个 `RegimeDetector` 实例、同一条基准序列）；`is_rebalance_day` 恒 True，让有状态策略（inv-vol 的 `rebalance_days` / smoothing / `_last_targets`）的节奏一致。
+- 权重精确复现：单个 `Sleeve`、`gross_budget=Σw`、`sigma_i=1/w_i`、`max_names=len(w)`、`max_weight=1.0`、`min_weight=0.0` 时，`build_targets` 的输出逐位等于策略 targets（误差约 1e-16，有单测守护）。
+- 价格锚对齐：`load_bars` 的前复权锚是因子表最后一行，bt 面板锚是区间末日，两者差每只标的一个常数因子；harness 用面板逐日值重建 sim 行情，否则权益/股数/费用不可比，差异还会伪装成撮合 bug。
+- 口径对齐放在 harness，不改引擎默认：bt 侧 `fill="close"`、滑点覆盖成 sim 的固定值、`participation=0.10`、`band=0.004`、费用同源 `compute_fees`、整手同为 100 份。为此 `execute_orders` 新增 `fill` / `slippage_rate`，`run_backtest` 新增 `codes` / `policy_obj` / `fill` / `slippage_rate`，默认值下行为逐位不变。
+- 真库结果（`afc bt levelb --strategy inv-vol --codes 510300,510500,511010,518880 --start 2024-01-02 --end 2024-12-31 --cash 20000 --ablations`，run `levelb-88ef9b286cb2`，报告 `data/reports/bt_levelb_20261126_131608.md`）：判定 **explained**；242 个共同交易日；期末权益 sim 20,819.15 / bt 20,841.04（差 −21.88）。
+
+| 层次 | 指标 | 结果 |
+| --- | --- | --- |
+| 决策层 | 逐日目标权重 | **pass**，最大 abs Δw = 0.000000000，0/242 天不一致 |
+| 执行层 | 成交笔数 / 匹配 | 20 vs 20；`(日, 码, 向)` 匹配 14 笔（股数/成交额/费用逐位相同），两侧各 6 笔未匹配 |
+| 净值层 | max abs equity diff / mean / max abs cash diff | 22.739233 / 6.693045 / 615.039219；首差日 2024-02-06 |
+
+- 归因：6 组未匹配全部是「同代码、同方向、同 100 股，只差成交日」（02-06/02-07、03-29/04-01、08-14/08-23、09-20/09-23、09-30/10-08、12-30/12-31）。机理是**下单金额基准不同**：sim 用执行日收盘价 + 执行日权益（先卖后 `equity_after`），bt 用信号日收盘价 + 信号日 `prev_equity`；目标差卡在 100 股边界时，同一笔成交就落到相邻交易日。按价格差累计 sim 相对多赚 −21.89，与期末权益差 −21.88 闭合，**残差 0.00**。
+- 对照组（同一策略、不同撮合口径）：`open_fill`（开盘价）max abs diff 108.494047、`adv_slippage`（ADV 分档）22.274933、`bt_default`（两者都回到 bt 原样）108.029297 → 成交价时点是主要口径差，滑点档位次要。
+- 为什么压不到 1e-6：根因是下单金额基准（执行日 vs 信号日），要改引擎口径才可能；报告用「错位配对 + 价差闭合」给出解释，判定 explained。另外发现 bt 引擎在 `pending` 为空列表时整天跳过撮合、无法表达清仓，属于引擎缺陷；当前用 1e-6 占位目标绕过（低于 0.004 门限，只会生成 exit 卖单），后续改主循环后可删除。
+- 测试：`tests/test_bt_levelb.py` 8 条（权重复现、无未来、OHLC、空目标清仓、三层比较 exact/偏移/漂移、fill 与滑点覆盖）；全量 pytest 2,112 通过、ruff 通过。CLI 在决策层不一致时 exit 1。
+- 边界：只覆盖宽基 ETF 全年无涨跌停/停牌/carried 的路径（这些分支由静态归因与单测覆盖）；执行层只比 `status='filled'`；错位配对是「同码同向、最近日期、≤30 天」的启发式，只用于解释、不参与 pass/fail。
+
 

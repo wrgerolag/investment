@@ -29,6 +29,16 @@ done / no_bars / no_factor 会跳过；failed 下次重试。
     python scripts/backfill_delisted_raw.py --limit 5
     python scripts/backfill_delisted_raw.py --apply
     python scripts/backfill_delisted_raw.py --codes 000005,000023 --apply
+    python scripts/backfill_delisted_raw.py --limit 20 --apply
+    python scripts/backfill_delisted_raw.py --retry-failed --apply
+
+重试策略
+--------
+单只最多 1 次首试 + 3 次重试，退避 3/6/12 秒；命中超时类错误
+（10002007 等）先重建 baostock 会话再重试，避免半死会话返回空结果、
+把「其实有数据」的代码永久记成 no_bars。连续失败达到
+--max-consecutive-failures（默认 5）就判定数据源不可用并提前退出。
+失败也会写进进度文件（status=failed），--retry-failed 只重跑这些项。
 """
 
 from __future__ import annotations
@@ -63,16 +73,37 @@ AUDIT_DIR = ROOT / "data" / "audit"
 CONFLICT = ["asset_type", "code", "trade_date", "adjust"]
 FINAL_STATUSES = {"done", "no_bars", "no_factor", "unsupported"}
 SOURCE = "baostock:delisted"
-MAX_ATTEMPTS = 3
+# 1 次首试 + 3 次重试；退避 3/6/12 秒。
+MAX_ATTEMPTS = 4
+BACKOFF_SECONDS = (3, 6, 12)
+# 触发「重建 baostock 会话」的错误特征。10002007 是服务端超时，出过之后会话
+# 常常半死：继续 query 会返回空结果，不重建就会把「有数据」误判成 no_bars。
+SESSION_REBUILD_HINTS = (
+    "10002007",
+    "10001001",
+    "10004002",
+    "10004006",
+    "timeout",
+    "timed out",
+    "timed-out",
+    "socket",
+    "connection",
+    "brokenpipe",
+    "remote disconnected",
+    "incompleteread",
+)
+DEFAULT_SOCKET_TIMEOUT = 60
 # baostock 用裸 socket，卡死时没有任何超时（2026-11-25 曾停在 200/308 四小时）；
 # 全局默认 60 秒让单只失败后进入重试而不是永久挂起。
-socket.setdefaulttimeout(60)
+socket.setdefaulttimeout(DEFAULT_SOCKET_TIMEOUT)
 
 CANDIDATES_SQL = """
 SELECT d.code, d.delist_date, i.list_date
 FROM instrument_delistings d
 LEFT JOIN instruments i ON i.code = d.code AND i.asset_type = 'stock'
 WHERE d.code NOT LIKE '2%' AND d.code NOT LIKE '9%'
+  -- B 股（200xxx/900xxx）与北交所（4xxxxx/8xxxxx）整体不补
+  AND d.code NOT LIKE '4%' AND d.code NOT LIKE '8%'
   AND (
       -- 从未补过不复权行（214 只有 qfq、124 只完全无行情）
       NOT EXISTS (
@@ -159,6 +190,47 @@ def steps_series(steps: list[tuple[date, Any]]) -> pd.Series:
     return pd.Series(data).sort_index()
 
 
+def backoff_for(attempt: int) -> float:
+    """第 attempt 次失败后的等待秒数（3/6/12）。"""
+    index = min(max(attempt, 1), len(BACKOFF_SECONDS)) - 1
+    return float(BACKOFF_SECONDS[index])
+
+
+def fingerprint(message: str) -> str:
+    """把错误信息压成稳定指纹，用于错误分布统计。"""
+    for code in ("10002007", "10004011", "10001001", "10004002", "10004006"):
+        if code in message:
+            return code
+    lowered = message.lower()
+    for hint in ("timeout", "timed out", "socket", "connection", "brokenpipe", "incompleteread"):
+        if hint in lowered:
+            return f"network:{hint.replace(' ', '_')}"
+    head, _, _ = message.partition(":")
+    return (head or "unknown")[:60]
+
+
+def note_failure(errors: dict[str, int], message: str) -> None:
+    """累计错误指纹。"""
+    key = fingerprint(message)
+    errors[key] = errors.get(key, 0) + 1
+
+
+def needs_session_rebuild(message: str) -> bool:
+    lowered = message.lower()
+    return any(hint in lowered for hint in SESSION_REBUILD_HINTS)
+
+
+def rebuild_session(source: BaostockSource, *, why: str) -> None:
+    """登出再登录，丢掉可能已半死的 baostock socket 会话。"""
+    logger.warning(f"重建 baostock 会话（原因：{why[:120]}）")
+    try:
+        source.logout()
+    except Exception as exc:  # noqa: BLE001 - 登出失败也要继续尝试重新登录
+        logger.debug(f"登出异常（忽略）：{exc}")
+    time.sleep(1.0)
+    source.login()
+
+
 def process_code(
     source: BaostockSource,
     engine: Any,
@@ -221,8 +293,23 @@ def main() -> int:
     parser.add_argument("--limit", type=int, default=0, help="最多处理多少只（0=全部）")
     parser.add_argument("--apply", action="store_true", help="真正写库；默认只统计")
     parser.add_argument("--retry", action="store_true", help="重试失败与历史结论")
+    parser.add_argument("--retry-failed", action="store_true", help="只重跑进度文件里 status=failed 的代码")
+    parser.add_argument(
+        "--socket-timeout",
+        type=int,
+        default=DEFAULT_SOCKET_TIMEOUT,
+        help=f"baostock 裸 socket 超时秒数（默认 {DEFAULT_SOCKET_TIMEOUT}）",
+    )
+    parser.add_argument(
+        "--max-consecutive-failures",
+        type=int,
+        default=5,
+        help="连续多少只失败就判定数据源不可用并提前停止（0=不停）",
+    )
+    parser.add_argument("--sleep", type=float, default=0.0, help="每只之间额外等待秒数")
     parser.add_argument("--log-every", type=int, default=10)
     args = parser.parse_args()
+    socket.setdefaulttimeout(max(1, args.socket_timeout))
 
     settings = load_settings(args.config)
     engine = get_engine(settings)
@@ -241,6 +328,10 @@ def main() -> int:
             skipped += 1
             continue
         todo.append({"code": code, "list_date": as_date(row["list_date"]), "delist_date": as_date(row["delist_date"])})
+    if args.retry_failed:
+        failed_codes = {code for code, prev in progress.items() if (prev or {}).get("status") == "failed"}
+        todo = [item for item in todo if item["code"] in failed_codes]
+        logger.info(f"--retry-failed：进度里 failed {len(failed_codes)} 只，其中仍在候选内 {len(todo)} 只")
     if args.limit:
         todo = todo[: args.limit]
 
@@ -251,6 +342,10 @@ def main() -> int:
     source = BaostockSource()
     started = time.time()
     counts: dict[str, int] = {}
+    errors: dict[str, int] = {}
+    consecutive_failures = 0
+    aborted: str | None = None
+    session_dirty = False
     try:
         source.login()
         for i, item in enumerate(todo, 1):
@@ -262,8 +357,16 @@ def main() -> int:
                         source, engine, code, item["list_date"], item["delist_date"], apply=args.apply
                     )
                     result["attempts"] = attempt
+                    session_dirty = False
                     break
                 except NoDataError as exc:
+                    if session_dirty and attempt < MAX_ATTEMPTS:
+                        # 会话刚出过超时/断连：这时的空结果多半是会话坏了，不是「真没数据」。
+                        # 重建会话再问一次，避免把可补的代码永久记成 no_bars。
+                        rebuild_session(source, why=f"{code} NoDataError 但会话可疑")
+                        session_dirty = False
+                        time.sleep(backoff_for(attempt))
+                        continue
                     # 源明确说「没有这只标的的历史」（B 股、早期代码）：终态，不重试。
                     result = {"status": "no_bars", "error": f"NoDataError: {exc}"[:200], "attempts": attempt}
                     break
@@ -273,26 +376,47 @@ def main() -> int:
                         result = {"status": "unsupported", "error": message[:200], "attempts": attempt}
                         break
                     result = {"status": "failed", "error": f"SourceError: {message}"[:200], "attempts": attempt}
-                    logger.warning(f"{code} 第 {attempt} 次失败：{result['error'][:160]}")
+                    session_dirty = True
+                    note_failure(errors, message)
+                    logger.warning(f"{code} 第 {attempt}/{MAX_ATTEMPTS} 次失败：{result['error'][:160]}")
                     if attempt < MAX_ATTEMPTS:
-                        time.sleep(2 * attempt)
+                        if needs_session_rebuild(message):
+                            rebuild_session(source, why=message)
+                        time.sleep(backoff_for(attempt))
                 except Exception as exc:  # noqa: BLE001 - 单只失败不中断
-                    result = {"status": "failed", "error": f"{type(exc).__name__}: {exc}"[:200], "attempts": attempt}
-                    logger.warning(f"{code} 第 {attempt} 次失败：{result['error'][:160]}")
+                    message = f"{type(exc).__name__}: {exc}"
+                    result = {"status": "failed", "error": message[:200], "attempts": attempt}
+                    session_dirty = True
+                    note_failure(errors, message)
+                    logger.warning(f"{code} 第 {attempt}/{MAX_ATTEMPTS} 次失败：{result['error'][:160]}")
                     if attempt < MAX_ATTEMPTS:
-                        time.sleep(2 * attempt)
+                        if needs_session_rebuild(message):
+                            rebuild_session(source, why=message)
+                        time.sleep(backoff_for(attempt))
             result["at"] = datetime.now().isoformat(timespec="seconds")
-            if args.apply and result.get("status") != "failed":
-                progress[code] = result
             status = result.get("status", "failed")
             counts[status] = counts.get(status, 0) + 1
+            # failed 也落盘：进度里能看到失败原因，--retry-failed 也才抓得到；
+            # failed 不在 FINAL_STATUSES 里，默认下一轮仍然会重试。
+            if args.apply:
+                progress[code] = result
+            consecutive_failures = consecutive_failures + 1 if status == "failed" else 0
             if i % max(1, args.log_every) == 0 or i == len(todo):
                 elapsed = time.time() - started
                 rate = i / elapsed if elapsed else 0
-                logger.info(f"[{i}/{len(todo)}] {code} {status} rows={result.get('rows', 0)} steps={result.get('factor_steps', 0)} | {counts} | {rate:.2f}/s")
-
-            if args.apply and i % 5 == 0:
+                logger.info(
+                    f"[{i}/{len(todo)}] {code} {status} rows={result.get('rows', 0)}"
+                    f" steps={result.get('factor_steps', 0)} | {counts} | {rate:.2f}/s"
+                )
+            if args.apply:
+                # 每只都落盘：进程被杀最多丢当前这一只。
                 save_progress(progress)
+            if args.max_consecutive_failures and consecutive_failures >= args.max_consecutive_failures:
+                aborted = f"连续 {consecutive_failures} 只失败（疑似数据源整体不可用），提前停止"
+                logger.error(aborted)
+                break
+            if args.sleep:
+                time.sleep(args.sleep)
     finally:
         source.logout()
         if args.apply:
@@ -304,6 +428,9 @@ def main() -> int:
         "candidates": len(candidates),
         "processed": len(todo),
         "counts": counts,
+        "errors": errors,
+        "aborted": aborted,
+        "socket_timeout": args.socket_timeout,
         "elapsed_seconds": round(time.time() - started, 1),
     }
     AUDIT_DIR.mkdir(parents=True, exist_ok=True)
