@@ -579,7 +579,17 @@ beta 0.186、alpha 4.97%、TE 20.64%、IR −0.082。年度上它在 2014/2019/2
   整手不足或现金不足时，`EtfAction.fallback` 带 `{code,name,amount,min_amount,note}`，报告在「未执行」下方打印
   「场外替代：001512 … 申购约 8,000 元（10 元起，T+1 按净值确认，不能用场内条件单）」，同一句写进 `trade_plan.reasons_json`。
   国债 ETF 没有联接基金，用同久期的场外国债指数基金替代，属于同类替代；场外份额不能挂场内条件单，「条件单」只对场内部分成立。
-  `tests/test_etf_plan.py` 15 条（新增 1 万权益下 511010 被整手挡住并给出 001512 的行）。
+  `tests/test_etf_plan.py` 16 条（防御腿按现金计息、黄金仍给场外替代各 1 条）。
+- **防御腿整手买不起时按余额宝/货币基金计息**（2026-11-26 补）：`DEFENSIVE_CODES`（511010/511260/511360/511090/511520）
+  整手装不下时不再推场外债基，`blocked` 里写「按余额宝/货币基金现金计息（参考年化 X%）」；`EtfPlanReport.cash_parking`
+  记录闲置现金、参考年化、每日/每月估算与 `blocked_defensive`，报告正文和日报/周报 md 摘要各打印一行
+  「闲置现金 X 元按余额宝/货币基金计息（参考年化 1.50%，每天约 Y 元）」。年化 `etf_plan.cash_yield`（默认 1.5%，
+  「设置 → 预算与参数」可改）**只用于报告估算，不进入回测**：回测没有计这笔利息，实盘会略高于回测。黄金等非防御标的仍给场外替代。
+- **标题摘要带场外替代**：`EtfPlanReport.headline` 追加「场外替代 N 笔（约 X 元）」；无场内买卖时用
+  「今日无场内操作：…」；完全无动作但有闲置现金时用「今日无操作，闲置现金按余额宝/货币基金计息」。
+  日报/周报 md 的 `> {headline}`、命令行尾行与 `to_dict()` 共用同一份 headline。
+- **报告可指定决策日**：`job_etf_daily_report` / `job_etf_weekly_plan` 新增可选 `as_of=`（用于补生成历史报告），
+  调度调用不传、仍按当天；行情未入库时补跑必须显式传日期，否则报「ETF 面板最新只到 …，落后决策日 …」。
 
 **周报调度**：`app/scheduler/jobs.py::job_etf_weekly_plan`（周五 16:35，id `etf_weekly_plan`）→ `build_etf_plan` →
 有买卖时 `save_etf_plan` → 写 `data/reports/etf_weekly_<YYYYMMDD>.md`（含 `render_report` 文本与 I 账户快照 `sim_equity` 最新行）；

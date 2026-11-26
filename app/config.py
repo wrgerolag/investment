@@ -686,6 +686,8 @@ class EtfPlanSettings(BaseModel):
     stop_atr_multiple: float = Field(default=1.5, gt=0.0, le=10.0)
     #: 生成报告后是否默认写入 trade_plan(kind='etf')。
     auto_save: bool = False
+    #: 余额宝/货币基金的参考年化（只用于报告估算，不进入回测）。
+    cash_yield: float = Field(default=0.015, ge=0.0, le=0.2)
 
 class SimAccountConfig(BaseModel):
     """一个策略模拟仓的配置。"""

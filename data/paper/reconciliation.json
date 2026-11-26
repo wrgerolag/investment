@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-11-25T19:33:00",
+  "generated_at": "2026-11-26T12:33:37",
   "paper_start": "2026-11-18",
   "n_dates": 6,
-  "n_records": 34,
+  "n_records": 40,
   "summary": {
     "1": {
       "orders": {
@@ -19,16 +19,16 @@
         ]
       },
       "accounts": {
-        "right": 5,
-        "wrong": 23,
-        "pending": 6,
-        "hit_rate": 0.1786,
+        "right": 7,
+        "wrong": 26,
+        "pending": 7,
+        "hit_rate": 0.2121,
         "wilson95": [
-          0.0788,
-          0.3559
+          0.1068,
+          0.3775
         ]
       },
-      "backfilled_records": 19,
+      "backfilled_records": 25,
       "trading_day_basis": true
     },
     "5": {
@@ -46,15 +46,15 @@
       },
       "accounts": {
         "right": 0,
-        "wrong": 5,
-        "pending": 29,
+        "wrong": 6,
+        "pending": 34,
         "hit_rate": 0.0,
         "wilson95": [
           0.0,
-          0.4345
+          0.3903
         ]
       },
-      "backfilled_records": 19,
+      "backfilled_records": 25,
       "trading_day_basis": true
     },
     "20": {
@@ -73,14 +73,14 @@
       "accounts": {
         "right": 0,
         "wrong": 0,
-        "pending": 34,
+        "pending": 40,
         "hit_rate": null,
         "wilson95": [
           0.0,
           1.0
         ]
       },
-      "backfilled_records": 19,
+      "backfilled_records": 25,
       "trading_day_basis": true
     }
   },
@@ -1056,6 +1056,168 @@
       "forward_return": null,
       "judgement": "pending",
       "backfilled": false
+    },
+    {
+      "account_id": "I-etf-plan",
+      "trade_date": "2026-11-18",
+      "horizon": 1,
+      "kind": "account",
+      "forward_return": -0.002074,
+      "judgement": "wrong",
+      "backfilled": true
+    },
+    {
+      "account_id": "I-etf-plan",
+      "trade_date": "2026-11-18",
+      "horizon": 5,
+      "kind": "account",
+      "forward_return": -0.013308,
+      "judgement": "wrong",
+      "backfilled": true
+    },
+    {
+      "account_id": "I-etf-plan",
+      "trade_date": "2026-11-18",
+      "horizon": 20,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": true
+    },
+    {
+      "account_id": "I-etf-plan",
+      "trade_date": "2026-11-19",
+      "horizon": 1,
+      "kind": "account",
+      "forward_return": -0.008405,
+      "judgement": "wrong",
+      "backfilled": true
+    },
+    {
+      "account_id": "I-etf-plan",
+      "trade_date": "2026-11-19",
+      "horizon": 5,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": true
+    },
+    {
+      "account_id": "I-etf-plan",
+      "trade_date": "2026-11-19",
+      "horizon": 20,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": true
+    },
+    {
+      "account_id": "I-etf-plan",
+      "trade_date": "2026-11-20",
+      "horizon": 1,
+      "kind": "account",
+      "forward_return": 0.002877,
+      "judgement": "right",
+      "backfilled": true
+    },
+    {
+      "account_id": "I-etf-plan",
+      "trade_date": "2026-11-20",
+      "horizon": 5,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": true
+    },
+    {
+      "account_id": "I-etf-plan",
+      "trade_date": "2026-11-20",
+      "horizon": 20,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": true
+    },
+    {
+      "account_id": "I-etf-plan",
+      "trade_date": "2026-11-23",
+      "horizon": 1,
+      "kind": "account",
+      "forward_return": 6.1e-05,
+      "judgement": "right",
+      "backfilled": true
+    },
+    {
+      "account_id": "I-etf-plan",
+      "trade_date": "2026-11-23",
+      "horizon": 5,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": true
+    },
+    {
+      "account_id": "I-etf-plan",
+      "trade_date": "2026-11-23",
+      "horizon": 20,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": true
+    },
+    {
+      "account_id": "I-etf-plan",
+      "trade_date": "2026-11-24",
+      "horizon": 1,
+      "kind": "account",
+      "forward_return": -0.005798,
+      "judgement": "wrong",
+      "backfilled": true
+    },
+    {
+      "account_id": "I-etf-plan",
+      "trade_date": "2026-11-24",
+      "horizon": 5,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": true
+    },
+    {
+      "account_id": "I-etf-plan",
+      "trade_date": "2026-11-24",
+      "horizon": 20,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": true
+    },
+    {
+      "account_id": "I-etf-plan",
+      "trade_date": "2026-11-25",
+      "horizon": 1,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": true
+    },
+    {
+      "account_id": "I-etf-plan",
+      "trade_date": "2026-11-25",
+      "horizon": 5,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": true
+    },
+    {
+      "account_id": "I-etf-plan",
+      "trade_date": "2026-11-25",
+      "horizon": 20,
+      "kind": "account",
+      "forward_return": null,
+      "judgement": "pending",
+      "backfilled": true
     },
     {
       "account_id": "S-pool-stock",

@@ -659,7 +659,9 @@ def job_trade_plan(settings: AppSettings) -> dict[str, Any] | None:
     return _guarded("交易计划", run)
 
 
-def job_etf_daily_report(settings: AppSettings) -> dict[str, Any] | None:
+def job_etf_daily_report(
+    settings: AppSettings, *, as_of: date | None = None
+) -> dict[str, Any] | None:
     """16:25 生成 ETF 每日操作报告（空仓/非调仓日也出，明确写“今日无操作”）。
 
     用户要求每天都能照着报告挂条件单，所以报告**每天必出**：
@@ -667,8 +669,9 @@ def job_etf_daily_report(settings: AppSettings) -> dict[str, Any] | None:
     """
 
     def run() -> dict[str, Any]:
-        if not is_trading_day(settings):
-            logger.info("今天不是交易日，跳过 ETF 每日报告")
+        day = as_of or date.today()
+        if not is_trading_day(settings, day):
+            logger.info(f"{day} 不是交易日，跳过 ETF 每日报告")
             return {"skipped": "非交易日"}
         from app.analysis.etf_plan import (
             build_etf_plan,
@@ -678,7 +681,10 @@ def job_etf_daily_report(settings: AppSettings) -> dict[str, Any] | None:
 
         try:
             report = build_etf_plan(
-                settings, daily=True, equity=settings.budget.effective_etf_equity
+                settings,
+                as_of=as_of,
+                daily=True,
+                equity=settings.budget.effective_etf_equity,
             )
         except ValueError as exc:
             logger.warning(f"[ETF 日报] 未生成：{exc}")
@@ -698,6 +704,8 @@ def job_etf_daily_report(settings: AppSettings) -> dict[str, Any] | None:
             "rebalance_day": report.rebalance_day,
             "next_rebalance": report.next_rebalance.isoformat() if report.next_rebalance else None,
             "actions": len(report.buys) + len(report.sells),
+            "fallback_amount": round(report.fallback_amount, 2),
+            "cash_parking": report.cash_parking,
             "saved": saved,
             "path": str(path),
         }
@@ -705,7 +713,9 @@ def job_etf_daily_report(settings: AppSettings) -> dict[str, Any] | None:
     return _guarded("ETF 每日报告", run)
 
 
-def job_etf_weekly_plan(settings: AppSettings) -> dict[str, Any] | None:
+def job_etf_weekly_plan(
+    settings: AppSettings, *, as_of: date | None = None
+) -> dict[str, Any] | None:
     """周五 16:35 生成下周 ETF 条件单周报，并把这份计划落库给模拟仓跟单。
 
     每日报告回答「今天挂什么单」，周报回答「这周的目标组合长什么样、
@@ -714,8 +724,9 @@ def job_etf_weekly_plan(settings: AppSettings) -> dict[str, Any] | None:
     """
 
     def run() -> dict[str, Any]:
-        if not is_trading_day(settings):
-            logger.info("今天不是交易日，跳过 ETF 周报")
+        day = as_of or date.today()
+        if not is_trading_day(settings, day):
+            logger.info(f"{day} 不是交易日，跳过 ETF 周报")
             return {"skipped": "非交易日"}
         from pathlib import Path
 
@@ -723,7 +734,7 @@ def job_etf_weekly_plan(settings: AppSettings) -> dict[str, Any] | None:
 
         try:
             report = build_etf_plan(
-                settings, equity=settings.budget.effective_etf_equity
+                settings, as_of=as_of, equity=settings.budget.effective_etf_equity
             )
         except ValueError as exc:
             logger.warning(f"[ETF 周报] 未生成：{exc}")
@@ -738,9 +749,14 @@ def job_etf_weekly_plan(settings: AppSettings) -> dict[str, Any] | None:
             f"# ETF 条件单周报 · {report.as_of.isoformat()}",
             "",
             f"> {report.headline}",
-            "",
-            "~~~text",
         ]
+        if report.cash_parking:
+            cp = report.cash_parking
+            lines.append(
+                f"> 闲置现金 {cp['amount']:,.0f} 元按余额宝/货币基金计息"
+                f"（参考年化 {cp['annual_yield']:.2%}）"
+            )
+        lines += ["", "~~~text"]
         lines.extend(render_report(report))
         if snap is not None and snap["initial_cash"] > 0:
             capital_text = f"{snap['initial_cash']:,.0f} 元"

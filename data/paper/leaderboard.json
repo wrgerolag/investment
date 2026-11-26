@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-11-25T12:16:35",
+  "generated_at": "2026-11-26T12:33:37",
   "paper_start": "2026-11-18",
   "horizon": 5,
   "min_orders": 30,
   "wilson_lower_bar": 0.5,
-  "n_accounts": 6,
+  "n_accounts": 7,
   "n_ranked": 0,
   "pooled_orders": {
     "right": 0,
@@ -32,7 +32,7 @@
       "wilson_lower": null,
       "wilson_upper": null,
       "expectancy": null,
-      "account_judgement": "pending",
+      "account_judgement": "wrong",
       "verdict": "不建议晋级",
       "reasons": [
         "样本不足：已判定 0 笔 < 门槛 30 笔"
@@ -50,7 +50,7 @@
       "wilson_lower": null,
       "wilson_upper": null,
       "expectancy": null,
-      "account_judgement": "pending",
+      "account_judgement": "wrong",
       "verdict": "不建议晋级",
       "reasons": [
         "样本不足：已判定 0 笔 < 门槛 30 笔"
@@ -68,7 +68,7 @@
       "wilson_lower": null,
       "wilson_upper": null,
       "expectancy": null,
-      "account_judgement": "pending",
+      "account_judgement": "wrong",
       "verdict": "不建议晋级",
       "reasons": [
         "样本不足：已判定 0 笔 < 门槛 30 笔"
@@ -86,7 +86,7 @@
       "wilson_lower": null,
       "wilson_upper": null,
       "expectancy": null,
-      "account_judgement": "pending",
+      "account_judgement": "wrong",
       "verdict": "不建议晋级",
       "reasons": [
         "样本不足：已判定 0 笔 < 门槛 30 笔"
@@ -111,6 +111,24 @@
       ]
     },
     {
+      "account_id": "I-etf-plan",
+      "strategy": "etf-plan-follow",
+      "n_orders": 0,
+      "n_judged": 0,
+      "n_right": 0,
+      "n_pending": 0,
+      "n_no_data": 0,
+      "hit_rate": null,
+      "wilson_lower": null,
+      "wilson_upper": null,
+      "expectancy": null,
+      "account_judgement": "wrong",
+      "verdict": "不建议晋级",
+      "reasons": [
+        "样本不足：已判定 0 笔 < 门槛 30 笔"
+      ]
+    },
+    {
       "account_id": "S-pool-stock",
       "strategy": "dual-momentum",
       "n_orders": 0,
@@ -122,7 +140,7 @@
       "wilson_lower": null,
       "wilson_upper": null,
       "expectancy": null,
-      "account_judgement": "pending",
+      "account_judgement": "wrong",
       "verdict": "不建议晋级",
       "reasons": [
         "样本不足：已判定 0 笔 < 门槛 30 笔"

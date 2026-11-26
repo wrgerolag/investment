@@ -15,6 +15,7 @@ from app.analysis.etf_plan import (
     ModelState,
     build_actions,
     build_hold_actions,
+    cash_parking_summary,
     commit_state,
     render_report,
     resolve_daily_mode,
@@ -316,7 +317,7 @@ def test_daily_report_non_rebalance_keeps_holdings():
     assert "保护止损" in text
 
 
-def test_otc_fallback_suggests_feeder_when_lot_too_large():
+def test_defensive_leg_parks_cash_when_lot_too_large():
     actions = build_actions(
         as_of=AS_OF,
         targets=[_Target("511010", 0.8)],
@@ -333,9 +334,13 @@ def test_otc_fallback_suggests_feeder_when_lot_too_large():
     row = actions[0]
     assert row.action == "hold"
     assert "不足 1 手" in row.blocked
-    assert row.fallback is not None
-    assert row.fallback["code"] == "001512"
-    assert row.fallback["amount"] == pytest.approx(8_000.0)
+    assert "余额宝" in row.blocked
+    assert row.fallback is None
+    parking = cash_parking_summary(10_000.0, actions, 0.015)
+    assert parking is not None
+    assert parking["amount"] == pytest.approx(10_000.0)
+    assert parking["blocked_defensive"] == ["511010"]
+    assert parking["daily_income"] == pytest.approx(round(10_000.0 * 0.015 / 365.0, 2))
     report = EtfPlanReport(
         as_of=AS_OF,
         policy="etf_rotation_dynamic",
@@ -347,9 +352,48 @@ def test_otc_fallback_suggests_feeder_when_lot_too_large():
         k_target=1,
         universe_size=100,
         actions=actions,
+        cash_parking=parking,
     )
     text = "\n".join(render_report(report))
-    assert "场外替代" in text
-    assert "001512" in text
-    assert "10 元起" in text
+    assert "闲置现金" in text
+    assert "余额宝" in text
+    assert report.headline.startswith("今日无操作")
 
+
+def test_otc_fallback_kept_for_gold_when_lot_too_large():
+    actions = build_actions(
+        as_of=AS_OF,
+        targets=[_Target("518880", 0.2)],
+        holdings={},
+        prices={"518880": 7.169},
+        prev_prices={"518880": 7.17},
+        names={"518880": "黄金ETF"},
+        scores={"518880": 0.0},
+        atrs={"518880": 0.08},
+        adv20={"518880": 2e8},
+        equity=3_000.0,
+        cash=3_000.0,
+    )
+    row = actions[0]
+    assert row.action == "hold"
+    assert row.fallback is not None
+    assert row.fallback["code"] == "000216"
+    assert row.fallback["amount"] == pytest.approx(600.0)
+    report = EtfPlanReport(
+        as_of=AS_OF,
+        policy="etf_rotation_dynamic",
+        equity=3_000.0,
+        cash=3_000.0,
+        gate="0.0",
+        regime="bear",
+        gross=0.2,
+        k_target=1,
+        universe_size=100,
+        actions=actions,
+    )
+    assert "场外替代 1 笔" in report.headline
+    assert "600" in report.headline
+    text = "\n".join(render_report(report))
+    assert "场外替代" in text
+    assert "000216" in text
+    assert "10 元起" in text

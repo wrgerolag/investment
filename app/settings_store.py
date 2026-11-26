@@ -119,6 +119,10 @@ FIELDS: tuple[EditableField, ...] = (
         "开启后生成 ETF 条件单报告时默认落 trade_plan(kind='etf')。", False,
     ),
     EditableField(
+        "etf_plan.cash_yield", "闲置现金参考年化（余额宝）", "执行与条件单", "percent", 0.001, 0, 0.2, "",
+        "防御腿整手买不起时，闲置现金按货币基金计息的参考年化（只用于报告估算）。", False,
+    ),
+    EditableField(
         "simulation.cash_per_strategy", "模拟仓单策略资金", "模拟仓", "money", 1000, 1000, 1e9, "元",
         "新建模拟仓账户的默认资金（已有账户不受影响）。", True,
     ),

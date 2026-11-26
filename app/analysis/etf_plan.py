@@ -51,6 +51,12 @@ STATE_PATH = Path("data/etf/model_state.json")
 DEFAULT_POLICY = "etf_rotation_dynamic"
 DEFAULT_BENCHMARK = "510300"
 DEFAULT_MODEL_EQUITY = 100_000.0
+# 余额宝/货币基金的参考年化：防御腿（国债 ETF）一手装不下时，空闲现金按这个口径计息。
+DEFAULT_CASH_YIELD = 0.015
+# 一手金额太大、买不起就该直接当现金的国债/短债 ETF。
+DEFENSIVE_CODES: frozenset[str] = frozenset(
+    {"511010", "511260", "511360", "511090", "511520"}
+)
 # 默认参数 = 2026-11-25 严格验证后的结构（见 data/reports/bt_dsr_upgrade_20261125.md）：
 # 动态 K + weekly 调仓 + breadth 闸门（全市场宽度替代单指数 MA200）+ 国债防御腿 + 黄金 sleeve。
 # alt_weight 取预登记选参得到的 0.20；权重敏感性曲线表明更高权重在样本内夏普更高，
@@ -280,6 +286,7 @@ class EtfPlanReport:
     rebalance_day: bool = True
     next_rebalance: date | None = None
     daily: bool = False
+    cash_parking: dict[str, Any] | None = None
 
     @property
     def buys(self) -> list[EtfAction]:
@@ -298,15 +305,34 @@ class EtfPlanReport:
         return not self.buys and not self.sells
 
     @property
+    def fallbacks(self) -> list[EtfAction]:
+        # 想买但场内一手装不下、报告里给了场外替代的动作。
+        return [a for a in self.actions if a.fallback]
+
+    @property
+    def fallback_amount(self) -> float:
+        return sum(
+            float(a.fallback.get("amount") or 0.0) for a in self.fallbacks if a.fallback
+        )
+
+    @property
     def headline(self) -> str:
-        if self.no_action_today:
-            return "今日无操作"
         parts: list[str] = []
         if self.sells:
             parts.append(f"卖出 {len(self.sells)} 笔")
         if self.buys:
             parts.append(f"买入/加仓 {len(self.buys)} 笔")
-        return "今日操作：" + "，".join(parts)
+        if self.fallbacks:
+            parts.append(
+                f"场外替代 {len(self.fallbacks)} 笔（约 {self.fallback_amount:,.0f} 元）"
+            )
+        if not parts:
+            if self.cash_parking and float(self.cash_parking.get("amount") or 0.0) > 0:
+                return "今日无操作，闲置现金按余额宝/货币基金计息"
+            return "今日无操作"
+        if self.sells or self.buys:
+            return "今日操作：" + "，".join(parts)
+        return "今日无场内操作：" + "，".join(parts)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -314,6 +340,17 @@ class EtfPlanReport:
             "policy": self.policy,
             "equity": round(self.equity, 2),
             "cash": round(self.cash, 2),
+            "cash_parking": self.cash_parking,
+            "fallbacks": [
+                {
+                    "code": a.code,
+                    "fallback_code": (a.fallback or {}).get("code"),
+                    "fallback_name": (a.fallback or {}).get("name"),
+                    "amount": (a.fallback or {}).get("amount"),
+                }
+                for a in self.fallbacks
+            ],
+            "fallback_amount": round(self.fallback_amount, 2),
             "gate": self.gate,
             "regime": self.regime,
             "gross": round(self.gross, 4),
@@ -472,6 +509,42 @@ def _otc_fallback(
         "lot_cost": round(lot_cost, 2),
     }
 
+def cash_parking_summary(
+    equity: float,
+    actions: Sequence[EtfAction],
+    yield_rate: float = DEFAULT_CASH_YIELD,
+) -> dict[str, Any] | None:
+    # 空闲现金按余额宝/货币基金计息的口径摘要（回测收益里没有这部分）。
+    invested = sum(
+        a.target_shares * a.ref_price
+        for a in actions
+        if a.target_shares > 0 and a.ref_price > 0
+    )
+    idle = max(0.0, float(equity) - invested)
+    if idle < 1.0:
+        return None
+    blocked_defensive = [a.code for a in actions if a.blocked and a.code in DEFENSIVE_CODES]
+    if blocked_defensive:
+        note = (
+            "防御腿（国债 ETF）一手装不下，这部分现金按余额宝/货币基金计息，"
+            "不再强求买场内国债 ETF。回测没有计入这笔收益，实盘会略高于回测。"
+        )
+    else:
+        note = (
+            "空闲现金按余额宝/货币基金计息（T+0 可取）。回测没有计入这笔收益，"
+            "实盘会略高于回测。"
+        )
+    rate = float(yield_rate)
+    return {
+        "amount": round(idle, 2),
+        "annual_yield": round(rate, 6),
+        "daily_income": round(idle * rate / 365.0, 2),
+        "monthly_income": round(idle * rate / 12.0, 2),
+        "blocked_defensive": blocked_defensive,
+        "note": note,
+    }
+
+
 def build_actions(
     *,
     as_of: date,
@@ -488,6 +561,7 @@ def build_actions(
     participation: float = 0.05,
     stop_multiple: float = DEFAULT_STOP_MULTIPLE,
     lot: int = ETF_LOT,
+    cash_yield: float = DEFAULT_CASH_YIELD,
 ) -> list[EtfAction]:
     """把目标权重翻成整手股数与条件单价格（纯函数，便于单测）。
 
@@ -533,9 +607,13 @@ def build_actions(
                     f"目标权重 {weight:.1%} 约 {weight * equity:,.0f} 元，"
                     f"不足 1 手（约 {ref * lot:,.0f} 元）"
                 )
-                fallback = _otc_fallback(
-                    code, weight, equity, lot_cost=ref * lot, reason=blocked
-                )
+                if code in DEFENSIVE_CODES:
+                    # 防御腿整手装不下时不强推场外债基：这部分现金按余额宝/货币基金计息。
+                    blocked += f"；按余额宝/货币基金现金计息（参考年化 {cash_yield:.2%}）"
+                else:
+                    fallback = _otc_fallback(
+                        code, weight, equity, lot_cost=ref * lot, reason=blocked
+                    )
         # 卖出先回款
         if target_shares < current and ref > 0:
             cash += (current - target_shares) * ref
@@ -673,6 +751,7 @@ def build_etf_plan(
     state_path: Path | str | None = None,
     participation: float = 0.05,
     stop_multiple: float = DEFAULT_STOP_MULTIPLE,
+    cash_yield: float | None = None,
     daily: bool = False,
     engine: Any = None,
 ) -> EtfPlanReport:
@@ -683,6 +762,8 @@ def build_etf_plan(
     """
     settings = settings or load_settings()
     engine = engine or get_engine(settings)
+    if cash_yield is None:
+        cash_yield = float(getattr(settings.etf_plan, "cash_yield", DEFAULT_CASH_YIELD))
     today = date.today()
     calendar = get_calendar(
         engine,
@@ -812,6 +893,7 @@ def build_etf_plan(
             rebalance_day=False,
             next_rebalance=next_rebalance,
             daily=daily,
+            cash_parking=cash_parking_summary(equity, actions, cash_yield),
         )
 
     plan = policy_obj.plan(panel, universe, i, equity=equity, positions=positions)
@@ -884,6 +966,7 @@ def build_etf_plan(
     )
     for action in report.actions:
         action.reasons.append(f"score={score_by_code.get(action.code, 0.0):.2f}")
+    report.cash_parking = cash_parking_summary(equity, actions, cash_yield)
     return report
 
 
@@ -899,6 +982,12 @@ def render_report(report: EtfPlanReport) -> list[str]:
         lines.insert(1, f"  {report.headline}")
         if not report.rebalance_day:
             lines.append("  口径：非调仓日（周频换仓），只维护持仓与保护止损")
+    if report.cash_parking:
+        cp = report.cash_parking
+        lines.append(
+            f"  闲置现金 {cp['amount']:,.2f} 元按余额宝/货币基金计息"
+            f"（参考年化 {cp['annual_yield']:.2%}，每天约 {cp['daily_income']:,.2f} 元）"
+        )
     if report.notes:
         for note in report.notes:
             lines.append(f"  · {note}")
@@ -983,6 +1072,14 @@ def write_daily_report(
         f"# ETF 每日操作报告 · {report.as_of.isoformat()}",
         "",
         f"> {report.headline}",
+    ]
+    if report.cash_parking:
+        cp = report.cash_parking
+        md.append(
+            f"> 闲置现金 {cp['amount']:,.0f} 元按余额宝/货币基金计息"
+            f"（参考年化 {cp['annual_yield']:.2%}，每天约 {cp['daily_income']:,.2f} 元）"
+        )
+    md += [
         "",
         "~~~text",
         *body,
@@ -995,6 +1092,20 @@ def write_daily_report(
     ]
     path.write_text("\n".join(md), encoding="utf-8")
     return path
+
+
+def _plan_extras(action: EtfAction) -> list[str]:
+    # 落库时给台账补一句可执行的备注（场外替代 / 现金计息）。
+    if action.fallback:
+        fb = action.fallback
+        return [
+            f"场外替代：{fb['code']} {fb['name']} 申购约 {fb['amount']:,.0f} 元（场内 1 手不足）"
+        ]
+    if action.blocked and action.code in DEFENSIVE_CODES:
+        return [
+            f"未执行：{action.blocked}；这部分现金按余额宝/货币基金计息，资金够了再考虑"
+        ]
+    return []
 
 
 def save_etf_plan(settings: AppSettings, report: EtfPlanReport) -> int:
@@ -1027,11 +1138,7 @@ def save_etf_plan(settings: AppSettings, report: EtfPlanReport) -> int:
                 "weight": a.weight,
                 "score": a.score,
                 "reasons_json": json.dumps(
-                    a.reasons
-                    + ([
-                        f"场外替代：{a.fallback['code']} {a.fallback['name']} "
-                        f"申购约 {a.fallback['amount']:,.0f} 元（场内 1 手不足）"
-                    ] if a.fallback else []),
+                    a.reasons + _plan_extras(a),
                     ensure_ascii=False,
                 ),
                 "risks_json": json.dumps(a.risks, ensure_ascii=False),
@@ -1086,7 +1193,9 @@ def commit_state(report: EtfPlanReport, *, state_path: Path | str | None = None)
 
 
 __all__ = [
+    "DEFAULT_CASH_YIELD",
     "DEFAULT_POLICY",
+    "DEFENSIVE_CODES",
     "ETF_LOT",
     "EtfAction",
     "EtfPlanReport",
@@ -1098,6 +1207,7 @@ __all__ = [
     "build_actions",
     "build_etf_plan",
     "build_hold_actions",
+    "cash_parking_summary",
     "commit_state",
     "render_report",
     "resolve_daily_mode",

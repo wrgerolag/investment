@@ -325,6 +325,7 @@ python -m app.cli etf state
 # 每日操作报告（每个交易日；非调仓日写「今日无操作」，含条件单价格）
 python -m app.cli etf daily --equity 1000000
 # 小资金：整手买不起的目标会在报告里给出场外替代（511010/511260→001512、511360→007116、518880→000216；场外 10 元起、不能用场内条件单）
+# 防御腿整手买不起时，闲置现金按余额宝/货币基金计息（参考年化默认 1.5%，设置页 etf_plan.cash_yield 可改；回测未计入）；标题摘要会提示场外替代笔数与金额
 # 模拟仓 I-etf-plan：2 万元按条件单自动跟单（config.yaml simulation.accounts；周五 16:35 出周报）
 python -m app.cli sim run --force
 # Web 操作台：所有手工命令都有按钮（页面 /console，接口 /api/actions）；预算/成本等 21 个参数在「设置 → 预算与参数」可改
