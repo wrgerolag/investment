@@ -587,6 +587,57 @@ def _insert_stmt(table: Table, dialect: str):
     return pg_insert(table)
 
 
+def build_upsert_stmt(
+    table: Table,
+    rows: Sequence[dict[str, Any]],
+    conflict_cols: Sequence[str],
+    *,
+    dialect: str = "postgresql",
+    update_cols: Sequence[str] | None = None,
+    do_nothing: bool = False,
+    prepared: bool = False,
+) -> Any:
+    """构造幂等写入语句（纯函数，不连库；`upsert` 与测试共用）。
+
+    这是「唯一键契约」的单一构造点：`conflict_cols` 必须与数据库里真实存在的
+    唯一索引一致，否则 PostgreSQL 会报 42P10
+    （there is no unique or exclusion constraint matching the ON CONFLICT specification）。
+
+    历史背景：036 把 `daily_bars` 的唯一键升级为四列后，`sync` 仍按三列构造语句，
+    真库写入全部失败；而旧测试只看编译后的 SQL 字符串、且列是测试自己写死的，
+    所以测试全绿。把构造逻辑放在这里之后，测试可以调用同一个函数，
+    并用 `models.CONFLICT_KEYS` 作为唯一列来源，避免「测试和实现各说各话」。
+
+    Args:
+        prepared: 行是否已经过 `_prepare_rows` 对齐（`upsert` 分批时传 True，
+            避免对同一批数据重复做列对齐）。
+    """
+    if not rows:
+        raise ValueError("rows 不能为空：空批次不应构造语句")
+    if not conflict_cols:
+        raise ValueError("conflict_cols 不能为空：幂等写入必须指定冲突键")
+
+    table = table if isinstance(table, Table) else table_of(str(table))
+    conflict_cols = list(conflict_cols)
+    data = list(rows) if prepared else _prepare_rows(table, rows)
+    if not data:
+        raise ValueError(f"upsert({table.name}) 的行里没有任何合法列，请检查字段名")
+
+    if update_cols is None:
+        update_cols = [] if do_nothing else _default_update_cols(table, conflict_cols, data)
+    update_cols = [c for c in update_cols if c not in conflict_cols]
+
+    stmt = _insert_stmt(table, dialect).values(data)
+    if do_nothing or not update_cols:
+        stmt = stmt.on_conflict_do_nothing(index_elements=conflict_cols)
+    else:
+        stmt = stmt.on_conflict_do_update(
+            index_elements=conflict_cols,
+            set_={col: getattr(stmt.excluded, col) for col in update_cols},
+        )
+    return stmt.returning(table.c[conflict_cols[0]])
+
+
 def upsert(
     table: Table,
     rows: Sequence[dict[str, Any]],
@@ -646,17 +697,16 @@ def upsert(
         dialect = get_engine(engine).dialect.name
     for start in range(0, len(data), max(1, chunk_size)):
         batch = data[start : start + max(1, chunk_size)]
-        stmt = _insert_stmt(table, dialect).values(batch)
-        if do_nothing or not update_cols:
-            stmt = stmt.on_conflict_do_nothing(index_elements=conflict_cols)
-        else:
-            stmt = stmt.on_conflict_do_update(
-                index_elements=conflict_cols,
-                set_={col: getattr(stmt.excluded, col) for col in update_cols},
-            )
+        stmt = build_upsert_stmt(
+            table,
+            batch,
+            conflict_cols,
+            dialect=dialect,
+            update_cols=update_cols,
+            do_nothing=do_nothing,
+            prepared=True,
+        )
         # 按 RETURNING 的行数计，而不是 rowcount（见 docstring）。
-        # fetchall 必须在事务/连接还开着的时候做，所以两个分支各自就地取完。
-        stmt = stmt.returning(table.c[conflict_cols[0]])
         if conn is not None:
             effected += len(conn.execute(stmt).fetchall())
         else:
@@ -962,6 +1012,7 @@ __all__ = [
     "applied_versions",
     "discover_migrations",
     "upsert",
+    "build_upsert_stmt",
     "upsert_batch",
     "insert_rows",
     "fetch_all",

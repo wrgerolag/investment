@@ -50,6 +50,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.config import load_settings  # noqa: E402
 from app.db import get_engine, read_df, transaction  # noqa: E402
+from app.models import CONFLICT_KEYS  # noqa: E402
+
+#: daily_bars 的唯一键（单一真源）。内联 SQL 也必须跟着它走，
+#: 否则改键后这条路径会以 42P10 静默失败。
+BARS_CONFLICT_SQL = ", ".join(CONFLICT_KEYS["daily_bars"])
 
 ROOT = Path(__file__).resolve().parents[1]
 REPAIR_DIR = ROOT / "data" / "repairs"
@@ -218,14 +223,14 @@ def write_code(
         )
         conn.execute(
             text(
-                """
+                f"""
                 INSERT INTO daily_bars
                     (code, trade_date, open, high, low, close, volume, amount,
                      pct_chg, adjust, asset_type, source)
                 VALUES
                     (:code, :trade_date, :open, :high, :low, :close, :volume, :amount,
                      :pct_chg, 'qfq', 'stock', :source)
-                ON CONFLICT (asset_type, code, trade_date, adjust) DO UPDATE SET
+                ON CONFLICT ({BARS_CONFLICT_SQL}) DO UPDATE SET
                     open = EXCLUDED.open, high = EXCLUDED.high,
                     low = EXCLUDED.low, close = EXCLUDED.close,
                     volume = EXCLUDED.volume, amount = EXCLUDED.amount,

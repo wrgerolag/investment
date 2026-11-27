@@ -111,10 +111,17 @@ class TrendFollowGuard(BaseStrategy):
         params = self.params
         regime = ctx.regime_of()
         state = ctx.regime_state()
-        behavior = REGIME_BEHAVIOR.get(regime, REGIME_BEHAVIOR["range"])
+        behavior = dict(REGIME_BEHAVIOR.get(regime, REGIME_BEHAVIOR["range"]))
         adaptive = bool(params.get("regime_adaptive", True))
 
         pos_cap = behavior["position_cap"] if adaptive else 1.0
+        # 震荡市是否允许开新仓，可被账户参数覆盖（默认允许、仓位砍半）。
+        # 2026-11-27 诊断：A 在 range 段年化 -5.65%（592 天里 419 天空仓），
+        # 主要亏损来自 range 里的假突破；禁开仓是待验证的改进假设。
+        if adaptive and regime == "range":
+            behavior["allow_entry"] = bool(
+                params.get("range_allow_entry", behavior["allow_entry"])
+            )
         # target_vol：regime 给**相对**风险档位，配置值给整体风险偏好系数
         # （默认 0.12 = 1.0x）。早先 adaptive 时直接覆盖成 behavior 值，
         # 参数完全失效——敏感性扫描三档同值、无法验证波动目标是否有效（Tier D）。

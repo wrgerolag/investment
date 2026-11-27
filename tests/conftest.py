@@ -23,7 +23,6 @@ from sqlalchemy import (
     Numeric,
     String,
     Table,
-    UniqueConstraint,
     create_engine,
 )
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
@@ -149,20 +148,25 @@ def calendar_with_days(business_days: list[date]):
 
 @pytest.fixture
 def sqlite_bars_table() -> Table:
-    """与 daily_bars 主键语义一致的 SQLite 表。"""
+    """与 daily_bars 主键语义一致的 SQLite 表。
+
+    唯一键必须是**四列**（与迁移 036 后的生产索引一致）。旧版本这里保留了三列
+    主键，于是「三列 ON CONFLICT」在测试里能匹配到主键、照样通过，而真库只有
+    四列唯一索引、直接报 42P10——这正是 `daily_bars` 写入坑长期没被测试发现的
+    原因。去掉三列主键后，测试与生产对不上就会立刻失败。
+    """
     metadata = MetaData()
     return Table(
         "daily_bars",
         metadata,
+        Column("asset_type", String(16), primary_key=True),
         Column("code", String(32), primary_key=True),
         Column("trade_date", Date, primary_key=True),
         Column("adjust", String(8), primary_key=True),
-        Column("asset_type", String(16), nullable=False),
         Column("open", Numeric(20, 6)),
         Column("close", Numeric(20, 6)),
         Column("volume", Numeric(24, 2)),
         Column("source", String(32)),
-        UniqueConstraint("asset_type", "code", "trade_date", "adjust", name="uq_test_bars"),
     )
 
 

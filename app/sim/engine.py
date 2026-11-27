@@ -53,6 +53,7 @@ from app.sim.advice import (
     size_target,
 )
 from app.sim.broker import (
+    LOT_SIZE,
     FeeBreakdown,
     MarketSnapshot,
     OrderGuard,
@@ -934,6 +935,11 @@ class SimEngine:
         # 调仓死区：权重偏离不足阈值就不动。
         # 没有死区的话，价格每波动一点就会产生"目标-当前"的微小差额，
         # 策略会被噪声驱动着不断买卖，交易成本白送给券商。
+        #
+        # 阈值必须同时覆盖**一手金额**：死区是 2% × 权益（2 万账户约 388 元），
+        # 但一手 511010 要 14,139 元、一手黄金要 727 元。只按死区判断时，
+        # "超过死区但不够一手"的差额每天都会尝试一次、每天被拒（I 账户 46 笔
+        # 拒单全是这种）。把下限抬到一手金额后，这类碎单在决策层就不再产生。
         band = abs(self.rebalance_band) * equity
 
         targets = dict(decision.targets)
@@ -950,7 +956,9 @@ class SimEngine:
             target_value = target_weight * equity
             current_value = pos.market_value(price)
             delta = current_value - target_value
-            if delta <= band:  # 未超出死区，不值得交易
+            lot_value = float(price or 0.0) * LOT_SIZE
+            # 严格小于：差额恰好等于一手（清仓 100 份）时必须成交。
+            if delta < max(band, lot_value) - 1e-9:
                 continue
             shares_wanted = delta / (price or pos.cost_price or 1.0)
             snap = self.market.snapshot(code, trade_date)
@@ -984,7 +992,7 @@ class SimEngine:
             current_value = pos.market_value(price) if pos else 0.0
             target_value = target_weight * equity_after
             delta = target_value - current_value
-            if delta <= band:  # 未超出死区
+            if delta < max(band, price * LOT_SIZE) - 1e-9:  # 未超出死区，或买不到整手
                 continue
             snap = self.market.snapshot(code, trade_date)
             order = self.guard.plan_buy(

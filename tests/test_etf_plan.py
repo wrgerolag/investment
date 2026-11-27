@@ -397,3 +397,45 @@ def test_otc_fallback_kept_for_gold_when_lot_too_large():
     assert "场外替代" in text
     assert "000216" in text
     assert "10 元起" in text
+
+
+def test_defensive_mode_defaults_to_cash():
+    """2026-11-27 起：防御腿默认现金（余额宝），不再买 511010。
+
+    2 万账户买 1 手国债 ETF 就占 70%，配不平 80% 目标；现金腿 1 元起、
+    没有整手约束，也不需要估值与止损。
+    """
+    from app.analysis.etf_plan import DEFAULT_PARAMS
+
+    assert DEFAULT_PARAMS["defensive_mode"] == "cash"
+
+
+def test_cash_parking_note_for_defensive_cash():
+    cp = cash_parking_summary(20_000.0, [], 0.015, defensive_cash=True)
+    assert cp is not None
+    assert cp["amount"] == pytest.approx(20_000.0)
+    assert "防御腿" in cp["note"]
+    assert "现金腿" in cp["note"]
+
+
+def test_render_report_shows_defensive_cash_leg():
+    report = EtfPlanReport(
+        as_of=AS_OF,
+        policy="etf_rotation_dynamic",
+        equity=20_000.0,
+        cash=1_683.92,
+        gate="0.0",
+        regime="bear",
+        gross=0.2,
+        k_target=1,
+        universe_size=100,
+        actions=[],
+        defensive_cash_weight=0.8,
+        cash_parking=cash_parking_summary(
+            20_000.0, [], 0.015, defensive_cash=True
+        ),
+    )
+    text = "\n".join(render_report(report))
+    assert "防御腿 80%" in text
+    assert "余额宝" in text
+    assert "不买国债 ETF" in text

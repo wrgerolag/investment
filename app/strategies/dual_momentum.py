@@ -86,8 +86,15 @@ class DualMomentumTop(BaseStrategy):
         params = self.params
         regime = ctx.regime_of()
         state = ctx.regime_state()
-        behavior = REGIME_BEHAVIOR.get(regime, REGIME_BEHAVIOR["range"])
+        behavior = dict(REGIME_BEHAVIOR.get(regime, REGIME_BEHAVIOR["range"]))
         adaptive = bool(params.get("regime_adaptive", True))
+        # 下降趋势的总仓位上限可被账户参数覆盖（默认 0.25）。
+        # 设 0 = 状态转空立即清仓，不等调仓日——2026-11-27 的诊断显示
+        # downtrend 段年化 -6.54%，现有 25% 上限仍留了过多暴露。
+        if adaptive and regime == "downtrend":
+            behavior["gross_cap"] = float(
+                params.get("downtrend_gross_cap", behavior["gross_cap"])
+            )
 
         gross_cap = behavior["gross_cap"] if adaptive else 1.0
         # target_vol：regime 给相对档位，配置值给整体风险偏好系数（默认 0.12 = 1.0x）。
@@ -125,6 +132,22 @@ class DualMomentumTop(BaseStrategy):
             self._current_holdings = set()
             self._initialized = True
             decision.notes = f"识别为「{getattr(state, 'label', regime)}」，清仓并等待趋势重建。"
+            return decision
+
+        # 状态转空且 gross_cap=0：立即清仓，不等调仓日。
+        if adaptive and gross_cap <= 1e-9 and self._current_holdings:
+            for code in self._current_holdings:
+                decision.targets[code] = 0.0
+                decision.reasons[code] = (
+                    f"「{getattr(state, 'label', regime)}」要求总仓位 0：清仓"
+                )
+            decision.force_flat = True
+            self._current_holdings = set()
+            self._days_since_rebalance = 0
+            decision.notes = (
+                f"识别为「{getattr(state, 'label', regime)}」且 downtrend_gross_cap=0："
+                "清仓并等待趋势重建。"
+            )
             return decision
 
         self._days_since_rebalance += 1

@@ -2575,6 +2575,10 @@ def sim_run(
     force: Annotated[bool, typer.Option("--force", help="补跑天数超过上限时强制执行")] = False,
     dry_run: Annotated[bool, typer.Option("--dry-run", help="只算补跑计划，不执行")] = False,
     reset: Annotated[bool, typer.Option("--reset", help="回测前清空历史数据")] = False,
+    account: Annotated[
+        str | None,
+        typer.Option("--account", "-a", help="只跑指定账户（逗号分隔）；不传 = 全部启用账户"),
+    ] = None,
 ) -> None:
     """运行模拟仓。
 
@@ -2591,12 +2595,18 @@ def sim_run(
     if backtest:
         begin = _parse_date(start)
         finish = _parse_date(end)
+        account_ids = (
+            [part.strip() for part in account.split(",") if part.strip()] if account else None
+        )
         typer.secho(
-            f"\n开始全历史回测：{begin or runner.settings_start()} ~ {finish or date.today()}",
+            f"\n开始全历史回测：{begin or runner.settings_start()} ~ {finish or date.today()}"
+            + (f"（账户：{', '.join(account_ids)}）" if account_ids else ""),
             fg=typer.colors.CYAN,
         )
         try:
-            report = runner.run_backtest(start=begin, end=finish, reset=reset)
+            report = runner.run_backtest(
+                start=begin, end=finish, reset=reset, account_ids=account_ids
+            )
         except RuntimeError as exc:
             # 幂等守卫的提示是给人看的，不该变成堆栈——
             # 用户看到"请加 --reset"比看 traceback 有用得多。
@@ -5544,7 +5554,10 @@ app.add_typer(etf_app, name="etf")
 def etf_plan_cmd(
     config: Annotated[Path | None, typer.Option("--config", "-c")] = None,
     as_of: Annotated[str | None, typer.Option("--as-of", help="决策日（YYYY-MM-DD，默认最近交易日）")] = None,
-    equity: Annotated[float | None, typer.Option("--equity", help="组合权益（元）；首次运行必填")] = None,
+    equity: Annotated[
+        float | None,
+        typer.Option("--equity", help="组合权益（元）；默认取状态文件，没有则取设置页的 ETF 预算"),
+    ] = None,
     cash: Annotated[float | None, typer.Option("--cash", help="可用现金（元），默认按权益减持仓市值推算")] = None,
     policy: Annotated[
         str, typer.Option("--policy", help="策略名（默认 etf_rotation_dynamic）")
@@ -5583,7 +5596,9 @@ def etf_plan_cmd(
         report = etf_mod.build_etf_plan(
             settings,
             as_of=_date.fromisoformat(as_of) if as_of else None,
-            equity=equity,
+            # 不传 --equity 时按「已有状态 → 预算 → 默认」取，避免首次运行
+            # 落到默认 10 万、算出一组 2 万账户买不起的股数。
+            equity=equity or etf_mod.effective_equity(settings, state_path=state),
             cash=cash,
             policy=policy,
             params=parsed,
@@ -5619,7 +5634,10 @@ def etf_plan_cmd(
 def etf_daily_cmd(
     config: Annotated[Path | None, typer.Option("--config", "-c")] = None,
     as_of: Annotated[str | None, typer.Option("--as-of", help="决策日（YYYY-MM-DD，默认最近交易日）")] = None,
-    equity: Annotated[float | None, typer.Option("--equity", help="组合权益（元）；首次运行必填")] = None,
+    equity: Annotated[
+        float | None,
+        typer.Option("--equity", help="组合权益（元）；默认取状态文件，没有则取设置页的 ETF 预算"),
+    ] = None,
     cash: Annotated[float | None, typer.Option("--cash", help="可用现金（元），默认按权益减持仓市值推算")] = None,
     policy: Annotated[
         str, typer.Option("--policy", help="策略名（默认 etf_rotation_dynamic）")
@@ -5660,7 +5678,7 @@ def etf_daily_cmd(
         report = etf_mod.build_etf_plan(
             settings,
             as_of=_date.fromisoformat(as_of) if as_of else None,
-            equity=equity,
+            equity=equity or etf_mod.effective_equity(settings, state_path=state),
             cash=cash,
             policy=policy,
             params=parsed,

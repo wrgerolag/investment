@@ -196,55 +196,67 @@ class TestOrderExecution:
         if "buy" in sides:
             assert sides.index("sell") < sides.index("buy")
 
-    def test_insufficient_cash_rejected_with_reason(self, engine: SimEngine) -> None:
+    def test_small_delta_below_one_lot_is_silently_skipped(self, engine: SimEngine) -> None:
+        """差额不足一手时，决策层直接跳过：不生成订单，也不留拒单噪音。
+
+        旧行为是先按目标金额下单、再在撮合层因「不足 1 手」拒绝，于是
+        I 账户 30 天里记了 46 笔拒单。死区抬到一手金额后，这类差额
+        根本不进入下单阶段。
+        """
         days = trading_days(4)
         attach_market(engine, {"510300": price_frame(days)})
         state = engine.add_account("t", strategy="trend-guard", initial_cash=20000.0)
-        state.cash = 10.0  # 现金极少
+        state.cash = 10.0  # 权益只有 10 元，任何目标都买不到一手
         engine._strategies["t"] = AlwaysBuy(weight=0.9)
 
         engine.step("t", days[0])
         result = engine.step("t", days[1])
-        assert not result.orders, "现金不足不应成交"
-        assert result.skipped, "被拒的订单必须留痕"
-        reasons = [o.rejected_reason for o in result.skipped]
-        assert any("现金不足" in r or "目标金额过小" in r for r in reasons), (
-            f"拒绝原因要说明是钱不够：{reasons}"
+        assert not result.orders, "差额不足一手不应成交"
+        assert not result.skipped, "也不应记成被拒订单（否则每天一条噪音）"
+
+    def test_exact_one_lot_clear_is_executed(self, engine: SimEngine) -> None:
+        """差额恰好等于一手时（清仓 100 份）必须成交，不能被阈值误判跳过。"""
+        days = trading_days(4)
+        attach_market(engine, {"510300": price_frame(days)})
+        state = engine.add_account("t", strategy="trend-guard", initial_cash=20000.0)
+        px = float(price_frame(days).iloc[0]["close"])
+        state.positions["510300"] = SimPositionState(
+            code="510300", shares=100, sellable=100, cost_price=px, highest_price=px
+        )
+        state.cash = 20000.0 - 100 * px
+        engine._strategies["t"] = AlwaysBuy(weight=0.0)
+
+        engine.step("t", days[0])
+        result = engine.step("t", days[1])
+        assert any(o.side == "sell" and o.shares == 100 for o in result.orders), (
+            f"应清仓 100 份，实际：{[(o.side, o.shares, o.rejected_reason) for o in result.orders]}"
         )
 
     def test_cash_shortfall_message_mentions_cash(self, engine: SimEngine) -> None:
-        """账户现金本身就很少时，拒绝原因要明确说"现金不足"。
+        """账户现金本身就很少时，下单层拒绝原因要明确说"现金不足"。
 
         "现金不足"（账户没多少钱）与"目标金额过小"（本次目标太小）
         对用户意味着完全不同的动作：前者要入金，后者要调大目标。
         """
         days = trading_days(4)
         attach_market(engine, {"510300": price_frame(days)})
-        state = engine.add_account("t", strategy="trend-guard", initial_cash=20000.0)
-        state.cash = 50.0  # 现金只剩 50 元
-        engine._strategies["t"] = AlwaysBuy(weight=0.9)
-
-        engine.step("t", days[0])
-        result = engine.step("t", days[1])
-        assert result.skipped
-        assert any("现金不足" in o.rejected_reason for o in result.skipped), (
-            f"实际：{[o.rejected_reason for o in result.skipped]}"
+        snap = engine.market.snapshot("510300", days[0])
+        order = engine.guard.plan_buy(
+            code="510300", target_amount=5_000.0, snapshot=snap, cash=50.0
         )
+        assert not order.ok
+        assert "现金不足" in (order.rejected_reason or "")
 
     def test_tiny_target_message_mentions_target(self, engine: SimEngine) -> None:
         """目标是"只买几块钱"时，应说"目标金额过小"而不是现金不足。"""
         days = trading_days(4)
         attach_market(engine, {"510300": price_frame(days)})
-        engine.add_account("t", strategy="trend-guard", initial_cash=20000.0)
-        # 权益约等于现金 20000，权重 0.001 -> 目标约 20 元 < 最小交易金额
-        engine._strategies["t"] = AlwaysBuy(weight=0.001)
-
-        engine.step("t", days[0])
-        result = engine.step("t", days[1])
-        assert result.skipped
-        assert any("目标金额过小" in o.rejected_reason for o in result.skipped), (
-            f"实际：{[o.rejected_reason for o in result.skipped]}"
+        snap = engine.market.snapshot("510300", days[0])
+        order = engine.guard.plan_buy(
+            code="510300", target_amount=50.0, snapshot=snap, cash=20_000.0
         )
+        assert not order.ok
+        assert "目标金额过小" in (order.rejected_reason or "")
 
     def test_limit_up_blocks_buy_and_records_reason(self, engine: SimEngine) -> None:
         """一字涨停买不进，且必须留痕（不能静默跳过）。"""

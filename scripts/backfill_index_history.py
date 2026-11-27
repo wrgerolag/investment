@@ -37,7 +37,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app.config import load_settings  # noqa: E402
 from app.data.sources.baostock_source import BaostockSource  # noqa: E402
 from app.db import get_engine, upsert_batch  # noqa: E402
-from app.models import daily_bars  # noqa: E402
+from app.models import CONFLICT_KEYS, daily_bars  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 AUDIT_DIR = ROOT / "data" / "audit"
@@ -52,7 +52,7 @@ DEFAULT_CODES = {
 }
 START = date(1990, 1, 1)
 SOURCE = "baostock:index"
-CONFLICT = ["asset_type", "code", "trade_date", "adjust"]
+CONFLICT = list(CONFLICT_KEYS["daily_bars"])
 
 
 def fetch(source: BaostockSource, code: str, end: date) -> list[Any]:

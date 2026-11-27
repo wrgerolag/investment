@@ -71,6 +71,9 @@ DEFAULT_PARAMS: dict[str, Any] = {
     "breadth_hi": 0.65,
     "defensive_code": "511010",
     "defensive_weight": 0.8,
+    #: bond = 闸门转空时买国债 ETF；cash = 防御腿放余额宝（不买国债）。
+    #: 2 万账户买 1 手 511010 就占 70%，现金腿可精确按 80% 配置、且无整手约束。
+    "defensive_mode": "cash",
     "alt_code": "518880",
     "alt_weight": 0.20,
 }
@@ -202,6 +205,28 @@ class ModelState:
         return p
 
 
+def effective_equity(
+    settings: AppSettings | None = None, *, state_path: Path | str | None = None
+) -> float:
+    """模型组合的记账权益：**有状态用状态，没有才用预算**。
+
+    为什么不能永远用预算：模型组合一旦 `--commit` 过，`state.equity` 就是它自己的
+    权益（含浮亏与已实现损益）。继续用预算会让报告里的可用现金被高估，
+    并与模拟仓/实际账户分叉——用户看到「权益 20,000」而账户只有 19,410。
+
+    首次运行（还没有状态文件）才回落到设置页的 ETF 预算，避免按默认 10 万
+    算出买不起的整手股数（那正是 2026-11-25 修过的另一个坑）。
+    """
+    state = ModelState.load(state_path or STATE_PATH)
+    if (state.equity or 0.0) > 0:
+        return float(state.equity)
+    if settings is not None:
+        budget = float(getattr(settings.budget, "effective_etf_equity", 0.0) or 0.0)
+        if budget > 0:
+            return budget
+    return DEFAULT_MODEL_EQUITY
+
+
 @dataclass
 class EtfAction:
     """一条可挂单的动作。"""
@@ -287,6 +312,8 @@ class EtfPlanReport:
     next_rebalance: date | None = None
     daily: bool = False
     cash_parking: dict[str, Any] | None = None
+    #: 防御腿里被改成现金（余额宝）的权重；0 = 仍持有国债 ETF。
+    defensive_cash_weight: float = 0.0
 
     @property
     def buys(self) -> list[EtfAction]:
@@ -327,8 +354,16 @@ class EtfPlanReport:
                 f"场外替代 {len(self.fallbacks)} 笔（约 {self.fallback_amount:,.0f} 元）"
             )
         if not parts:
+            # 无买卖不等于空仓：非调仓日会继续持有。标题必须说清楚，
+            # 否则「今日无操作 + 闲置现金计息」会被读成「已经清仓」。
+            holding = [a for a in self.actions if a.target_shares > 0]
+            bits: list[str] = []
+            if holding:
+                bits.append(f"继续持有 {len(holding)} 只")
             if self.cash_parking and float(self.cash_parking.get("amount") or 0.0) > 0:
-                return "今日无操作，闲置现金按余额宝/货币基金计息"
+                bits.append("闲置现金按余额宝/货币基金计息")
+            if bits:
+                return "今日无操作：" + "，".join(bits)
             return "今日无操作"
         if self.sells or self.buys:
             return "今日操作：" + "，".join(parts)
@@ -341,6 +376,7 @@ class EtfPlanReport:
             "equity": round(self.equity, 2),
             "cash": round(self.cash, 2),
             "cash_parking": self.cash_parking,
+            "defensive_cash_weight": round(self.defensive_cash_weight, 4),
             "fallbacks": [
                 {
                     "code": a.code,
@@ -513,6 +549,8 @@ def cash_parking_summary(
     equity: float,
     actions: Sequence[EtfAction],
     yield_rate: float = DEFAULT_CASH_YIELD,
+    *,
+    defensive_cash: bool = False,
 ) -> dict[str, Any] | None:
     # 空闲现金按余额宝/货币基金计息的口径摘要（回测收益里没有这部分）。
     invested = sum(
@@ -524,7 +562,12 @@ def cash_parking_summary(
     if idle < 1.0:
         return None
     blocked_defensive = [a.code for a in actions if a.blocked and a.code in DEFENSIVE_CODES]
-    if blocked_defensive:
+    if defensive_cash:
+        note = (
+            "防御腿按余额宝/货币基金计息（主动选择现金腿，不买场内国债 ETF）；"
+            "回测没有计入这笔收益，实盘会略高于回测。"
+        )
+    elif blocked_defensive:
         note = (
             "防御腿（国债 ETF）一手装不下，这部分现金按余额宝/货币基金计息，"
             "不再强求买场内国债 ETF。回测没有计入这笔收益，实盘会略高于回测。"
@@ -870,6 +913,8 @@ def build_etf_plan(
             notes.append(f"下一次调仓日：{next_rebalance.isoformat()}（信号取该日收盘）")
         if gate_value <= 0.0 and holdings:
             notes.append("闸门已转空：按回测口径要等调仓日才清仓，是否提前减仓请自行决定")
+        if str((params or {}).get("defensive_mode", "bond")) == "cash":
+            notes.append("防御腿口径：现金（余额宝计息），调仓日不再买国债 ETF")
         if used_default_equity:
             notes.append(
                 f"首次运行：未给 --equity 且无状态文件，"
@@ -893,10 +938,28 @@ def build_etf_plan(
             rebalance_day=False,
             next_rebalance=next_rebalance,
             daily=daily,
-            cash_parking=cash_parking_summary(equity, actions, cash_yield),
+            cash_parking=cash_parking_summary(
+                equity,
+                actions,
+                cash_yield,
+                defensive_cash=str((params or {}).get("defensive_mode", "bond")) == "cash",
+            ),
         )
 
     plan = policy_obj.plan(panel, universe, i, equity=equity, positions=positions)
+    # 防御腿现金化：闸门转空时策略给的是「80% 国债 ETF」。2 万账户买 1 手
+    # 511010 就占 70%，配不平 80%；cash 模式直接把这部分留作现金（余额宝计息），
+    # 不生成买入单。已有国债持仓不会进 targets，因此会被卖出转为现金。
+    defensive_mode = str((params or {}).get("defensive_mode", "bond"))
+    defense_cash_weight = 0.0
+    if defensive_mode == "cash" and plan.sleeves:
+        kept = []
+        for sleeve in plan.sleeves:
+            if sleeve.name == "defense":
+                defense_cash_weight += float(getattr(sleeve, "gross_budget", 0.0) or 0.0)
+                continue
+            kept.append(sleeve)
+        plan.sleeves = kept
     targets = build_targets(plan, panel, i, equity, liquidity_participation=participation)
     adv_row = panel.adv20.iloc[i]
     adv20 = {str(c): float(adv_row.get(c)) for c in panel.codes if pd.notna(adv_row.get(c))}
@@ -921,6 +984,15 @@ def build_etf_plan(
     )
     score_by_code = {str(t.code): float(t.score) for t in targets}
     raw_notes = plan.notes or {}
+    if defense_cash_weight > 0 and isinstance(raw_notes, dict):
+        # 策略层仍会记 defensive=511010；报告层已改为现金腿，notes 必须同步，
+        # 否则读者会以为还在买国债 ETF。
+        raw_notes = dict(raw_notes)
+        raw_notes.pop("defensive_code", None)
+        raw_notes["defensive"] = "cash"
+        raw_notes["defensive_cash_weight"] = round(defense_cash_weight, 4)
+        # 策略的 gross 仍含被移除的国债腿；报告口径应为实际目标仓位。
+        raw_notes["gross"] = round(float(sum(t.weight for t in targets)), 4)
     if isinstance(raw_notes, dict):
         notes = []
         for key, value in raw_notes.items():
@@ -929,6 +1001,11 @@ def build_etf_plan(
             notes.append(f"{key}={value}")
     else:
         notes = [str(x) for x in raw_notes]
+    if defense_cash_weight > 0:
+        notes.append(
+            f"防御腿 {defense_cash_weight:.0%} 改为现金：不买国债 ETF，"
+            "按余额宝/货币基金计息（T+0 可取）"
+        )
     notes.append(f"决策日收盘信号，成交按次日开盘；共 {len(targets)} 只目标持仓")
     if daily:
         notes.append("调仓日：以下是本次目标组合与次日条件单")
@@ -963,10 +1040,13 @@ def build_etf_plan(
         rebalance_day=is_rebalance,
         next_rebalance=next_rebalance,
         daily=daily,
+        defensive_cash_weight=defense_cash_weight,
     )
     for action in report.actions:
         action.reasons.append(f"score={score_by_code.get(action.code, 0.0):.2f}")
-    report.cash_parking = cash_parking_summary(equity, actions, cash_yield)
+    report.cash_parking = cash_parking_summary(
+        equity, actions, cash_yield, defensive_cash=defense_cash_weight > 0
+    )
     return report
 
 
@@ -982,6 +1062,13 @@ def render_report(report: EtfPlanReport) -> list[str]:
         lines.insert(1, f"  {report.headline}")
         if not report.rebalance_day:
             lines.append("  口径：非调仓日（周频换仓），只维护持仓与保护止损")
+    if report.defensive_cash_weight > 0:
+        rate = float((report.cash_parking or {}).get("annual_yield") or 0.0)
+        tail = f"，按 {rate:.2%} 计息" if rate > 0 else ""
+        lines.append(
+            f"  防御腿 {report.defensive_cash_weight:.0%} → 余额宝/货币基金"
+            f"（不买国债 ETF{tail}）"
+        )
     if report.cash_parking:
         cp = report.cash_parking
         lines.append(
@@ -1209,6 +1296,7 @@ __all__ = [
     "build_hold_actions",
     "cash_parking_summary",
     "commit_state",
+    "effective_equity",
     "render_report",
     "resolve_daily_mode",
     "save_etf_plan",

@@ -48,7 +48,7 @@ from app.config import AppSettings
 from app.data.sources.base import lots_to_shares, normalize_frame
 from app.data.universe import sanitize_return
 from app.db import get_engine, read_df, transaction, upsert
-from app.models import daily_bars, instruments, universe
+from app.models import CONFLICT_KEYS, daily_bars, instruments, universe
 
 #: 雪球时间戳是北京时间零点，按 UTC 取日期会整体早一天（实测 600000 差一日，
 #: 导致「同日对比」比的是相邻交易日，误判成两个源口径不一致）。
@@ -812,7 +812,8 @@ def _save_bars(settings: AppSettings, code: str, frame: pd.DataFrame, *, adjust:
                 chunk,
                 # 036 起的唯一键含 asset_type（同码股票/指数可以并存）；
                 # 方案 A 后 qfq 行只作归档回退，正常增量由 sync 写 none。
-                ["asset_type", "code", "trade_date", "adjust"],
+                # 列从 models.CONFLICT_KEYS 取，避免改键时漏掉这条路径。
+                CONFLICT_KEYS["daily_bars"],
                 ["open", "high", "low", "close", "volume", "amount", "source"],
                 conn=conn,
             )

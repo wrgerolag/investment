@@ -1,0 +1,157 @@
+[
+  {
+    "iteration": "iter0_baseline",
+    "desc": "基线：C 下降趋势上限 25%、A 震荡可开仓",
+    "overrides": {},
+    "metrics": {
+      "A-trend-guard": {
+        "account": "A-trend-guard",
+        "return": -0.06270018039999992,
+        "mdd": -0.07322635702323088,
+        "sharpe": -3.054,
+        "trades": 8
+      },
+      "B-inv-vol": {
+        "account": "B-inv-vol",
+        "return": -0.004119586850000134,
+        "mdd": -0.007485698696564902,
+        "sharpe": -1.772,
+        "trades": 3
+      },
+      "C-dual-momentum": {
+        "account": "C-dual-momentum",
+        "return": -0.010976666099999921,
+        "mdd": -0.05924186494617645,
+        "sharpe": -0.362,
+        "trades": 18
+      },
+      "E-advice": {
+        "account": "E-advice",
+        "return": 0.0,
+        "mdd": 0.0,
+        "sharpe": 0.0,
+        "trades": 0
+      }
+    }
+  },
+  {
+    "iteration": "iter1_c_exit",
+    "desc": "C 状态转空立即清仓（downtrend_gross_cap=0）",
+    "overrides": {
+      "C-dual-momentum": {
+        "downtrend_gross_cap": 0.0
+      }
+    },
+    "metrics": {
+      "A-trend-guard": {
+        "account": "A-trend-guard",
+        "return": -0.06270018039999992,
+        "mdd": -0.07322635702323088,
+        "sharpe": -3.054,
+        "trades": 8
+      },
+      "B-inv-vol": {
+        "account": "B-inv-vol",
+        "return": -0.004119586850000134,
+        "mdd": -0.007485698696564902,
+        "sharpe": -1.772,
+        "trades": 3
+      },
+      "C-dual-momentum": {
+        "account": "C-dual-momentum",
+        "return": -0.011127433500000006,
+        "mdd": -0.05924186494617645,
+        "sharpe": -0.368,
+        "trades": 18
+      },
+      "E-advice": {
+        "account": "E-advice",
+        "return": 0.0,
+        "mdd": 0.0,
+        "sharpe": 0.0,
+        "trades": 0
+      }
+    }
+  },
+  {
+    "iteration": "iter2_a_range",
+    "desc": "A 震荡市禁止开仓（range_allow_entry=False）",
+    "overrides": {
+      "A-trend-guard": {
+        "range_allow_entry": false
+      }
+    },
+    "metrics": {
+      "A-trend-guard": {
+        "account": "A-trend-guard",
+        "return": -0.036122737249999926,
+        "mdd": -0.048762586197029556,
+        "sharpe": -2.648,
+        "trades": 4
+      },
+      "B-inv-vol": {
+        "account": "B-inv-vol",
+        "return": -0.004119586850000134,
+        "mdd": -0.007485698696564902,
+        "sharpe": -1.772,
+        "trades": 3
+      },
+      "C-dual-momentum": {
+        "account": "C-dual-momentum",
+        "return": -0.010976666099999921,
+        "mdd": -0.05924186494617645,
+        "sharpe": -0.362,
+        "trades": 18
+      },
+      "E-advice": {
+        "account": "E-advice",
+        "return": 0.0,
+        "mdd": 0.0,
+        "sharpe": 0.0,
+        "trades": 0
+      }
+    }
+  },
+  {
+    "iteration": "iter3_both",
+    "desc": "两者合并",
+    "overrides": {
+      "C-dual-momentum": {
+        "downtrend_gross_cap": 0.0
+      },
+      "A-trend-guard": {
+        "range_allow_entry": false
+      }
+    },
+    "metrics": {
+      "A-trend-guard": {
+        "account": "A-trend-guard",
+        "return": -0.036122737249999926,
+        "mdd": -0.048762586197029556,
+        "sharpe": -2.648,
+        "trades": 4
+      },
+      "B-inv-vol": {
+        "account": "B-inv-vol",
+        "return": -0.004119586850000134,
+        "mdd": -0.007485698696564902,
+        "sharpe": -1.772,
+        "trades": 3
+      },
+      "C-dual-momentum": {
+        "account": "C-dual-momentum",
+        "return": -0.011127433500000006,
+        "mdd": -0.05924186494617645,
+        "sharpe": -0.368,
+        "trades": 18
+      },
+      "E-advice": {
+        "account": "E-advice",
+        "return": 0.0,
+        "mdd": 0.0,
+        "sharpe": 0.0,
+        "trades": 0
+      }
+    }
+  }
+]

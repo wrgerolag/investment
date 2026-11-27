@@ -31,7 +31,7 @@ from app.data.calendar import TradingCalendar, get_calendar
 from app.data.sources import DailyBar, SourceRegistry, build_registry, data_type_of
 from app.data.tradable import is_out_of_scope_stock
 from app.db import get_engine, upsert
-from app.models import daily_bars, instruments, sync_state
+from app.models import CONFLICT_KEYS, daily_bars, instruments, sync_state
 
 #: `sync_state` 里没有记录时的默认最终确认点位（不要无限往前推）
 DEFAULT_WATERMARK = "qfq"
@@ -648,7 +648,8 @@ class DataSynchronizer:
         table = daily_bars
         # 唯一键含 asset_type（036）：漏掉它会在真库上报「没有匹配
         # ON CONFLICT 说明的唯一约束」，而单测用的是自建 SQLite 表看不到。
-        conflict = ["asset_type", "code", "trade_date", "adjust"]
+        # 列从 models.CONFLICT_KEYS 取：改键时只有一处需要跟着改。
+        conflict = list(CONFLICT_KEYS["daily_bars"])
 
         result.fetched = len(rows)
         result.source = fetch_result.source

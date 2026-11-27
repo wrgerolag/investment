@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-11-26T12:33:37",
+  "generated_at": "2026-11-27T18:43:37",
   "paper_start": "2026-11-18",
   "horizon": 5,
   "min_orders": 30,
@@ -9,17 +9,37 @@
   "n_ranked": 0,
   "pooled_orders": {
     "right": 0,
-    "wrong": 0,
-    "pending": 6,
+    "wrong": 2,
+    "pending": 5,
     "no_data": 0,
     "unscored": 0,
-    "hit_rate": null,
+    "hit_rate": 0.0,
     "wilson95": [
       0.0,
-      1.0
+      0.6576
     ]
   },
   "rows": [
+    {
+      "account_id": "E-advice",
+      "strategy": "",
+      "n_orders": 7,
+      "n_judged": 2,
+      "n_right": 0,
+      "n_pending": 5,
+      "n_no_data": 0,
+      "hit_rate": 0.0,
+      "wilson_lower": 0.0,
+      "wilson_upper": 0.6576,
+      "expectancy": -0.072181,
+      "account_judgement": "wrong",
+      "verdict": "不建议晋级",
+      "reasons": [
+        "样本不足：已判定 2 笔 < 门槛 30 笔",
+        "Wilson95 下界 0.000 < 0.50：无法声称优于随机",
+        "前向期望 -7.2181% ≤ 0：按该方向交易不赚钱"
+      ]
+    },
     {
       "account_id": "A-trend-guard",
       "strategy": "trend-guard",
@@ -63,24 +83,6 @@
       "n_judged": 0,
       "n_right": 0,
       "n_pending": 0,
-      "n_no_data": 0,
-      "hit_rate": null,
-      "wilson_lower": null,
-      "wilson_upper": null,
-      "expectancy": null,
-      "account_judgement": "wrong",
-      "verdict": "不建议晋级",
-      "reasons": [
-        "样本不足：已判定 0 笔 < 门槛 30 笔"
-      ]
-    },
-    {
-      "account_id": "E-advice",
-      "strategy": "",
-      "n_orders": 6,
-      "n_judged": 0,
-      "n_right": 0,
-      "n_pending": 6,
       "n_no_data": 0,
       "hit_rate": null,
       "wilson_lower": null,

@@ -675,6 +675,7 @@ def job_etf_daily_report(
             return {"skipped": "非交易日"}
         from app.analysis.etf_plan import (
             build_etf_plan,
+            effective_equity,
             save_etf_plan,
             write_daily_report,
         )
@@ -684,7 +685,7 @@ def job_etf_daily_report(
                 settings,
                 as_of=as_of,
                 daily=True,
-                equity=settings.budget.effective_etf_equity,
+                equity=effective_equity(settings),
             )
         except ValueError as exc:
             logger.warning(f"[ETF 日报] 未生成：{exc}")
@@ -730,12 +731,15 @@ def job_etf_weekly_plan(
             return {"skipped": "非交易日"}
         from pathlib import Path
 
-        from app.analysis.etf_plan import build_etf_plan, render_report, save_etf_plan
+        from app.analysis.etf_plan import (
+            build_etf_plan,
+            effective_equity,
+            render_report,
+            save_etf_plan,
+        )
 
         try:
-            report = build_etf_plan(
-                settings, as_of=as_of, equity=settings.budget.effective_etf_equity
-            )
+            report = build_etf_plan(settings, as_of=as_of, equity=effective_equity(settings))
         except ValueError as exc:
             logger.warning(f"[ETF 周报] 未生成：{exc}")
             return {"skipped": str(exc)}

@@ -62,7 +62,7 @@ from app.config import load_settings  # noqa: E402
 from app.data.factor import save_build, save_steps  # noqa: E402
 from app.data.sources.baostock_source import BaostockSource  # noqa: E402
 from app.db import get_engine, read_df, upsert_batch  # noqa: E402
-from app.models import daily_bars  # noqa: E402
+from app.models import CONFLICT_KEYS, daily_bars  # noqa: E402
 from app.utils.retry import NoDataError, SourceError  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -70,7 +70,7 @@ REPAIR_DIR = ROOT / "data" / "repairs"
 PROGRESS_PATH = REPAIR_DIR / "delisted_raw_progress.json"
 AUDIT_DIR = ROOT / "data" / "audit"
 
-CONFLICT = ["asset_type", "code", "trade_date", "adjust"]
+CONFLICT = list(CONFLICT_KEYS["daily_bars"])
 FINAL_STATUSES = {"done", "no_bars", "no_factor", "unsupported"}
 SOURCE = "baostock:delisted"
 # 1 次首试 + 3 次重试；退避 3/6/12 秒。

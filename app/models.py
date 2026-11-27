@@ -1227,7 +1227,7 @@ CONFLICT_KEYS: dict[str, list[str]] = {
 IMMUTABLE_COLS: dict[str, set[str]] = {
     "instruments": {"code", "created_at"},
     "trade_calendar": {"trade_date"},
-    "daily_bars": {"asset_type", "code", "trade_date", "adjust"},
+    "daily_bars": set(CONFLICT_KEYS["daily_bars"]),
     "sync_state": {"code", "data_type", "adjust"},
     "portfolio": {"id", "code", "asset_type", "created_at"},
     "signals": {"id", "trade_date", "code", "signal_type", "strategy", "created_at"},

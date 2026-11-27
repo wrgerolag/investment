@@ -571,9 +571,30 @@ class SimRunner:
 
     # -- 引擎装配 -----------------------------------------------------------
 
-    def build_engine(self, *, start: date, end: date, restore: bool = False) -> SimEngine:
-        """装配引擎：装载行情 + 建立/恢复账户。"""
+    def build_engine(
+        self,
+        *,
+        start: date,
+        end: date,
+        restore: bool = False,
+        account_ids: Sequence[str] | None = None,
+    ) -> SimEngine:
+        """装配引擎：装载行情 + 建立/恢复账户。
+
+        `account_ids` 只装配指定账户（单账户重跑用）。不传 = 全部启用账户。
+        限定账户同时会缩小需要装载的行情范围——这也是重跑全市场池账户时
+        不必连带装载其它账户几千只标的的原因。
+        """
         accounts = self.accounts()
+        if account_ids:
+            wanted = set(account_ids)
+            unknown = wanted - {a.id for a in accounts}
+            if unknown:
+                raise ValueError(
+                    f"未知或未启用的模拟仓账户：{sorted(unknown)}；"
+                    f"可用：{sorted(a.id for a in accounts)}"
+                )
+            accounts = [a for a in accounts if a.id in wanted]
         codes: set[str] = {normalize_code(self.sim_settings.benchmark)}
         types: dict[str, str] = {}
         for account in accounts:
@@ -737,12 +758,15 @@ class SimRunner:
         end: date | None = None,
         persist: bool = True,
         reset: bool = False,
+        account_ids: Sequence[str] | None = None,
     ) -> SimRunReport:
         """全历史回测（从配置起点重放）。
 
         Args:
             reset: 是否先清空账户再回测。**必须显式传 True 才能重复回测**——
                 见下面的幂等守卫说明。
+            account_ids: 只重跑指定账户（不传 = 全部启用账户）。池化账户
+                必须显式给 start，否则会按全局起点回填六年。
 
         Note:
             幂等守卫：回测会从初始资金重放并**重新插入**成交流水，
@@ -757,7 +781,7 @@ class SimRunner:
         report = SimRunReport(mode="回测")
 
         if persist and not reset:
-            existing = self._existing_trade_counts()
+            existing = self._existing_trade_counts(account_ids)
             if existing:
                 detail = "、".join(f"{k} {v} 笔" for k, v in sorted(existing.items()))
                 raise RuntimeError(
@@ -767,9 +791,11 @@ class SimRunner:
                 )
 
         if reset:
-            self.reset_accounts()
+            self.reset_accounts(account_ids)
 
-        engine = self.build_engine(start=begin, end=finish, restore=False)
+        engine = self.build_engine(
+            start=begin, end=finish, restore=False, account_ids=account_ids
+        )
         days = self.signal_days(begin, finish)
         if not days:
             report.notes.append(f"{begin}~{finish} 没有交易日")
@@ -909,13 +935,17 @@ class SimRunner:
 
     # -- 维护 ---------------------------------------------------------------
 
-    def _existing_trade_counts(self) -> dict[str, int]:
+    def _existing_trade_counts(self, account_ids: Sequence[str] | None = None) -> dict[str, int]:
         """各账户已有的成交流水笔数（用于回测幂等守卫）。
 
         与 `reset_accounts` 用同一份 id 列表，保证口径一致。
         """
         engine = get_engine(self.settings)
-        ids = [a.id for a in self.accounts()]
+        ids = (
+            list(account_ids)
+            if account_ids
+            else [a.id for a in self.accounts()]
+        )
         if not ids:
             return {}
         frame = read_df(

@@ -39,7 +39,7 @@ from sqlalchemy import text
 from app.config import normalize_code
 from app.data.sources.base import normalize_frame, to_float
 from app.db import get_engine, read_df, upsert, upsert_batch
-from app.models import daily_bars, instruments
+from app.models import CONFLICT_KEYS, daily_bars, instruments
 
 #: 抓当日快照的最早时点：A 股 15:00 收盘，留 5 分钟给交易所结算/新浪刷新。
 CLOSE_READY = dtime(15, 5)
@@ -51,8 +51,8 @@ SPOT_SOURCE = "sina:spot"
 SPOT_STATE_CODE = "__snapshot__"
 SPOT_STATE_TYPE = "stock_spot"
 
-#: daily_bars 的冲突键：迁移 036 之后是四列（含 asset_type）。
-CONFLICT_COLUMNS = ("asset_type", "code", "trade_date", "adjust")
+#: daily_bars 的冲突键：唯一真源在 models.CONFLICT_KEYS，迁移 036 之后是四列（含 asset_type）。
+CONFLICT_COLUMNS = tuple(CONFLICT_KEYS["daily_bars"])
 
 AUDIT_DIR = Path(__file__).resolve().parents[2] / "data" / "audit"
 

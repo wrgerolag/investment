@@ -51,6 +51,7 @@ from app.data.import_pkg.reader import (
 )
 from app.data.import_pkg.schema_factor import detect_mode
 from app.db import fetch_all, get_engine, transaction, writer
+from app.models import CONFLICT_KEYS
 
 # ---------------------------------------------------------------------------
 # 常量
@@ -487,7 +488,7 @@ def _unique_key_columns(cursor: Any) -> tuple[str, ...]:
     # 036 之后索引是 (asset_type, code, trade_date, adjust)，这里必须认得出来，
     # 否则会退化到 036 前的老键而报「没有匹配的唯一约束」。
     for preferred in (
-        frozenset({"asset_type", "code", "trade_date", "adjust"}),
+        frozenset(CONFLICT_KEYS["daily_bars"]),
         frozenset({"code", "trade_date", "adjust"}),
         frozenset({"asset_type", "code", "trade_date"}),
     ):

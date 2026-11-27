@@ -29,6 +29,14 @@ data/sim_backup_*.json
 data/*.deprecated
 # 定时体检产物（每日一份，证据看报告目录即可）
 data/reports/data_health_*
+# 回测原始产物（可由 afc bt run 重建，md 摘要仍入库）
+data/reports/bt_*
+# 一次性诊断探针（不属于产品代码）
+data/audit/
+# 消息面人工抽取的中间批次（结果已写 news_event）
+data/news_manual/
+# 模型组合运行时状态（由 afc etf plan --commit 生成）
+data/etf/
 # 设置页写入的运行时覆盖（每台机器自己的预算/成本参数，别入库）
 data/settings_overrides.json
 

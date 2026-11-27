@@ -117,6 +117,7 @@ def _data_universe(_params: dict[str, Any]) -> dict[str, Any]:
 def _etf_plan(params: dict[str, Any]) -> dict[str, Any]:
     from app.analysis.etf_plan import (
         build_etf_plan,
+        effective_equity,
         render_report,
         save_etf_plan,
         write_daily_report,
@@ -124,7 +125,7 @@ def _etf_plan(params: dict[str, Any]) -> dict[str, Any]:
     from app.config import load_settings
 
     settings = load_settings()
-    equity = float(params.get("equity") or 0.0) or None
+    equity = float(params.get("equity") or 0.0) or effective_equity(settings)
     report = build_etf_plan(settings, equity=equity)
     saved = 0
     if bool(params.get("save", True)) and (report.buys or report.sells):
@@ -152,11 +153,16 @@ def _etf_plan(params: dict[str, Any]) -> dict[str, Any]:
 
 
 def _etf_daily(_params: dict[str, Any]) -> dict[str, Any]:
-    from app.analysis.etf_plan import build_etf_plan, save_etf_plan, write_daily_report
+    from app.analysis.etf_plan import (
+        build_etf_plan,
+        effective_equity,
+        save_etf_plan,
+        write_daily_report,
+    )
     from app.config import load_settings
 
     settings = load_settings()
-    report = build_etf_plan(settings, daily=True)
+    report = build_etf_plan(settings, daily=True, equity=effective_equity(settings))
     path = write_daily_report(report)
     saved = 0
     if report.buys or report.sells:
