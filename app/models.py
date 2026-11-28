@@ -1190,7 +1190,7 @@ ALL_TABLES: dict[str, Table] = {
 
 #: 各表用于幂等写入的冲突键
 CONFLICT_KEYS: dict[str, list[str]] = {
-    "instruments": ["code"],
+    "instruments": ["code", "asset_type"],
     "trade_calendar": ["trade_date"],
     "daily_bars": ["asset_type", "code", "trade_date", "adjust"],
     "sync_state": ["code", "data_type", "adjust"],

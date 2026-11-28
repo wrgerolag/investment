@@ -26,6 +26,48 @@ pytestmark = pytest.mark.filterwarnings("ignore::DeprecationWarning")
 BARS_KEY = list(CONFLICT_KEYS["daily_bars"])
 
 
+class TestConflictKeysMatchConstraints:
+    """`CONFLICT_KEYS` 必须与模型里真实存在的唯一约束一致。
+
+    这条不是形式主义：036 把 `instruments` 主键从 `code` 改成 `(code, asset_type)`
+    之后，`CONFLICT_KEYS["instruments"]` 仍留着 `["code"]`，没人报错——因为所有
+    调用点都手写了 `["code", "asset_type"]`，字典里那条成了陷阱。等到有人
+    照着字典写 upsert，PostgreSQL 会直接报 42P10。
+
+    `instruments` 的冲突键写错还会更隐蔽：000001 同时是「平安银行」和
+    「华夏成长混合」，只按 code 合并会让两条记录互相覆盖。
+    """
+
+    @staticmethod
+    def _unique_sets(table: Table) -> list[set[str]]:
+        from sqlalchemy import UniqueConstraint
+
+        sets = [set(table.primary_key.columns.keys())]
+        sets += [{c.name for c in idx.columns} for idx in table.indexes if idx.unique]
+        sets += [
+            {c.name for c in con.columns}
+            for con in table.constraints
+            if isinstance(con, UniqueConstraint)
+        ]
+        return sets
+
+    def test_every_conflict_key_matches_a_real_unique_constraint(self) -> None:
+        from app.models import metadata
+
+        problems: list[str] = []
+        for name, cols in CONFLICT_KEYS.items():
+            if not cols:  # 只追加的表（sim_trade）没有冲突键
+                continue
+            table = metadata.tables.get(name)
+            if table is None:
+                problems.append(f"{name}: 不在 metadata 里")
+                continue
+            if set(cols) not in self._unique_sets(table):
+                problems.append(f"{name}: {cols} 不对应任何唯一约束")
+        assert not problems, "冲突键与模型约束不一致：" + "；".join(problems)
+
+
+
 def _bars_frame() -> list[dict]:
     """构造一批测试日线数据。"""
     return [
