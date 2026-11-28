@@ -437,6 +437,7 @@ config.py ─► db.py ─► models.py        （配置 → 连接/事务/迁�
 | `docs/design/etf-only-migration.md` | **[设计·未实施]** | 场外基金撤除 P0-P5 的分文件动作、数据处置与验收 |
 | `docs/design/sim-experiment-lab.md` | **[设计·未实施]** | 模拟仓实验臂：表 038、多臂编排、统一评估、预算与登记 |
 | `docs/design/full-market-backtest.md` | **[设计·未实施]** | 全市场资本驱动回测：初始资金 + 全股票/ETF 池，程序自主决定持仓数与操作；数据前置、组合构建、执行、容量、bt_* 表、分阶段工时 |
+| `docs/design/real-ledger.md` | **[设计·未实施]** | 真实账本：`real_trade` / `cash_flow` / `portfolio_snapshot` / 持仓快照四表、交割单列映射、余额闭合校验、TWR/IRR/基准超额口径、四桶归因与分期验收 |
 | `README.md` | [现行·手册] | 安装、配置、命令、页面、排查 |
 | `docs/PLAN.md` | [现行·部分过期] | 实施计划与硬约束；§2/§3 为 MVP 快照 |
 | `docs/TRADING_STANDARDS.md` | [现行·规范] | 止损/仓位/止盈/频率/兑现追踪口径 |
