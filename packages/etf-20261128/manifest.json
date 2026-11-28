@@ -1,0 +1,65 @@
+{
+  "generated_at": "2026-11-28 11:32:12",
+  "source": "local postgres ashare_fund",
+  "schema_version": 1,
+  "note": "不复权日线 + 阶梯复权因子；前复权 = close * factor / factor_latest，需自行现算",
+  "coverage": {
+    "stock_raw": {
+      "rows": 17665143,
+      "range": [
+        "1990-12-19",
+        "2026-11-27"
+      ]
+    },
+    "etf_raw": {
+      "rows": 1738207,
+      "range": [
+        "2005-02-23",
+        "2026-11-27"
+      ]
+    },
+    "index_raw": {
+      "rows": 34261,
+      "range": [
+        "1990-12-19",
+        "2026-11-27"
+      ]
+    },
+    "adj_step_stock": 65341,
+    "adj_step_etf": 1073
+  },
+  "total_bytes": 44151474,
+  "files": [
+    {
+      "path": "calendar.csv.gz",
+      "rows": 10227,
+      "bytes": 24252,
+      "md5": "3a9e7ce30b1edb8d7bb01ac138ed76f7"
+    },
+    {
+      "path": "instruments.csv.gz",
+      "rows": 7552,
+      "bytes": 93459,
+      "md5": "aa7628faacbbfb77337dfb8579ac4805"
+    },
+    {
+      "path": "etf_daily/etf.csv.gz",
+      "rows": 1738207,
+      "bytes": 42749098,
+      "md5": "450f7b2f6546e1c3532905b8d34ecc19"
+    },
+    {
+      "path": "index_daily/index.csv.gz",
+      "rows": 34261,
+      "bytes": 1275687,
+      "md5": "d26800d120b70f2d0b1130dcbeef403e"
+    },
+    {
+      "path": "factors/adj_step_etf.csv.gz",
+      "rows": 1073,
+      "bytes": 8978,
+      "md5": "83a01def8bae6a4b4a6d64aba032c9b0"
+    }
+  ],
+  "scope": "ETF-only（项目已 ETF-only，个股袖套关闭；股票日线不在本包）"
+}

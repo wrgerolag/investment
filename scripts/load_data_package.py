@@ -130,9 +130,12 @@ def load(root: Path, *, verify: bool) -> dict[str, int]:
         with conn.cursor() as cur:
             cur.execute(f"DROP TABLE {stage}")
 
-    # --- 阶梯因子 ---
+    # --- 阶梯因子（按包内实际存在的资产类型处理：ETF-only 包没有股票因子）---
     for asset in ("stock", "etf"):
-        item = next(i for i in manifest["files"] if i["path"] == f"factors/adj_step_{asset}.csv.gz")
+        path = f"factors/adj_step_{asset}.csv.gz"
+        item = next((i for i in manifest["files"] if i["path"] == path), None)
+        if item is None:
+            continue
         stage = f"_stage_factor_{asset}"
         _stage(
             conn,
