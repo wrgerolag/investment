@@ -39,6 +39,8 @@ data/news_manual/
 data/etf/
 # 可移植数据包导出（几百 MB，走 Release/网盘，不进仓库）
 data/exports/
+# 真实交割单与对账输入（含资金账号/持仓，属个人数据，绝不入库）
+data/ledger/
 # 设置页写入的运行时覆盖（每台机器自己的预算/成本参数，别入库）
 data/settings_overrides.json
 

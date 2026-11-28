@@ -438,6 +438,7 @@ config.py ─► db.py ─► models.py        （配置 → 连接/事务/迁�
 | `docs/design/sim-experiment-lab.md` | **[设计·未实施]** | 模拟仓实验臂：表 038、多臂编排、统一评估、预算与登记 |
 | `docs/design/full-market-backtest.md` | **[设计·未实施]** | 全市场资本驱动回测：初始资金 + 全股票/ETF 池，程序自主决定持仓数与操作；数据前置、组合构建、执行、容量、bt_* 表、分阶段工时 |
 | `docs/design/real-ledger.md` | **[已实施 P1-P4·迁移 042]** | 真实账本：`real_account` / `real_event` / `real_snapshot` / `real_position_snapshot` / `real_day_lock` 五表、交割单 CSV 契约、余额闭合与日终对账（份额逐只一致 + 现金差 <0.01）、TWR/XIRR/基准超额、四桶归因与实施记录 |
+| `docs/reference/external-workbench-20261128/INDEX.md` | **[参考·外部工作区，非本仓库功能]** | 另一云工作区的五份文档（手册/实盘说明/数据核查/ETF 迁移/前端设计）。引用本仓库尚不存在的命令，不覆盖根 README；也占用了迁移 042，合并前须对号 |
 | `README.md` | [现行·手册] | 安装、配置、命令、页面、排查 |
 | `docs/PLAN.md` | [现行·部分过期] | 实施计划与硬约束；§2/§3 为 MVP 快照 |
 | `docs/TRADING_STANDARDS.md` | [现行·规范] | 止损/仓位/止盈/频率/兑现追踪口径 |
