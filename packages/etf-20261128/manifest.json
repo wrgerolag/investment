@@ -1,8 +1,8 @@
 {
-  "generated_at": "2026-11-28 11:32:12",
+  "generated_at": "2026-11-28 16:37:00",
   "source": "local postgres ashare_fund",
   "schema_version": 1,
-  "note": "不复权日线 + 阶梯复权因子；前复权 = close * factor / factor_latest，需自行现算",
+  "note": "不复权日线 + 阶梯复权因子；前复权 = close * factor / factor_latest，需自行现算；2026-11-28 16:37 重导，含补全后的 11-27 全池（ETF 1,717 只）",
   "coverage": {
     "stock_raw": {
       "rows": 17665143,
@@ -28,7 +28,7 @@
     "adj_step_stock": 65341,
     "adj_step_etf": 1073
   },
-  "total_bytes": 44151474,
+  "total_bytes": 44167650,
   "files": [
     {
       "path": "calendar.csv.gz",
@@ -44,9 +44,9 @@
     },
     {
       "path": "etf_daily/etf.csv.gz",
-      "rows": 1738207,
-      "bytes": 42749098,
-      "md5": "450f7b2f6546e1c3532905b8d34ecc19"
+      "rows": 1738774,
+      "bytes": 42765274,
+      "md5": "7b020c7bc67708f3f078aa025803c840"
     },
     {
       "path": "index_daily/index.csv.gz",
