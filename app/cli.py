@@ -5549,6 +5549,12 @@ def bt_capacity_cmd(
 etf_app = typer.Typer(help="ETF 组合：模型组合状态与条件单计划（只出报告，不自动下单）")
 app.add_typer(etf_app, name="etf")
 
+# 真实账本：交割单导入、日终对账、真实收益与归因（见 app/ledger/、docs/design/real-ledger.md）
+from app.ledger.cli import register as _register_ledger  # noqa: E402
+
+_register_ledger(app)
+
+
 
 @etf_app.command("plan")
 def etf_plan_cmd(

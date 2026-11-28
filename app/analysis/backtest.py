@@ -794,6 +794,15 @@ def _xirr(flows: list[tuple[date, float]], *, guess: float = 0.1) -> float | Non
 
     low, high = -0.9999, 10.0
     f_low, f_high = npv(low), npv(high)
+
+    # 上界 10（年化 1000%）对**短窗口**不够：两周赚 10%，即使年化到 1000%
+    # 折现后仍为正，区间里没有根，会误判成「无解」。窗口只有几天时，要
+    # 让符号翻转甚至需要年化到 1e8 量级（几天赚 10% 的年化本就荒谬）。
+    # 这里把上界逐步放大到 1e9，只在原区间无根时才生效，不影响长窗口结果。
+    while f_low * f_high > 0 and high < 1e9:
+        high *= 10.0
+        f_high = npv(high)
+
     if f_low * f_high > 0:
         # 区间内无根——通常意味着极端亏损或数据异常
         return None
