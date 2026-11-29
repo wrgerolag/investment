@@ -239,6 +239,15 @@ def evaluate_run(
         },
     }
 
+    audit = (meta.get("summary") or {}).get("data_audit") or {}
+    evidence = []
+    if audit.get("price_basis") != "raw" or audit.get("execution_mode") != "conditional_conservative":
+        evidence.append("缺少当前不复权单日限价成交口径的回放")
+    if not audit.get("verified_action_file") or audit.get("missing_actions") or audit.get("missing_marks"):
+        evidence.append("公司行动或持仓行情尚待核实")
+    evidence.append("仍需用冻结版本进行独立前向验证")
+    result["execution_evidence"] = evidence
+
     if record:
         row, created = trials.record_trial(
             script="afc bt admit",

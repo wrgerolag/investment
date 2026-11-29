@@ -19,9 +19,11 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import io
+import math
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, time
 from pathlib import Path
 
 #: 允许的事件类型。与迁移 042 的 CHECK 约束必须一致。
@@ -58,6 +60,9 @@ class LedgerEvent:
     fee: float = 0.0
     amount: float = 0.0
     plan_id: str | None = None
+    broker_time: time | None = None
+    broker_sequence: int | None = None
+    opening_date: date | None = None
 
     @property
     def cash_delta(self) -> float:
@@ -70,7 +75,7 @@ class LedgerEvent:
             return -(self.shares * self.price) - self.fee
         if self.kind == "sell":
             return self.shares * self.price - self.fee
-        return 0.0  # adjust
+        return 0.0  # adjust or opening position
 
 
 @dataclass(slots=True)
@@ -101,7 +106,10 @@ def _to_float(raw: str | None, *, row: int, field_name: str, issues: list[Issue]
     if not text:
         return 0.0
     try:
-        return float(text)
+        value = float(text)
+        if not math.isfinite(value):
+            raise ValueError
+        return value
     except ValueError:
         issues.append(Issue(row, field_name, f"不是数字：{raw!r}"))
         return 0.0
@@ -148,8 +156,11 @@ def read_text(path: Path) -> str:
 
 def parse_csv(path: Path) -> ParseResult:
     """解析交割单 CSV。任何一行不合格都记 issue，不抛异常。"""
-    text = read_text(path)
-    reader = csv.DictReader(text.splitlines())
+    return parse_text(read_text(path))
+
+
+def parse_text(source: str) -> ParseResult:
+    reader = csv.DictReader(io.StringIO(source.lstrip("\ufeff")))
     result = ParseResult()
 
     header = [h.strip() for h in (reader.fieldnames or [])]
@@ -173,6 +184,8 @@ def parse_csv(path: Path) -> ParseResult:
         seen.add(event_id)
 
         kind = (row.get("kind") or "").strip().lower()
+        if kind == "withdrawal":
+            kind = "withdraw"
         if kind not in KINDS:
             result.issues.append(Issue(offset, "kind", f"不支持的类型：{kind!r}，可选 {list(KINDS)}"))
             continue
@@ -183,11 +196,21 @@ def parse_csv(path: Path) -> ParseResult:
 
         code = _normalise_code(row.get("code"))
         asset_type = (row.get("asset_type") or "").strip().lower() or None
+        issue_count = len(result.issues)
         shares = _to_float(row.get("shares"), row=offset, field_name="shares", issues=result.issues)
         price = _to_float(row.get("price"), row=offset, field_name="price", issues=result.issues)
         fee = _to_float(row.get("fee"), row=offset, field_name="fee", issues=result.issues)
         amount = _to_float(row.get("amount"), row=offset, field_name="amount", issues=result.issues)
 
+        if len(result.issues) != issue_count:
+            continue
+        if len(event_id) > 64 or fee < 0:
+            result.issues.append(Issue(offset, "event_id/fee", "流水编号过长或费用为负"))
+            continue
+        if kind in (*TRADE_KINDS, "adjust") and (not code or len(code) != 6 or not code.isascii()
+                                                  or not code.isdigit() or asset_type not in ("stock", "etf")):
+            result.issues.append(Issue(offset, "code/asset_type", "需填写六位代码和 stock/etf 类型"))
+            continue
         if kind in TRADE_KINDS:
             if not code:
                 result.issues.append(Issue(offset, "code", "成交必须填代码"))
@@ -210,6 +233,15 @@ def parse_csv(path: Path) -> ParseResult:
                 result.issues.append(Issue(offset, "amount", "现金事件金额必须为正（方向由 kind 决定）"))
                 continue
 
+        try:
+            broker_time = time.fromisoformat(row["broker_time"].strip()) if row.get("broker_time") else None
+            broker_sequence = int(row["broker_sequence"]) if row.get("broker_sequence") else None
+            if ((broker_time and broker_time.tzinfo is not None)
+                    or (broker_sequence is not None and not 0 <= broker_sequence < 2**63)):
+                raise ValueError
+        except ValueError:
+            result.issues.append(Issue(offset, "broker_time/broker_sequence", "使用北京时间 HH:MM:SS 及非负流水顺序号"))
+            continue
         result.events.append(
             LedgerEvent(
                 event_id=event_id,
@@ -222,6 +254,7 @@ def parse_csv(path: Path) -> ParseResult:
                 fee=fee,
                 amount=amount,
                 plan_id=(row.get("plan_id") or "").strip() or None,
+                broker_time=broker_time, broker_sequence=broker_sequence,
             )
         )
 
@@ -245,7 +278,7 @@ def row_fingerprint(event: LedgerEvent) -> str:
 
 def write_template(path: Path, rows: Iterable[dict[str, str]] | None = None) -> Path:
     """写出空的导入模板（带示例行），方便用户照着填。"""
-    header = ["event_id", "date", "kind", "code", "asset_type", "shares", "price", "fee", "amount", "plan_id"]
+    header = ["event_id", "date", "kind", "code", "asset_type", "shares", "price", "fee", "amount", "plan_id", "broker_time", "broker_sequence"]
     sample = rows or [
         {"event_id": "transfer-01", "date": "2026-11-27", "kind": "deposit", "amount": "20000"},
         {"event_id": "execution-01", "date": "2026-11-27", "kind": "buy",

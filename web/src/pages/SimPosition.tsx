@@ -123,7 +123,7 @@ export function SimPosition() {
       <div className="page-head">
         <div>
           <h1 className="page-title">标的详情 · {code}</h1>
-          <p className="page-desc">该标的在模拟仓里的完整过程 · 每笔成交都能追到当日决策</p>
+          <p className="page-desc">查看模拟持仓、逐笔成交与当日决策。</p>
         </div>
         <div className="page-actions">
           <button type="button" className="btn secondary" onClick={() => void query.refetch()} disabled={query.isFetching}>

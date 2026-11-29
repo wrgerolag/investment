@@ -61,7 +61,7 @@ export function Score() {
       <div className="page-head">
         <div>
           <h1 className="page-title">市场温度</h1>
-          <p className="page-desc">五因子加权评分 · 回答「仓位该多重」，不回答「买哪只」</p>
+          <p className="page-desc">查看市场温度、历史趋势与评分构成。</p>
         </div>
         <div className="page-actions">
           <button type="button" className="btn secondary" onClick={() => void query.refetch()} disabled={query.isFetching}>

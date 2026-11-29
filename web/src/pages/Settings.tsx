@@ -279,7 +279,7 @@ export function Settings() {
       <div className="page-head">
         <div>
           <h1 className="page-title">设置</h1>
-          <p className="page-desc">自选池、目标权重、数据源、数据质量与研究台账 · 本页只读快照，修改走 CLI 或配置文件</p>
+          <p className="page-desc">管理预算和策略参数，查看自选池、数据源与任务配置。</p>
         </div>
         <div className="page-actions">
           <button
@@ -300,8 +300,8 @@ export function Settings() {
 
       <FreshnessBanner freshness={freshness.data} onRefresh={() => void query.refetch()} refreshing={query.isFetching} />
 
-      <div className="card">
-        <div className="card-head">
+      <div className="settings-workspace card">
+        <div className="card-head settings-navigation">
           <div className="tabs" role="tablist" aria-label="设置分区">
             {TABS.map((item) => (
               <button

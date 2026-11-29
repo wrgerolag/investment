@@ -101,7 +101,7 @@ export function Signals() {
       <div className="page-head">
         <div>
           <h1 className="page-title">信号</h1>
-          <p className="page-desc">每日买卖 / 调仓建议 · 每条都给出触发依据，不给出收益承诺</p>
+          <p className="page-desc">按标的查看交易信号与触发依据。</p>
         </div>
         <div className="page-actions">
           <div className="tabs" role="tablist" aria-label="回溯天数">

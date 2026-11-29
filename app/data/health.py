@@ -133,8 +133,11 @@ def delisted_coverage(
     last_bars = last_bars if last_bars is not None else _last_bars(engine)
     frame = read_df(
         text(
-            "select code, asset_type, delist_date from instruments "
-            "where lifecycle_status = 'delisted'"
+            "select code, asset_type, max(delist_date) as delist_date "
+            "from (select code, asset_type, delist_date from instruments "
+            "      where lifecycle_status = 'delisted' "
+            "      union all select code, 'stock', delist_date from instrument_delistings) AS listings "
+            "group by code, asset_type"
         ),
         engine=engine,
     )

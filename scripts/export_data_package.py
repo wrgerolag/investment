@@ -27,8 +27,9 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import psycopg  # noqa: E402
+
 from app.config import load_settings  # noqa: E402
-from app.db import get_engine  # noqa: E402
 
 # 导出列：只保留回测/指标真正要用的，去掉 updated_at/source 等机器本地字段。
 BAR_COLS = "code, trade_date, open, high, low, close, pre_close, volume, amount, pct_chg"
@@ -38,8 +39,7 @@ CHUNK_HINT = 1 << 20  # 1MB
 
 
 def _raw_conn(settings) -> Any:  # noqa: ANN001 - psycopg 连接，避免顶层依赖
-    engine = get_engine(settings)
-    return engine.raw_connection().driver_connection
+    return psycopg.connect(settings.database.psycopg_dsn())
 
 
 def _copy_to_gzip(conn: Any, sql: str, path: Path) -> int:  # noqa: ANN401
@@ -82,9 +82,12 @@ def _date_range(conn: Any, table: str, extra: str = "") -> list[str | None]:  # 
 
 def export(out: Path, *, since: date | None, split_year: bool) -> dict[str, Any]:
     settings = load_settings()
-    conn = _raw_conn(settings)
-    conn.autocommit = True  # 长 COPY 不需要事务，避免长事务卡 vacuum
+    with _raw_conn(settings) as conn:
+        conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+        return _export_snapshot(conn, out, since, split_year)
 
+
+def _export_snapshot(conn: Any, out: Path, since: date | None, split_year: bool) -> dict[str, Any]:
     manifest: dict[str, Any] = {
         "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "source": "local postgres ashare_fund",
@@ -134,14 +137,14 @@ def export(out: Path, *, since: date | None, split_year: bool) -> dict[str, Any]
             sql = (
                 f"COPY (SELECT {BAR_COLS} FROM daily_bars "
                 f"WHERE asset_type='stock' AND adjust='none' "
-                f"AND trade_date >= '{y}-01-01' AND trade_date < '{y + 1}-01-01' "
+                f"AND trade_date >= '{y}-01-01' AND trade_date < '{y + 1}-01-01'{since_sql} "
                 "ORDER BY code, trade_date) TO STDOUT WITH (FORMAT csv, HEADER true)"
             )
             _copy_to_gzip(conn, sql, path)
             rows = _count(
                 conn,
                 "SELECT count(*) FROM daily_bars WHERE asset_type='stock' AND adjust='none' "
-                f"AND trade_date >= '{y}-01-01' AND trade_date < '{y + 1}-01-01'",
+                f"AND trade_date >= '{y}-01-01' AND trade_date < '{y + 1}-01-01'{since_sql}",
             )
             manifest["files"].append({"path": f"stock_daily/{path.name}", "rows": rows, "year": y})
     else:
@@ -195,12 +198,15 @@ def export(out: Path, *, since: date | None, split_year: bool) -> dict[str, Any]
         item["md5"] = _md5(f)
 
     manifest["coverage"] = {
-        "stock_raw": {"rows": _count(conn, "SELECT count(*) FROM daily_bars WHERE asset_type='stock' AND adjust='none'"), "range": _date_range(conn, "daily_bars", "WHERE asset_type='stock' AND adjust='none'")},
-        "etf_raw": {"rows": _count(conn, "SELECT count(*) FROM daily_bars WHERE asset_type='etf' AND adjust='none'"), "range": _date_range(conn, "daily_bars", "WHERE asset_type='etf' AND adjust='none'")},
-        "index_raw": {"rows": _count(conn, "SELECT count(*) FROM daily_bars WHERE asset_type='index' AND adjust='none'"), "range": _date_range(conn, "daily_bars", "WHERE asset_type='index' AND adjust='none'")},
         "adj_step_stock": _count(conn, "SELECT count(*) FROM adj_factor_step WHERE asset_type='stock'"),
         "adj_step_etf": _count(conn, "SELECT count(*) FROM adj_factor_step WHERE asset_type='etf'"),
     }
+    for asset in ("stock", "etf", "index"):
+        where = f"WHERE asset_type='{asset}' AND adjust='none'{since_sql}"
+        manifest["coverage"][f"{asset}_raw"] = {
+            "rows": _count(conn, f"SELECT count(*) FROM daily_bars {where}"),
+            "range": _date_range(conn, "daily_bars", where),
+        }
     manifest["total_bytes"] = sum(i["bytes"] for i in manifest["files"])
     return manifest
 

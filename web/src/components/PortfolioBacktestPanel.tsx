@@ -40,6 +40,9 @@ const DEFAULT_FORM = {
   name: "",
   params: "",
   participation: 0.05,
+  etfPlanDefaults: true,
+  allowHoldout: false,
+  purpose: "",
 };
 
 type FormState = typeof DEFAULT_FORM;
@@ -96,8 +99,9 @@ function BtCurve({ points }: { points: BtEquityPoint[] }) {
     value != null && benchStart ? (value / benchStart) * base : null,
   );
 
-  const min = Math.min(...equity);
-  const max = Math.max(...equity);
+  const values = [...equity, ...bench.filter((value): value is number => value != null)];
+  const min = Math.min(...values);
+  const max = Math.max(...values);
   const span = max - min || 1;
   const innerW = CURVE_W - CURVE_PAD.l - CURVE_PAD.r;
   const plotH = CURVE_H - CURVE_PAD.t - CURVE_PAD.b;
@@ -107,7 +111,7 @@ function BtCurve({ points }: { points: BtEquityPoint[] }) {
 
   const pathOf = (values: Array<number | null>) =>
     values
-      .map((value, index) => (value == null ? null : (index === 0 ? "M" : "L") + xOf(index).toFixed(1) + " " + yOf(value).toFixed(1)))
+      .map((value, index) => (value == null ? null : (index === 0 || values[index - 1] == null ? "M" : "L") + xOf(index).toFixed(1) + " " + yOf(value).toFixed(1)))
       .filter((piece): piece is string => piece != null)
       .join(" ");
 
@@ -255,6 +259,11 @@ export function PortfolioBacktestPanel() {
     [policiesQuery.data, form.policy],
   );
 
+  const summary = detail?.meta.summary as { data_audit?: {
+    execution_mode?: string; price_basis?: string; effective_end?: string;
+    missing_marks?: string[]; missing_actions?: string[];
+  } } | undefined;
+  const executionAudit = summary?.data_audit;
   const years = useMemo(() => (detail ? yearRows(detail.metrics) : []), [detail]);
 
   function submit() {
@@ -269,7 +278,8 @@ export function PortfolioBacktestPanel() {
     }
     if (form.params.trim()) {
       try {
-        JSON.parse(form.params);
+        const parsed = JSON.parse(form.params);
+        if (parsed == null || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error();
       } catch {
         toast.push({ tone: "error", message: "参数不是合法 JSON" });
         return;
@@ -284,6 +294,9 @@ export function PortfolioBacktestPanel() {
       benchmark: form.benchmark,
       name: form.name,
       participation: form.participation,
+      etfPlanDefaults: form.etfPlanDefaults && form.policy === "etf_rotation_dynamic",
+      allowHoldout: form.allowHoldout,
+      purpose: form.purpose,
     });
   }
 
@@ -459,6 +472,18 @@ export function PortfolioBacktestPanel() {
             </label>
           </div>
 
+          {form.policy === "etf_rotation_dynamic" && <label>
+            <input type="checkbox" checked={form.etfPlanDefaults}
+              onChange={(e) => setForm((prev) => ({ ...prev, etfPlanDefaults: e.target.checked }))} />
+            使用当前 ETF 计划参数与单日限价回放
+          </label>}
+          <label>
+            <input type="checkbox" checked={form.allowHoldout}
+              onChange={(e) => setForm((prev) => ({ ...prev, allowHoldout: e.target.checked }))} />
+            登记访问已保留的验证区间
+          </label>
+          {form.allowHoldout && <label>用途 <input className="input" value={form.purpose}
+            onChange={(e) => setForm((prev) => ({ ...prev, purpose: e.target.value }))} /></label>}
           <label className="field" style={{ marginTop: 12 }}>
             <span>策略参数（JSON，留空用默认值）</span>
             <textarea
@@ -570,6 +595,7 @@ export function PortfolioBacktestPanel() {
                     <div className="card-sub mono">
                       {text(detail.meta.run_id)} · {STRATEGY_LABEL[text(detail.meta.policy)] ?? text(detail.meta.policy)} ·{" "}
                       {fmtDate(text(detail.metrics.start))} → {fmtDate(text(detail.metrics.end))} ·{" "}
+                      {executionAudit?.execution_mode === "conditional_conservative" ? "单日限价保守回放 · " : "历史或开盘撮合 · "}
                       {text(detail.metrics.days)} 个交易日
                     </div>
                   </div>
@@ -608,7 +634,7 @@ export function PortfolioBacktestPanel() {
                 <section className="card">
                   <div className="card-head">
                     <h2 className="card-title">净值与基准</h2>
-                    <span className="cell-sub">实线=策略，虚线=基准（归一到起点）</span>
+                    <span className="cell-sub">实线为策略，虚线为复权基准。缺值处断线。</span>
                   </div>
                   <div className="card-body">
                     <BtCurve points={detail.equity} />
@@ -633,6 +659,11 @@ export function PortfolioBacktestPanel() {
                         把这次判定登记为试验（防止重复计数）
                       </span>
                     </label>
+                    {executionAudit && <p className="hint-line">
+                      {executionAudit.price_basis === "raw" ? "按不复权价成交" : "前复权研究口径"} · 行情截止 {executionAudit.effective_end}
+                      {" · "}未核实公司行动 {executionAudit.missing_actions?.length ?? 0} 项
+                      {" · "}持仓缺价 {executionAudit.missing_marks?.length ?? 0} 项
+                    </p>}
                     {admission ? (
                       <div className="stack" style={{ marginTop: 10, gap: 6 }}>
                         <div>
@@ -662,6 +693,7 @@ export function PortfolioBacktestPanel() {
                           </div>
                           <div><dt>年数</dt><dd className="tnum">{fmtNum(admission.n_years, 2)}</dd></div>
                         </div>
+                        {admission.execution_evidence?.map((line) => <p className="hint-line" key={line}>{line}</p>)}
                         {(admission.reasons ?? []).length ? (
                           <ul className="hint-line" style={{ paddingLeft: 18 }}>
                             {(admission.reasons ?? []).map((reason) => (

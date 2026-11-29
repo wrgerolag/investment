@@ -340,6 +340,7 @@ def test_defensive_leg_parks_cash_when_lot_too_large():
     assert parking is not None
     assert parking["amount"] == pytest.approx(10_000.0)
     assert parking["blocked_defensive"] == ["511010"]
+
     assert parking["daily_income"] == pytest.approx(round(10_000.0 * 0.015 / 365.0, 2))
     report = EtfPlanReport(
         as_of=AS_OF,
@@ -359,6 +360,22 @@ def test_defensive_leg_parks_cash_when_lot_too_large():
     assert "余额宝" in text
     assert report.headline.startswith("今日无操作")
 
+
+def test_real_risk_blocks_buy_that_depends_on_same_group_sell(settings):
+    from app.analysis.etf_plan import _finish_execution
+
+    actions = _actions(targets=[_Target("159915", .3)], holdings={"510300": 20000}, cash=60000)
+    report = EtfPlanReport(AS_OF, "etf", 100000, 60000, "1", "bull", .3, 1, 2, actions, scope="real")
+    settings.etf_plan.risk.max_index_weight = .5
+    rules = {code: [(AS_OF, None, .1, False, "same-index", "test", "equity")]
+             for code in ("510300", "159915")}
+    result = _finish_execution(report, settings, rules)
+    risk = result["risk"]
+    assert "159915" in risk["blocked"]
+    assert [row["side"] for row in result["rows"] if row["side"]] == ["sell"]
+    assert risk["scenarios"]["buys_only"]["cash"] < 60000
+    assert risk["scenarios"]["gap_no_sales"]["loss"] == 4000
+    assert risk["accepted_scenarios"]["buys_only"]["cash"] == 60000
 
 def test_otc_fallback_kept_for_gold_when_lot_too_large():
     actions = build_actions(
@@ -415,7 +432,33 @@ def test_cash_parking_note_for_defensive_cash():
     assert cp is not None
     assert cp["amount"] == pytest.approx(20_000.0)
     assert "防御腿" in cp["note"]
-    assert "现金腿" in cp["note"]
+    assert "保留现金" in cp["note"]
+    assert "实际收益以到账流水为准" in cp["note"]
+
+
+def test_intraday_quote_marks_stale_iopv_and_restricted_creation(tmp_path):
+    import json
+    from datetime import datetime, timedelta
+
+    from app.analysis.etf_quotes import review_quote
+
+    now = datetime.fromisoformat("2026-11-27T10:30:00+08:00")
+    path = tmp_path / "quotes.json"
+    assert review_quote(path, "510300", now, 120)["state"] == "manual"
+    quote = {"source": "test broker", "quoted_at": now.isoformat(), "bid": 4.0,
+             "ask": 4.02, "iopv": 4.0, "iopv_at": now.isoformat(),
+             "halted": False, "creation_allowed": True, "redemption_allowed": True}
+    path.write_text(json.dumps({"510300": quote}), encoding="utf-8")
+    result = review_quote(path, "510300", now, 120)
+    assert result["state"] == "fresh"
+    assert result["premium"] == pytest.approx(.0025)
+
+    quote["iopv_at"] = (now - timedelta(minutes=3)).isoformat()
+    quote["creation_allowed"] = False
+    path.write_text(json.dumps({"510300": quote}), encoding="utf-8")
+    result = review_quote(path, "510300", now, 120)
+    assert result["state"] == "blocked"
+    assert result["issues"] == ["行情快照显示基金申赎受限", "IOPV 估值已过期或时间异常"]
 
 
 def test_render_report_shows_defensive_cash_leg():
@@ -438,4 +481,50 @@ def test_render_report_shows_defensive_cash_leg():
     text = "\n".join(render_report(report))
     assert "防御腿 80%" in text
     assert "余额宝" in text
-    assert "不买国债 ETF" in text
+    assert "情景日收益" in text
+    assert "实际收益以到账流水为准" in text
+
+
+def test_real_buy_does_not_spend_expected_sell_proceeds(settings):
+    from app.analysis.etf_plan import execution_preview
+
+    args = dict(
+        targets=[_Target("510300", 0.5, 1.2)], holdings={"512480": 500},
+        prices={"510300": 2.0, "512480": 1.5}, adv20={"510300": 5e8, "512480": 5e8},
+        equity=1000, cash=180, costs=settings.trading.to_cost_settings(),
+        sellable_shares={"512480": 500},
+    )
+    assert {row.code: row.action for row in _actions(**args)}["510300"] == "buy"
+    actual = _actions(**args, use_projected_sale_cash=False)
+    assert {row.code: row.action for row in actual} == {"512480": "exit", "510300": "hold"}
+    assert actual[1].blocked
+    report = EtfPlanReport(as_of=AS_OF, policy="etf_rotation", equity=1000, cash=180,
+                           gate="1", regime="normal", gross=.5, k_target=1, universe_size=1,
+                           actions=actual, scope="real")
+    summary = execution_preview(report, settings)
+    assert summary["cash_after_buys"] == 180
+    assert summary["sale_proceeds"] > 0
+    assert summary["rows"][0]["trigger"] == actual[0].entry_limit
+    assert summary["rows"][0]["trigger_operator"] == ">="
+    assert summary["rows"][1]["side"] is None
+
+
+def test_real_order_valid_for_next_session_and_rejects_stale_close(settings):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from app.analysis.etf_plan import next_order_session
+    from app.data.calendar import TradingCalendar
+
+    friday = date(2026, 11, 27)
+    monday = date(2026, 11, 30)
+    tuesday = date(2026, 12, 1)
+    calendar = TradingCalendar([AS_OF, friday, monday, tuesday], source="test")
+    shanghai = ZoneInfo("Asia/Shanghai")
+    now = datetime(2026, 11, 28, 14, 0, tzinfo=shanghai)
+    assert next_order_session(settings, calendar, friday, [monday], real=True, now=now) == monday
+    with pytest.raises(ValueError, match="需要最新"):
+        next_order_session(settings, calendar, AS_OF, [friday], real=True, now=now)
+    at_close = datetime(2026, 11, 30, 15, 5, tzinfo=shanghai)
+    with pytest.raises(ValueError, match="已结束"):
+        next_order_session(settings, calendar, friday, [monday], real=True, now=at_close)

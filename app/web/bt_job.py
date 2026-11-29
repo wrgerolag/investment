@@ -11,7 +11,7 @@
 from __future__ import annotations
 
 import threading
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from loguru import logger
@@ -47,18 +47,30 @@ class BtJob:
         self,
         settings: AppSettings,
         *,
-        start: str,
-        end: str,
+        start: date,
+        end: date,
         policy: str,
         params: dict[str, Any] | None = None,
         cash: float = 1_000_000.0,
         benchmark: str = "510300",
         name: str = "",
         participation: float = 0.05,
+        etf_plan_defaults: bool = False, allow_holdout: bool = False, purpose: str = "",
     ) -> dict[str, Any]:
+        from app.analysis.etf_plan import DEFAULT_PARAMS, DEFAULT_POLICY
+        from app.bt.research import validate_request
+
         with self._lock:
             if self._state["running"]:
                 raise RuntimeError(f"已有回测在运行：{self._state['name']}")
+            if params is not None and not isinstance(params, dict):
+                raise ValueError("策略参数须为 JSON 对象")
+            if etf_plan_defaults:
+                policy = DEFAULT_POLICY
+                params = {**DEFAULT_PARAMS, **(params or {})}
+            access = validate_request(start, end, cash=cash, policy=policy, params=params or {},
+                                      participation=participation, caller="Web 组合回测",
+                                      allow_holdout=allow_holdout, purpose=purpose)
             self._state = {
                 "running": True,
                 "name": name or policy,
@@ -80,6 +92,7 @@ class BtJob:
                     "benchmark": benchmark,
                     "name": name,
                     "participation": participation,
+                    "conditional": etf_plan_defaults, "access": access,
                 },
                 name="bt-run",
                 daemon=True,
@@ -92,16 +105,19 @@ class BtJob:
         self,
         settings: AppSettings,
         *,
-        start: str,
-        end: str,
+        start: date,
+        end: date,
         policy: str,
         params: dict[str, Any] | None,
         cash: float,
         benchmark: str,
         name: str,
         participation: float,
+        conditional: bool,
+        access: dict,
     ) -> None:
         from app.bt.engine import run_backtest
+        from app.bt.research import register_result
 
         try:
             result = run_backtest(
@@ -114,7 +130,9 @@ class BtJob:
                 benchmark=benchmark,
                 name=name,
                 participation=participation,
+                costs=settings.trading.to_cost_settings(), conditional=conditional,
             )
+            register_result(result, policy, params or {}, access, caller="Web 组合回测")
         except Exception as error:  # noqa: BLE001
             logger.warning(f"组合回测失败 {policy} {start}~{end}: {error}")
             with self._lock:

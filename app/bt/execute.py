@@ -55,6 +55,10 @@ class Order:
     score: float = 0.0
     retry: int = 0
     exit_all: bool = False
+    shares: int | None = None
+    trigger: float | None = None
+    limit: float | None = None
+    valid_on: date | None = None
 
 
 @dataclass
@@ -133,10 +137,11 @@ def diff_orders(
     for code, pos in positions.items():
         if code in target_by_code:
             continue
-        price = _series_get(prices, code)
-        current = (pos.shares * price / equity) if (price and price > 0) else 0.0
-        if current <= 0:
+        # 缺信号日行情时保留清仓意图，执行日再校验停牌与涨跌停。
+        if pos.shares <= 0:
             continue
+        price = _series_get(prices, code) or pos.entry_price
+        current = pos.shares * max(0.0, price) / equity
         sells.append(
             Order(
                 code=code,
@@ -168,6 +173,9 @@ def execute_orders(
     equity: float | None = None,
     fill: str = "open",
     slippage_rate: float | None = None,
+    slippage_multiplier: float = 1.0,
+    price_basis: str = "raw",
+    etf_rules: dict[str, tuple] | None = None,
 ) -> ExecutionResult:
     """在 day 的开盘执行调仓单（卖先于买，现金约束逐笔检查）。
 
@@ -184,11 +192,14 @@ def execute_orders(
     costs = costs or TradingCostSettings()
     if fill not in ("open", "close"):
         raise ValueError(f"fill 只能是 open 或 close，收到 {fill!r}")
-    price_row = panel.close.iloc[i] if fill == "close" else panel.open.iloc[i]
     raw_row = panel.raw_close.iloc[i] if fill == "close" else panel.raw_open.iloc[i]
+    adjusted = panel.close.iloc[i] if fill == "close" else panel.open.iloc[i]
+    price_row = adjusted if price_basis == "adjusted" else raw_row
     prev_raw_close = panel.raw_close.iloc[i - 1] if i > 0 else None
     prev_amount = panel.amount.iloc[i - 1] if i > 0 else None
     adv = panel.adv20.iloc[i - 1] if i > 0 else None
+    pre_close = getattr(panel, "raw_pre_close", None)
+    high = getattr(panel, "raw_high", None)
 
     fills: list[Fill] = []
     carried: list[Order] = []
@@ -197,29 +208,54 @@ def execute_orders(
         equity_hint = float(equity)
     else:
         equity_hint = cash + sum(
-            p.shares * (_series_get(panel.close.iloc[i], p.code) or p.entry_price)
+            p.shares * (_series_get(price_row, p.code) or p.entry_price)
             for p in positions.values()
         )
 
+    initial_cash = cash
     for order in orders:
+        conditional = order.valid_on is not None
+        if conditional and order.valid_on != day:
+            fills.append(_rejected(day, order, 0.0, status="expired"))
+            continue
         price = _series_get(price_row, order.code)
         raw = _series_get(raw_row, order.code)
         if price is None or price <= 0 or raw is None:
-            _carry_or_drop(fills, carried, day, order, price, "suspended", max_retry)
+            _carry_or_drop(fills, carried, day, order, price, "suspended", 0 if conditional else max_retry)
             continue
 
-        prev = _series_get(prev_raw_close, order.code) if prev_raw_close is not None else None
+        prev = _series_get(pre_close.iloc[i], order.code) if pre_close is not None else None
+        prev = prev or _series_get(prev_raw_close, order.code)
+        exchange_pct, t0 = rules.etf_rule_for(etf_rules, order.code, day) if order.asset_type == "etf" else (None, False)
         if prev is not None and prev > 0:
             up, down = rules.limit_prices(
-                prev, order.code, order.asset_type, day, is_st=order.code in st_codes
+                prev, order.code, order.asset_type, day, is_st=order.code in st_codes, exchange_pct=exchange_pct
             )
             if order.side == "buy" and raw >= up - 1e-9:
                 fills.append(_rejected(day, order, price, status="limit_up"))
                 continue
             if order.side != "buy" and raw <= down + 1e-9:
                 _carry_or_drop(
-                    fills, carried, day, order, price, "limit_down", max_retry
+                    fills, carried, day, order, price, "limit_down", 0 if conditional else max_retry
                 )
+                continue
+
+        if conditional:
+            if (order.shares is None or order.shares <= 0 or order.trigger is None or order.limit is None
+                    or not math.isfinite(order.trigger) or not math.isfinite(order.limit)
+                    or order.trigger <= 0 or order.limit <= 0):
+                fills.append(_rejected(day, order, price, status="bad_ticket"))
+                continue
+            session_high = _series_get(high.iloc[i], order.code) if high is not None else None
+            if price < order.trigger:
+                status = "intraday_unknown" if session_high is None or session_high >= order.trigger else "not_triggered"
+                fills.append(_rejected(day, order, price, status=status))
+                continue
+            if order.side == "buy" and price > order.limit:
+                fills.append(_rejected(day, order, price, status="gap_over_limit"))
+                continue
+            if order.side != "buy" and price < order.limit:
+                fills.append(_rejected(day, order, price, status="gap_below_limit"))
                 continue
 
         capacity = _capacity_shares(adv, prev_amount, order.code, price, participation)
@@ -227,6 +263,11 @@ def execute_orders(
             slip = rules.slippage_bps(_series_get(adv, order.code)) / 10000.0
         else:
             slip = float(slippage_rate)
+        slip *= slippage_multiplier
+        if conditional:
+            # A marketable limit cannot fill worse than its limit after slippage.
+            room = (order.limit / price - 1) if order.side == "buy" else (1 - order.limit / price)
+            slip = min(slip, max(0.0, room))
         cost_cfg = replace(
             costs,
             slippage_rate=slip,
@@ -235,10 +276,11 @@ def execute_orders(
 
         if order.side == "buy":
             target_value = max(order.weight, MIN_TRADE_WEIGHT) * equity_hint
-            shares = _round_lot(target_value / price)
+            shares = order.shares if conditional else _round_lot(target_value / price)
             if capacity is not None:
                 shares = min(shares, capacity)
-            shares = _affordable_shares(shares, cash, price, cost_cfg, order.asset_type)
+            budget = min(cash, initial_cash) if conditional else cash
+            shares = _affordable_shares(shares, budget, price, cost_cfg, order.asset_type)
             if shares < 100:
                 fills.append(_rejected(day, order, price, status="below_lot"))
                 continue
@@ -246,6 +288,8 @@ def execute_orders(
                 day, order, price, shares, "buy", cost_cfg, reason=order.reason, status="filled"
             )
             cash -= fill.amount + fill.total_fee
+            if conditional:
+                initial_cash -= fill.amount + fill.total_fee
             existing = positions.get(order.code)
             if existing is None:
                 positions[order.code] = Position(
@@ -268,11 +312,13 @@ def execute_orders(
         pos = positions.get(order.code)
         if pos is None:
             continue
-        if pos.entry_date >= day:
+        if pos.entry_date >= day and not t0:
             # T+1：当日买入当日不可卖（防御性，正常流程不会触发）
-            _carry_or_drop(fills, carried, day, order, price, "t_plus_one", max_retry)
+            _carry_or_drop(fills, carried, day, order, price, "t_plus_one", 0 if conditional else max_retry)
             continue
-        if order.exit_all:
+        if conditional:
+            shares = order.shares
+        elif order.exit_all:
             shares = pos.shares
         else:
             shares = _round_lot(max(order.weight, 0.0) * equity_hint / price)
@@ -293,6 +339,8 @@ def execute_orders(
             positions.pop(order.code, None)
         else:
             pos.shares = float(remaining)
+            if not conditional and order.exit_all and (retry := _retry(order, "capacity", max_retry)) is not None:
+                carried.append(retry)
         fills.append(fill)
 
     return ExecutionResult(fills=fills, cash=float(cash), positions=positions, carried=carried)
@@ -391,7 +439,7 @@ def _carry_or_drop(
             day,
             order,
             float(price or 0.0),
-            status="dropped",
+            status=status if order.valid_on is not None else "dropped",
             reason=_short_reason(order.reason, status),
         )
     )
@@ -422,18 +470,16 @@ def _affordable_shares(
     """在现金约束下能买多少股（含费用），返回 100 的整数倍。"""
     if shares < 100 or cash <= 0:
         return 0
-    guess = _round_lot(cash / (price * 1.005))
-    shares = min(shares, guess)
-    for _ in range(12):
-        if shares < 100:
-            return 0
-        _fill_price, fee = compute_fees(
-            side="buy", price=price, shares=shares, asset_type=asset_type, costs=costs
-        )
-        if shares * price + fee.total <= cash + 1e-6:
-            return shares
-        shares -= 100
-    return 0
+    lo, hi = 0, shares // 100
+    while lo < hi:
+        lots = (lo + hi + 1) // 2
+        amount = lots * 100
+        fill_price, fee = compute_fees(side="buy", price=price, shares=amount, asset_type=asset_type, costs=costs)
+        if amount * fill_price + fee.total <= cash + 1e-6:
+            lo = lots
+        else:
+            hi = lots - 1
+    return lo * 100
 
 
 def _series_get(series, key: str):

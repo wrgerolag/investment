@@ -104,3 +104,4 @@ export const STEP_STATUS_LABEL: Record<string, string> = {
   ok: "完成",
   failed: "失败",
 };
+export const dateToday = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai" }).format(new Date());

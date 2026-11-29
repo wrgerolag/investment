@@ -198,12 +198,12 @@ function FreshnessBannerCore({ freshness, onRefresh, refreshing = false }: Props
 
   return (
     <div
-      className={CLASS[level]}
+      className={`${CLASS[level]} freshness-banner`}
       role={level === "stale" ? "alert" : "status"}
       aria-live={level === "stale" ? "assertive" : "polite"}
       style={{ flexDirection: "column", alignItems: "stretch", gap: 8 }}
     >
-      <div style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
+      <div className="freshness-main">
         <span className="banner-icon">{ICONS[level]}</span>
         <span className="banner-text" style={{ flex: 1 }}>
           {anyRunning ? (
@@ -262,7 +262,9 @@ function FreshnessBannerCore({ freshness, onRefresh, refreshing = false }: Props
       </div>
 
       {sourceEntries.length > 0 && (
-        <div className="fresh-sources">
+        <details className="freshness-details">
+          <summary>数据源详情</summary>
+          <div className="fresh-sources">
           {sourceEntries.map(({ meta, src }) => {
             if (!src) return null;
             // stale 是数据严重度，不是股价涨跌：用 danger/warning 色，
@@ -302,7 +304,8 @@ function FreshnessBannerCore({ freshness, onRefresh, refreshing = false }: Props
               </div>
             );
           })}
-        </div>
+          </div>
+        </details>
       )}
 
       {steps.length > 0 && (

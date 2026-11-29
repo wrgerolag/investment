@@ -64,6 +64,11 @@ class Panel:
     raw_open: pd.DataFrame
     volume: pd.DataFrame
     amount: pd.DataFrame
+    raw_high: pd.DataFrame | None = None
+    raw_low: pd.DataFrame | None = None
+    raw_pre_close: pd.DataFrame | None = None
+    adjustment_changes: set[tuple[str, date]] | None = None
+    data_version: str | None = None
 
     def __post_init__(self) -> None:
         self.day_index: dict[date, int] = {d: i for i, d in enumerate(self.dates)}
@@ -112,6 +117,11 @@ class Panel:
             raw_open=self.raw_open[keep],
             volume=self.volume[keep],
             amount=self.amount[keep],
+            raw_high=self.raw_high[keep] if self.raw_high is not None else None,
+            raw_low=self.raw_low[keep] if self.raw_low is not None else None,
+            raw_pre_close=self.raw_pre_close[keep] if self.raw_pre_close is not None else None,
+            adjustment_changes={item for item in self.adjustment_changes or () if item[0] in keep},
+            data_version=self.data_version,
         )
 
     def summary(self) -> dict[str, Any]:
@@ -128,7 +138,7 @@ class Panel:
 
 def _bars_sql(asset_types: Sequence[str], with_codes: bool) -> Any:
     sql = (
-        "SELECT code, asset_type, trade_date, open, close, volume, amount "
+        "SELECT code, asset_type, trade_date, open, high, low, close, pre_close, volume, amount "
         "FROM daily_bars WHERE adjust = 'none' AND trade_date >= :start "
         "AND trade_date <= :end AND asset_type IN :types"
     )
@@ -224,18 +234,22 @@ CACHE_DIR = Path("data/cache/bt")
 
 
 def _data_version(asset_types: Sequence[str], engine: Any | None) -> str:
-    row = read_df(
-        text(
-            "SELECT max(trade_date) AS last_date, count(DISTINCT code) AS n_codes "
-            "FROM daily_bars WHERE adjust = 'none' AND asset_type IN :types"
-        ).bindparams(bindparam("types", expanding=True)),
-        {"types": list(asset_types)},
-        engine=engine,
-    )
-    if row.empty:
-        return "empty"
-    last = row.iloc[0]["last_date"]
-    return f"{last}|{int(row.iloc[0]['n_codes'])}"
+    params = {"types": list(asset_types)}
+    # PostgreSQL xmin identifies changed rows even when upsert keeps updated_at.
+    # Include the connection's database identity so parallel research databases never share a cache.
+    pg = engine is not None and getattr(getattr(engine, "dialect", None), "name", None) == "postgresql"
+    row_version = ", sum(xmin::text::numeric) AS mutation_id" if pg else ""
+    identity = getattr(engine, "url", None)
+    digest = hashlib.sha256()
+    for table, where in (("daily_bars", "AND adjust = 'none'"), ("adj_factor_step", "")):
+        query = text(
+            f"SELECT count(*) AS n, max(trade_date) AS last_date, max(updated_at) AS updated{row_version} "
+            f"FROM {table} WHERE asset_type IN :types {where}"
+        ).bindparams(bindparam("types", expanding=True))
+        digest.update(read_df(query, params, engine=engine).to_json().encode())
+    if identity:
+        digest.update(str((identity.host, identity.port, identity.database)).encode())
+    return digest.hexdigest()
 
 
 def _cache_key(
@@ -280,6 +294,11 @@ def _load_cache(path: Path, key: str) -> Panel | None:
             raw_open=frame("raw_open"),
             volume=frame("volume"),
             amount=frame("amount"),
+            raw_high=frame("raw_high"),
+            raw_low=frame("raw_low"),
+            raw_pre_close=frame("raw_pre_close"),
+            adjustment_changes={(c, date.fromisoformat(d)) for c, d in meta["adjustment_changes"]},
+            data_version=meta["data_version"],
         )
         logger.info(f"[回测面板] 命中缓存 {npz.name}（{len(codes)} 只 / {len(panel.dates)} 日）")
         return panel
@@ -300,11 +319,16 @@ def _save_cache(panel: Panel, path: Path, key: str) -> None:
         raw_open=panel.raw_open.to_numpy(dtype="float32"),
         volume=panel.volume.to_numpy(dtype="float32"),
         amount=panel.amount.to_numpy(dtype="float32"),
+        raw_high=panel.raw_high.to_numpy(dtype="float32"),
+        raw_low=panel.raw_low.to_numpy(dtype="float32"),
+        raw_pre_close=panel.raw_pre_close.to_numpy(dtype="float32"),
     )
     meta = {
         "dates": [d.isoformat() for d in panel.dates],
         "codes": panel.codes,
         "asset_types": panel.asset_types,
+        "adjustment_changes": [(c, d.isoformat()) for c, d in sorted(panel.adjustment_changes or ())],
+        "data_version": panel.data_version,
     }
     meta_file.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
     logger.info(f"[回测面板] 已写缓存 {npz.name}（{npz.stat().st_size / 1e6:.0f} MB）")
@@ -336,9 +360,10 @@ def load_panel(
     start, end = min(dates), max(dates)
 
     cache_path = Path(cache_dir)
+    version = _data_version(asset_types, engine) if cache else None
     key = ""
     if cache:
-        key = _cache_key(dates, asset_types, codes, _data_version(asset_types, engine))
+        key = _cache_key(dates, asset_types, codes, version)
         if not refresh:
             cached = _load_cache(cache_path, key)
             if cached is not None:
@@ -356,7 +381,9 @@ def load_panel(
 
     bars = bars.copy()
     bars["trade_date"] = pd.to_datetime(bars["trade_date"])
-    for column in ("open", "close", "volume", "amount"):
+    for column in ("open", "high", "low", "close", "pre_close", "volume", "amount"):
+        if column not in bars:
+            bars[column] = np.nan
         bars[column] = pd.to_numeric(bars[column], errors="coerce")
     bars = bars.dropna(subset=["close"]).sort_values(["trade_date", "code"]).reset_index(drop=True)
 
@@ -366,6 +393,10 @@ def load_panel(
     bars["close_qfq"] = bars["close"].to_numpy(dtype="float64") * scale
 
     index = pd.DatetimeIndex([pd.Timestamp(d) for d in dates])
+    # Mixed historical panels can contain the same six-digit identity in two asset classes.
+    # This engine indexes by code. Reject ambiguity rather than combine unrelated prices.
+    if bars.duplicated(["trade_date", "code"]).any() or bars.groupby("code")["asset_type"].nunique().gt(1).any():
+        raise ValueError("回测范围存在股票与 ETF 重码，请分别回测两类资产")
     present = sorted(set(bars["code"].astype(str)))
     asset_types_of = (
         bars.drop_duplicates("code").set_index("code")["asset_type"].astype(str).to_dict()
@@ -386,6 +417,16 @@ def load_panel(
         raw_open=wide("open"),
         volume=wide("volume"),
         amount=wide("amount"),
+        raw_high=wide("high"),
+        raw_low=wide("low"),
+        raw_pre_close=wide("pre_close"),
+        adjustment_changes={
+            (str(row.code), row.trade_date.date()) for row in steps.itertuples(index=False)
+            if str(row.code) in asset_types_of
+            and asset_types_of[str(row.code)] == row.asset_type
+            and start <= row.trade_date.date() <= end
+        },
+        data_version=version,
     )
     logger.info(
         f"[回测面板] {panel.summary()['start']}..{panel.summary()['end']} "

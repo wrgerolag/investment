@@ -188,21 +188,22 @@ def bt_run_status() -> JSONResponse:
 @router.post("/bt/run")
 def bt_run_start(
     request: Request,
-    start: str,
-    end: str,
+    start: date,
+    end: date,
     policy: str = "etf_rotation_dynamic",
     params: str = "",
     cash: float = 1_000_000.0,
     benchmark: str = "510300",
     name: str = "",
     participation: float = 0.05,
+    allow_holdout: bool = False,
+    purpose: str = "",
+    etf_plan_defaults: bool = False,
 ) -> JSONResponse:
     """启动一次后台回测。params 传 JSON 字符串。"""
     import json as _json
 
     settings = _settings(request)
-    if cash <= 0:
-        return fail(400, "invalid_cash", "初始资金必须大于 0")
     try:
         parsed = _json.loads(params) if params.strip() else {}
     except ValueError as error:
@@ -213,13 +214,16 @@ def bt_run_start(
             start=start,
             end=end,
             policy=policy,
-            params=parsed or None,
+            params=parsed,
             cash=cash,
             benchmark=benchmark,
             name=name,
             participation=participation,
+            etf_plan_defaults=etf_plan_defaults, allow_holdout=allow_holdout, purpose=purpose,
         )
         return ok(snapshot)
+    except ValueError as error:
+        return fail(400, "invalid_backtest_request", str(error))
     except RuntimeError as error:
         return fail(409, "bt_busy", str(error))
     except Exception as error:  # noqa: BLE001

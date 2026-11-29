@@ -112,7 +112,7 @@ export function SimJournal() {
           <h1 className="page-title">操作台账</h1>
           <p className="page-desc">
             {selectedMeta ? `${selectedMeta.name ?? selectedMeta.id}（${selectedMeta.id}）· 策略 ${selectedMeta.strategy ?? "—"} · ` : ""}
-            逐日核对：当天成交了什么、为什么没成交、意图与成交是否一致
+            逐日核对决策、成交与拒绝原因。
           </p>
         </div>
         <div className="page-actions">

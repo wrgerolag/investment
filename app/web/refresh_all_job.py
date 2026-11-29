@@ -287,6 +287,11 @@ class RefreshAllManager:
         ok = len(report.succeeded)
         failed = len(report.failed)
         skipped = len([r for r in report.results if r.status == "skipped"])
+        if failed and not (should_stop is not None and should_stop()):
+            raise RuntimeError(
+                f"更新 {ok} 只、失败 {failed} 只、跳过 {skipped} 只"
+                f"（目标日 {report.target_date or '未知'}）"
+            )
         # 方案 A：复权因子随行情一起日更（全市场一次调用，失败只告警）
         factor_note = ""
         try:
@@ -428,7 +433,7 @@ class RefreshAllManager:
             self._state.message = f"刷新结束，但 {'、'.join(errors)}（共 {seconds:.0f} 秒），详见各步骤。"
         else:
             self._state.progress = 1.0
-            self._state.message = f"四类数据已全部刷新（共 {seconds:.0f} 秒）。"
+            self._state.message = f"已完成 {len(runners)} 项数据刷新（共 {seconds:.0f} 秒）。"
 
 
 #: 进程级单例

@@ -12,7 +12,9 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, time
+from decimal import Decimal
+from itertools import groupby
 
 Key = tuple[str, str]  # (code, asset_type)
 
@@ -23,6 +25,8 @@ class Position:
 
     shares: float = 0.0
     cost: float = 0.0
+    opened_on: date | None = field(default=None, compare=False)
+    opening_plan: str | None = field(default=None, compare=False)
 
     @property
     def cost_price(self) -> float:
@@ -37,7 +41,7 @@ class Book:
     def copy(self) -> Book:
         return Book(
             cash=self.cash,
-            positions={k: Position(v.shares, v.cost) for k, v in self.positions.items()},
+            positions={k: Position(v.shares, v.cost, v.opened_on, v.opening_plan) for k, v in self.positions.items()},
         )
 
     def shares_of(self, key: Key) -> float:
@@ -62,9 +66,15 @@ def apply_event(book: Book, event) -> None:  # noqa: ANN001 - 避免循环导入
     """
     book.cash += event.cash_delta
 
-    if event.kind == "buy":
+    if event.kind == "opening_position":
         key = (event.code, event.asset_type)
-        pos = book.positions.setdefault(key, Position())
+        if key in book.positions:
+            raise LedgerError(f"{event.code} 已有持仓，请核对期初记录或历史成交")
+        book.positions[key] = Position(event.shares, event.amount, event.opening_date)
+
+    elif event.kind == "buy":
+        key = (event.code, event.asset_type)
+        pos = book.positions.setdefault(key, Position(opened_on=event.event_date, opening_plan=event.plan_id))
         pos.shares += event.shares
         # 成本含费用：卖出时才能算出「扣费后是否真的赚」
         pos.cost += event.shares * event.price + event.fee
@@ -86,7 +96,7 @@ def apply_event(book: Book, event) -> None:  # noqa: ANN001 - 避免循环导入
 
     elif event.kind == "adjust":
         key = (event.code, event.asset_type)
-        pos = book.positions.setdefault(key, Position())
+        pos = book.positions.setdefault(key, Position(opened_on=event.event_date))
         pos.shares += event.shares  # 送转为正、缩股为负
         if pos.shares < -1e-9:
             raise LedgerError(
@@ -103,16 +113,29 @@ def apply_event(book: Book, event) -> None:  # noqa: ANN001 - 避免循环导入
 
 
 def replay(events: Iterable, initial_cash: float) -> list[tuple[date, Book]]:  # noqa: ANN001
-    """按日期回放，返回 [(日期, 当日收盘后的账本)]。
-
-    同一天内先按**现金流入**再按流出排序：这样「先卖后买」不会因为顺序
-    差异被误判成现金不足。券商流水本身有先后，但 CSV 里通常只有日期，
-    与其猜，不如给一个确定的规则。
-    """
-    ordered = sorted(
-        events,
-        key=lambda e: (e.event_date, 0 if e.cash_delta >= 0 else 1, e.event_id),
-    )
+    """按日及券商提供的顺序回放，保留旧文件的历史行为。"""
+    ordered = []
+    for day, entries in groupby(sorted(events, key=lambda e: e.event_date), key=lambda e: e.event_date):
+        items = list(entries)
+        ordered.extend(e for e in items if e.kind == "opening_position")
+        rows = [e for e in items if e.kind != "opening_position"]
+        explicit = [e for e in rows if e.broker_time is not None or e.broker_sequence is not None]
+        if explicit:
+            # 手工入金/费用可以只记日期。券商成交同日跨文件须使用一套可比较的顺序。
+            trades = [e for e in rows if e.kind in {"buy", "sell", "adjust"}]
+            by_time = all(e.broker_time is not None for e in explicit)
+            by_sequence = all(e.broker_sequence is not None for e in explicit)
+            if any(e not in explicit for e in trades) or not (by_time or by_sequence):
+                raise LedgerError(f"{day} 券商流水顺序不完整，请为同日成交或份额调整提供时间或顺序")
+            keys = {e.event_id: (e.broker_time or time.min, e.broker_sequence or 0) if by_time
+                    else (time.min, e.broker_sequence) for e in explicit}
+            if len(set(keys.values())) != len(keys):
+                raise LedgerError(f"{day} 券商流水时间重复，请提供同秒顺序")
+            leading = [e for e in rows if e not in explicit and e.cash_delta >= 0]
+            trailing = [e for e in rows if e not in explicit and e.cash_delta < 0]
+            ordered.extend(leading + sorted(explicit, key=lambda e: keys[e.event_id]) + trailing)
+        else:
+            ordered.extend(sorted(rows, key=lambda e: (0 if e.cash_delta >= 0 else 1, e.event_id)))
     book = Book(cash=initial_cash, positions={})
     series: list[tuple[date, Book]] = []
     current: date | None = None
@@ -127,14 +150,14 @@ def replay(events: Iterable, initial_cash: float) -> list[tuple[date, Book]]:  #
     return series
 
 
-def book_on(series: list[tuple[date, Book]], day: date) -> Book:
+def book_on(series: list[tuple[date, Book]], day: date, initial_cash: float = 0.0) -> Book:
     """取 `day` 当天收盘后的账本；当天没有事件就沿用最近一次的状态。"""
     last: Book | None = None
     for when, book in series:
         if when > day:
             break
         last = book
-    return last.copy() if last is not None else Book()
+    return last.copy() if last is not None else Book(cash=initial_cash)
 
 
 def value(book: Book, prices: Mapping[Key, float | None]) -> tuple[float, list[Key]]:
@@ -222,7 +245,7 @@ def reconcile(
     但持仓是错的。
     """
     detail: list[str] = []
-    cash_diff = book.cash - broker_cash
+    cash_diff = float(Decimal(str(round(book.cash, 6))) - Decimal(str(broker_cash)))
     if abs(cash_diff) >= tolerance:
         detail.append(f"现金差 {cash_diff:+.2f} 元（账面 {book.cash:.2f} / 券商 {broker_cash:.2f}）")
 

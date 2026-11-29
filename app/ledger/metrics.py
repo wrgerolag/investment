@@ -85,6 +85,9 @@ def daily_returns(
     series: list[tuple[date, float, float]] = []
     skipped: list[date] = []
     prev_equity: float | None = None
+    prev_day: date | None = None
+    flow_days = iter(sorted(flows.items()))
+    next_flow = next(flow_days, None)
 
     for snap in snapshots:
         day = snap["trade_date"]
@@ -92,10 +95,16 @@ def daily_returns(
             skipped.append(day)
             continue
         equity = float(snap["total_equity"])
+        external_flow = 0.0
+        while next_flow is not None and next_flow[0] <= day:
+            if prev_day is not None and next_flow[0] > prev_day:
+                external_flow += next_flow[1]
+            next_flow = next(flow_days, None)
+        prev_day = day
         if prev_equity is None:
             prev_equity = equity
             continue
-        base = prev_equity + flows.get(day, 0.0)
+        base = prev_equity + external_flow
         if base <= 0:
             skipped.append(day)
             prev_equity = equity

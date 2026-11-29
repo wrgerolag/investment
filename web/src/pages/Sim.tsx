@@ -196,7 +196,7 @@ export function Sim() {
       <div className="page-head">
         <div>
           <h1 className="page-title">模拟仓</h1>
-          <p className="page-desc">A / B / C 固定池 · S / F 按策略动态选池 · E 条件单跟单 · 模拟盘，不碰真钱</p>
+          <p className="page-desc">比较模拟账户的收益、成交与前向跟踪结果。</p>
           <BasisSegmented
             value={effectiveBasis}
             onChange={setBasis}

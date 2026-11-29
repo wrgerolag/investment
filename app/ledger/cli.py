@@ -181,11 +181,14 @@ def _read_positions(path: Path) -> tuple[dict[tuple[str, str], float], dict[tupl
     sellable: dict[tuple[str, str], float] = {}
     text = path.read_text(encoding="utf-8-sig")
     for row in csv.DictReader(text.splitlines()):
-        code = (row.get("code") or "").strip().zfill(6)
+        raw_code = (row.get("code") or "").strip()
+        if not raw_code.isascii() or not raw_code.isdigit() or len(raw_code) > 6:
+            raise typer.BadParameter("持仓文件包含无效的证券代码")
+        code = raw_code.zfill(6)
         asset_type = (row.get("asset_type") or "etf").strip().lower()
-        if not code:
-            continue
         key = (code, asset_type)
+        if key in shares or asset_type not in {"stock", "etf"}:
+            raise typer.BadParameter(f"持仓文件含重复标的或无效类型：{key}")
         shares[key] = float((row.get("shares") or "0").strip() or 0)
         if row.get("sellable"):
             sellable[key] = float(row["sellable"])
@@ -200,6 +203,7 @@ def ledger_reconcile(
     positions: Annotated[Path, typer.Option("--positions", help="券商持仓 CSV：code,asset_type,shares[,sellable]")],
     available: Annotated[float | None, typer.Option("--available", help="券商可用资金（元）")] = None,
     note: Annotated[str | None, typer.Option("--note")] = None,
+    preview: Annotated[bool, typer.Option("--preview")] = False,
 ) -> None:
     """日终对账：份额逐只一致且现金差 <0.01 元才通过；通过后锁定当日。"""
     engine = _engine()
@@ -207,14 +211,29 @@ def ledger_reconcile(
     result = service.reconcile_day(
         engine, alias, _parse_day(day),
         broker_cash=cash, broker_positions=shares,
-        broker_available_cash=available, sellable=sellable, note=note,
+        broker_available_cash=available, sellable=sellable, note=note, confirm=not preview,
     )
-    if result["passed"]:
+    if preview:
+        typer.echo(f"预检 {result['trade_date']}，现金差 {result['cash_diff']:+.2f} 元")
+        for line in result["detail"]:
+            typer.echo(f"  {line}")
+    elif result["passed"]:
         typer.secho(f"{result['trade_date']} 对账通过（现金差 {result['cash_diff']:+.2f} 元），已锁定", fg=typer.colors.GREEN)
     else:
         typer.secho(f"{result['trade_date']} 对账未通过", fg=typer.colors.RED)
         for line in result["detail"]:
             typer.echo(f"  {line}")
+
+
+@ledger_app.command("reopen")
+def ledger_reopen(
+    alias: Annotated[str, typer.Option("--alias")],
+    day: Annotated[str, typer.Option("--date")],
+    reason: Annotated[str, typer.Option("--reason")],
+) -> None:
+    """归档原券商快照并重开本日及之后的已锁日。"""
+    service.reopen_day(_engine(), alias, _parse_day(day), reason)
+    typer.echo("已保存原对账记录，请处理晚到流水并重新对账")
 
 
 @ledger_app.command("report")

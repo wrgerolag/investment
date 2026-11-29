@@ -18,7 +18,7 @@ from __future__ import annotations
 import os
 from datetime import date, datetime
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from urllib.parse import quote
 
 import yaml
@@ -210,9 +210,13 @@ class ScheduleSettings(BaseModel):
     report_time: str = "18:10"  # 生成每日报告（18 点后，排在谷时事件抽取之后）
     llm_time: str = "18:05"  # 谷时抽取新闻事件并物化因子（避开 14:00-18:00 高峰）
     run_on_start: bool = True  # 启动时立即做一次补全检查
+    account_restore_weekday: Literal["mon", "tue", "wed", "thu", "fri", "sat", "sun"] | None = None
+    account_restore_time: str = "03:30"
+    account_restore_pg_bin: Path | None = None
+    account_restore_batches: list[Annotated[int, Field(gt=0)]] = Field(default_factory=list)
 
     @field_validator(
-        "update_time", "news_time", "score_time", "sim_time", "plan_time", "report_time", "llm_time"
+        "update_time", "news_time", "score_time", "sim_time", "plan_time", "report_time", "llm_time", "account_restore_time"
     )
     @classmethod
     def _check_hhmm(cls, value: str) -> str:
@@ -677,6 +681,14 @@ class BudgetSettings(BaseModel):
         return float(self.etf_plan_equity or self.total_capital)
 
 
+class EtfRiskSettings(BaseModel):
+    max_symbol_weight: float = Field(default=1, gt=0, le=1)
+    max_index_weight: float = Field(default=1, gt=0, le=1)
+    max_category_weight: float = Field(default=1, gt=0, le=1)
+    min_cash_weight: float = Field(default=0, ge=0, le=1)
+    gap_loss_pct: float = Field(default=.10, gt=0, lt=1)
+
+
 class EtfPlanSettings(BaseModel):
     """ETF 条件单报告的默认参数（设置页可改）。"""
 
@@ -688,6 +700,57 @@ class EtfPlanSettings(BaseModel):
     auto_save: bool = False
     #: 余额宝/货币基金的参考年化（只用于报告估算，不进入回测）。
     cash_yield: float = Field(default=0.015, ge=0.0, le=0.2)
+    corporate_actions_path: Path = Path("data/corporate_actions.csv")
+    quote_snapshots_path: Path = Path("data/etf_quote_snapshots.json")
+    quote_max_age_seconds: int = Field(default=120, gt=0)
+    broker_snapshot_max_age_seconds: int = Field(default=120, gt=0)
+    exchange_rules_path: Path = Path("data/etf_exchange_rules.csv")
+    risk: EtfRiskSettings = Field(default_factory=EtfRiskSettings)
+
+
+class QuoteGuardSettings(BaseModel):
+    max_spread: float = Field(default=.005, gt=0, le=.05)
+    max_buy_premium: float = Field(default=.01, gt=0, le=.15)
+    max_sell_discount: float = Field(default=.01, gt=0, le=.15)
+
+
+class ClosingReportSettings(BaseModel):
+    """日历日交付时间及真实账户的股票研究预算。"""
+
+    enabled: bool = True
+    delivery_time: str = "18:30"
+    retry_minutes: int = Field(default=15, ge=5, le=60)
+    catchup_days: int = Field(default=7, ge=1, le=31)
+    account_alias: str | None = Field(default=None, min_length=1, max_length=32)
+    directory: Path = Path("data/reports/closing")
+    stock_codes: list[str] = Field(default_factory=list)
+    stock_holding_horizons: dict[str, Literal["short", "medium", "long"]] = Field(default_factory=dict)
+    stock_budgets: dict[Literal["short", "medium", "long"], Annotated[float, Field(gt=0, le=1)]] = Field(default_factory=dict)
+    stock_live_horizons: list[Literal["short", "medium", "long"]] = Field(default_factory=list)
+    stock_quote_snapshots_path: Path = Path("data/stock_quote_snapshots.json")
+    stock_fundamentals_path: Path = Path("data/stock_fundamentals.csv")
+    sell_oco_supported: bool = False
+    etf_quote_guard: QuoteGuardSettings = Field(default_factory=QuoteGuardSettings)
+    stock_quote_guard: QuoteGuardSettings = Field(default_factory=lambda: QuoteGuardSettings(max_spread=.008))
+    quote_guard_overrides: dict[str, QuoteGuardSettings] = Field(default_factory=dict)
+
+    @field_validator("delivery_time")
+    @classmethod
+    def _closing_time(cls, value: str) -> str:
+        hour, minute, formatted = _parse_hhmm(value)
+        if (hour, minute) <= (15, 0):
+            raise ValueError("日报交付时间须在收盘后")
+        return formatted
+
+    @model_validator(mode="after")
+    def _closing_budgets(self):
+        codes = set(self.stock_codes) | self.stock_holding_horizons.keys() | self.quote_guard_overrides.keys()
+        if any(len(c) != 6 or not c.isascii() or not c.isdigit() for c in codes):
+            raise ValueError("股票代码须为六位数字")
+        if sum(self.stock_budgets.values()) > 1:
+            raise ValueError("股票预算之和不能超过可用现金")
+        return self
+
 
 class SimAccountConfig(BaseModel):
     """一个策略模拟仓的配置。"""
@@ -1078,6 +1141,7 @@ class WebSettings(BaseModel):
     port: int = 8848
     title: str = "A股基金投资驾驶舱"
     reload: bool = False
+    access_token: SecretStr | None = None
 
 
 # ----------------------------------------------------------------------------
@@ -1119,6 +1183,7 @@ class AppSettings(BaseSettings):
     budget: BudgetSettings = Field(default_factory=BudgetSettings)
     #: ETF 条件单默认参数（设置页可改）
     etf_plan: EtfPlanSettings = Field(default_factory=EtfPlanSettings)
+    closing_report: ClosingReportSettings = Field(default_factory=ClosingReportSettings)
     #: 多策略模拟仓
     simulation: SimulationSettings = Field(default_factory=SimulationSettings)
     #: 消息面抓取

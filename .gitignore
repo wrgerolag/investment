@@ -61,3 +61,8 @@ web/tsconfig.tsbuildinfo
 # 参考资料（约 240M 策略源码池，单独存放，不入库）
 参考/
 data/cache/
+
+# Local exchange evidence used by the ETF replay
+data/corporate_actions.csv
+data/etf_exchange_rules.csv
+/data/reports/closing/

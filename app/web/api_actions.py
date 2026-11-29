@@ -128,7 +128,7 @@ def _etf_plan(params: dict[str, Any]) -> dict[str, Any]:
     equity = float(params.get("equity") or 0.0) or effective_equity(settings)
     report = build_etf_plan(settings, equity=equity)
     saved = 0
-    if bool(params.get("save", True)) and (report.buys or report.sells):
+    if bool(params.get("save", True)):
         saved = save_etf_plan(settings, report)
     text = "\n".join(render_report(report))
     path = write_daily_report(report) if report.daily else None
@@ -164,9 +164,7 @@ def _etf_daily(_params: dict[str, Any]) -> dict[str, Any]:
     settings = load_settings()
     report = build_etf_plan(settings, daily=True, equity=effective_equity(settings))
     path = write_daily_report(report)
-    saved = 0
-    if report.buys or report.sells:
-        saved = save_etf_plan(settings, report)
+    saved = save_etf_plan(settings, report)
     return {
         "as_of": report.as_of.isoformat(),
         "headline": report.headline,

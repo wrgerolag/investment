@@ -116,7 +116,10 @@ def api_positions(request: Request) -> JSONResponse:
     """持仓 JSON。"""
     from app.analysis import position_views
 
-    views, total = safe(lambda: position_views(settings_of(request)), ([], 0.0))
+    result = safe(lambda: position_views(settings_of(request)))
+    if result is None:
+        return JSONResponse({"error": {"code": "positions_unavailable", "message": "持仓读取失败"}}, status_code=503)
+    views, total = result
     return JSONResponse(
         {
             "total_value": total,

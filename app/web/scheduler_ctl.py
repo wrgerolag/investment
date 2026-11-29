@@ -90,6 +90,7 @@ def _on_executed(event: Any) -> None:
             "status": "ok",
             "late_seconds": delay,
             "result": str(retval)[:300] if retval is not None else "",
+            "skip_reason": str(retval.get("skipped") or "")[:300] if isinstance(retval, dict) else "",
             "error": None,
         }
     )

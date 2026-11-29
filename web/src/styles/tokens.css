@@ -1,32 +1,32 @@
 /* ============================================================
-   Design Tokens v1.0 —— 唯一真源（与 docs/design/design-spec.html 一致）
+   投研工作台设计变量
    组件样式零硬编码色值，全部引用这里的变量。
    ============================================================ */
 :root {
   /* 字体 */
-  --font-sans: Inter, "PingFang SC", "Microsoft YaHei", system-ui, -apple-system,
+  --font-sans: "Instrument Sans", Inter, "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system,
     "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 
   /* 中性阶 */
-  --bg-canvas: #f6f7f9;
+  --bg-canvas: #f2f4f8;
   --bg-surface: #ffffff;
-  --bg-subtle: #f9fafb;
-  --bg-hover: #f2f4f7;
-  --border-default: #e4e7ec;
-  --border-strong: #d0d5dd;
-  --text-primary: #101828;
-  --text-secondary: #475467;
-  --text-tertiary: #667085;
+  --bg-subtle: #f6f8fc;
+  --bg-hover: #edf1f7;
+  --border-default: #dce3ee;
+  --border-strong: #c7d2e1;
+  --text-primary: #14243a;
+  --text-secondary: #405168;
+  --text-tertiary: #576980;
   --text-placeholder: #6e7681;
   --text-disabled: #98a2b3;
 
   /* 品牌 */
-  --brand-50: #eef2fe;
-  --brand-100: #dce3f9;
-  --brand-500: #3b5bdb;
-  --brand-600: #2b4acb;
-  --brand-700: #1e3aa8;
+  --brand-50: #ebf2ff;
+  --brand-100: #d5e2fb;
+  --brand-500: #376cc2;
+  --brand-600: #245ba8;
+  --brand-700: #19457f;
 
   /* 行情色：红涨绿跌（A 股惯例） */
   --up-50: #fdf0f0;
@@ -37,7 +37,7 @@
   --down-100: #d1fae5;
   --down-500: #16a34a;
   --down-600: #0a7a52;
-  --flat-600: #667085;
+  --flat-600: #576980;
 
   /* 状态色 */
   --success-bg: #ecfdf5;
@@ -54,39 +54,39 @@
   --info-text: #175cd3;
 
   /* 图表分类色 */
-  --cat-1: #2b4acb;
+  --cat-1: #176a54;
   --cat-2: #7a5af8;
   --cat-3: #0e9384;
   --cat-4: #eaaa08;
   --cat-5: #ee4d4d;
   --cat-6: #f04438;
   --cat-7: #12b76a;
-  --cat-8: #667085;
+  --cat-8: #576980;
 
   /* 形状 */
   --r-sm: 4px;
   --r-ctl: 6px;
   --r-input: 8px;
-  --r-card: 10px;
-  --r-modal: 12px;
+  --r-card: 13px;
+  --r-modal: 16px;
   --shadow-xs: 0 1px 2px rgba(16, 24, 40, 0.05);
   --shadow-sm: 0 1px 3px rgba(16, 24, 40, 0.1), 0 1px 2px rgba(16, 24, 40, 0.06);
   --shadow-md: 0 4px 8px -2px rgba(16, 24, 40, 0.1), 0 2px 4px -2px rgba(16, 24, 40, 0.06);
 
   /* ===== v1.1 证据层：观点轴（与行情红绿正交，只加不改） ===== */
   /* 偏多 / 偏空 / 中性。符号 ＋ − · 必须与颜色同时出现，颜色不单独承担含义。 */
-  --evt-pos-600: #2b4acb;
-  --evt-pos-bg: #eef2fe;
-  --evt-pos-border: #dce3f9;
-  --evt-pos-bar: #3b5bdb;
+  --evt-pos-600: #176a54;
+  --evt-pos-bg: #eaf5ed;
+  --evt-pos-border: #d6eadc;
+  --evt-pos-bar: #287e66;
   --evt-neg-600: #9a3412;
   --evt-neg-bg: #fff4ed;
   --evt-neg-border: #fbd5be;
   --evt-neg-bar: #c2410c;
-  --evt-neu-600: #475467;
-  --evt-neu-bg: #f2f4f7;
-  --evt-neu-border: #e4e7ec;
-  --dot-off: #e4e7ec;
+  --evt-neu-600: #405168;
+  --evt-neu-bg: #edf1f7;
+  --evt-neu-border: #dce3ee;
+  --dot-off: #dce3ee;
 
   /* 审计严重度：只有两档，不扩成三档 */
   --sev-high-bg: #fef3f2;
@@ -95,8 +95,8 @@
   --sev-medium-fg: #b54708;
 
   /* 图表 */
-  --chart-baseline: #e4e7ec;
-  --chart-grid: #eef1f4;
+  --chart-baseline: #dce3ee;
+  --chart-grid: #e7ecf4;
 
   /* ===== 019 兼容别名 =====
      审计发现若干组件引用了未定义的变量（--text-2/--text-3/--danger/
@@ -111,5 +111,5 @@
   --danger-700: #912018;
   --overlay: rgba(16, 24, 40, 0.42);
   --overlay-soft: rgba(16, 24, 40, 0.36);
-  --focus-ring-shadow: 0 0 0 3px rgba(43, 74, 203, 0.16);
+  --focus-ring-shadow: 0 0 0 3px rgba(36, 91, 168, 0.24);
 }

@@ -754,7 +754,8 @@ class SimEngine:
             # 4) 生成今日决策（只能看到今天及之前的数据）
             account_view = self._account_view(state, trade_date)
             decision = strategy.decide(ctx, account_view)
-            self._pending[account_id] = decision
+            if decision.rebalance:
+                self._pending[account_id] = decision
             notes = decision.notes
 
         # 5) 结算
@@ -1472,7 +1473,7 @@ class SimEngine:
                         "account_id": result.account_id,
                         "trade_date": result.trade_date,
                         "regime": result.regime,
-                        "target_json": json.dumps(decision.targets, ensure_ascii=False) if decision else None,
+                        "target_json": json.dumps(decision.targets, ensure_ascii=False) if decision and decision.rebalance else None,
                         "orders_json": json.dumps(
                             [{"code": o.code, "side": o.side, "shares": o.shares, "price": o.price,
                               "amount": o.amount, "reason": o.reason} for o in result.orders],

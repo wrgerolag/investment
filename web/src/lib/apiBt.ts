@@ -33,6 +33,9 @@ export interface BtStartRequest {
   benchmark?: string;
   name?: string;
   participation?: number;
+  etfPlanDefaults?: boolean;
+  allowHoldout?: boolean;
+  purpose?: string;
 }
 
 export const btApi = {
@@ -59,6 +62,9 @@ export const btApi = {
       benchmark: body.benchmark ?? "510300",
       name: body.name ?? "",
       participation: String(body.participation ?? 0.05),
+      etf_plan_defaults: String(body.etfPlanDefaults ?? false),
+      allow_holdout: String(body.allowHoldout ?? false),
+      purpose: body.purpose ?? "",
     });
     if (body.params && body.params.trim()) query.set("params", body.params.trim());
     return (

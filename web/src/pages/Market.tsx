@@ -237,6 +237,7 @@ export function Market() {
   const instruments = useQuery({ queryKey: ["market", "instruments"], queryFn: api.marketInstruments, staleTime: 24 * 3600_000 });
   const options = instruments.data?.options ?? [];
   const [code, setCode] = useState(searchParams.get("code") ?? "");
+  const [filter, setFilter] = useState("");
   const selected = code || instruments.data?.default_code || "";
 
   // 从「选股 / 选基 → 看行情」带过来的 ?code= 自动选中标的
@@ -258,6 +259,12 @@ export function Market() {
     if (!selected || options.some((option) => option.code === selected)) return options;
     return [{ code: selected, type: series?.type ?? "", name: series?.name ?? "" }, ...options];
   }, [options, selected, series?.type, series?.name]);
+  const search = filter.trim().toLocaleLowerCase();
+  const visibleOptions = selectOptions.filter((option) =>
+    `${option.code} ${option.name}`.toLocaleLowerCase().includes(search));
+  const mobileOptions = search
+    ? selectOptions.filter((option) => option.code === selected || visibleOptions.includes(option))
+    : selectOptions;
   // 报价精度按资产类型：股票 2 / ETF 3 / 场外基金 4（与后端 M-2 同一口径）
   const digits = priceDigits(series?.type);
   const stats = useMemo(() => {
@@ -280,17 +287,8 @@ export function Market() {
       <div className="page-head">
         <div>
           <h1 className="page-title">行情</h1>
-          <p className="page-desc">本地数据画的走势与均线 · 不接实时行情，收盘价来自已同步的日线</p>
         </div>
         <div className="page-actions">
-          <select className="select" value={selected} onChange={(event) => setCode(event.target.value)} aria-label="选择标的">
-            {selectOptions.map((option) => (
-              <option key={`${option.type}-${option.code}`} value={option.code}>
-                {option.code}
-                {option.name && option.name !== option.code ? ` ${option.name}` : ""}
-              </option>
-            ))}
-          </select>
           <button type="button" className="btn secondary" onClick={() => void klines.refetch()} disabled={klines.isFetching}>
             重新读取
           </button>
@@ -304,6 +302,48 @@ export function Market() {
           <InlineError error={instruments.error} label="自选池标的" onRetry={() => void instruments.refetch()} />
         </div>
       )}
+
+      <div className="market-workspace">
+        <aside className="card market-watch" aria-label="自选行情">
+          <div className="card-head">
+            <h2 className="card-title">自选行情</h2>
+            <span className="card-sub">{selectOptions.length} 只</span>
+          </div>
+          <div className="market-watch-search">
+            <input className="input" type="search" value={filter} onChange={(event) => setFilter(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && search && visibleOptions.length === 1) {
+                  setCode(visibleOptions[0].code);
+                  setFilter("");
+                }
+              }}
+              aria-label="筛选标的" placeholder="输入代码或名称" />
+            <select className="select" value={selected} onChange={(event) => {
+              setCode(event.target.value);
+              setFilter("");
+            }} aria-label="选择标的">
+              {selectOptions.length === 0 && <option value="">暂无自选标的</option>}
+              {mobileOptions.map((option) => (
+                <option key={`${option.type}-${option.code}`} value={option.code}>
+                  {option.code} {option.name !== option.code ? option.name : ""}
+                </option>
+              ))}
+            </select>
+            {search && !visibleOptions.length && <span className="market-mobile-empty">没有匹配的标的</span>}
+          </div>
+          <div className="market-watch-list">
+            {visibleOptions.map((option) => (
+              <button className="market-watch-item" type="button" aria-pressed={selected === option.code}
+                key={`${option.type}-${option.code}`} onClick={() => setCode(option.code)}>
+                <strong>{option.name || option.code}</strong>
+                <span>{option.name && option.name !== option.code ? option.code : option.type}</span>
+              </button>
+            ))}
+            {!visibleOptions.length && <div className="market-watch-empty">
+              {instruments.isLoading ? "正在加载…" : search ? "没有匹配的标的" : "暂无自选标的"}
+            </div>}
+          </div>
+        </aside>
 
       <section className="card">
         <div className="card-head">
@@ -321,9 +361,7 @@ export function Market() {
               )}
             </h2>
             <div className="card-sub">
-              下方浅色柱是成交量；虚线 MA20、点线 MA60
-              {series?.mode === "nav" ? " · 基金为 T-1 收盘净值，最早 T+1 执行" : ""}
-              {" · 复权 / 净值口径由后端按标的类型决定，本页不可切换"}
+              {series?.mode === "nav" ? "T-1 收盘净值 · 虚线 MA20 · 点线 MA60" : "柱形为成交量 · 虚线 MA20 · 点线 MA60"}
             </div>
           </div>
           {series && <Badge tone="outline">{series.type}</Badge>}
@@ -365,11 +403,10 @@ export function Market() {
           </AsyncBlock>
         </div>
       </section>
+      </div>
 
       <div className="hint-line" style={{ marginTop: 10 }}>
-        场外基金没有 K 线，画的是单位净值；指数不复权，ETF / 股票走前复权（分红已内含，除息日不会假跌，M-12）。
-        （qfq 前复权 / hfq 后复权 / none 不复权 / nav 单位净值），本页不可切换，也不做可切换的复权控件。
-        所有价格都是已同步的收盘数据，不是实时报价。
+        指数使用不复权日线，股票和 ETF 使用前复权日线。价格截至最近已同步的收盘。
       </div>
     </>
   );

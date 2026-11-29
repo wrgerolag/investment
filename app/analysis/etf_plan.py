@@ -17,29 +17,34 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 from collections.abc import Sequence
-from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from contextlib import nullcontext
+from dataclasses import dataclass, field, replace
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 from loguru import logger
+from sqlalchemy import text
 
 from app.analysis.indicators import atr_latest
 from app.analysis.prices import load_bars
 from app.bt.panel import load_panel
 from app.bt.policy import make_policy
 from app.bt.portfolio import build_targets
-from app.bt.rules import limit_pct
-from app.bt.universe import UniverseSpec, load_instruments, pit_universe
+from app.bt.rules import etf_order_prices, etf_rule_for, limit_pct, load_etf_rules
+from app.bt.universe import UniverseSpec, detect_anomalies, load_instruments, pit_universe
 from app.config import AppSettings, load_settings
 from app.data.calendar import get_calendar
 from app.db import get_engine, transaction, upsert
 from app.models import trade_plan
+from app.sim.broker import TradingCostSettings, compute_fees
 
 PLAN_KIND = "etf"
 ETF_LOT = 100
@@ -51,7 +56,7 @@ STATE_PATH = Path("data/etf/model_state.json")
 DEFAULT_POLICY = "etf_rotation_dynamic"
 DEFAULT_BENCHMARK = "510300"
 DEFAULT_MODEL_EQUITY = 100_000.0
-# 余额宝/货币基金的参考年化：防御腿（国债 ETF）一手装不下时，空闲现金按这个口径计息。
+# 余额宝/货币基金的现金管理情景年化。
 DEFAULT_CASH_YIELD = 0.015
 # 一手金额太大、买不起就该直接当现金的国债/短债 ETF。
 DEFENSIVE_CODES: frozenset[str] = frozenset(
@@ -71,8 +76,7 @@ DEFAULT_PARAMS: dict[str, Any] = {
     "breadth_hi": 0.65,
     "defensive_code": "511010",
     "defensive_weight": 0.8,
-    #: bond = 闸门转空时买国债 ETF；cash = 防御腿放余额宝（不买国债）。
-    #: 2 万账户买 1 手 511010 就占 70%，现金腿可精确按 80% 配置、且无整手约束。
+    #: bond 配置国债 ETF，cash 将防御腿保留为现金。
     "defensive_mode": "cash",
     "alt_code": "518880",
     "alt_weight": 0.20,
@@ -314,6 +318,11 @@ class EtfPlanReport:
     cash_parking: dict[str, Any] | None = None
     #: 防御腿里被改成现金（余额宝）的权重；0 = 仍持有国债 ETF。
     defensive_cash_weight: float = 0.0
+    parameters: dict[str, Any] = field(default_factory=dict)
+    coverage: dict[str, Any] = field(default_factory=dict)
+    execution: dict[str, Any] = field(default_factory=dict)
+    scope: str = "model"
+    execution_day: date | None = None
 
     @property
     def buys(self) -> list[EtfAction]:
@@ -361,7 +370,7 @@ class EtfPlanReport:
             if holding:
                 bits.append(f"继续持有 {len(holding)} 只")
             if self.cash_parking and float(self.cash_parking.get("amount") or 0.0) > 0:
-                bits.append("闲置现金按余额宝/货币基金计息")
+                bits.append("闲置现金可评估现金管理")
             if bits:
                 return "今日无操作：" + "，".join(bits)
             return "今日无操作"
@@ -372,7 +381,12 @@ class EtfPlanReport:
     def to_dict(self) -> dict[str, Any]:
         return {
             "as_of": self.as_of.isoformat(),
+            "execution_day": self.execution_day.isoformat() if self.execution_day else None,
             "policy": self.policy,
+            "scope": self.scope,
+            "parameters": self.parameters,
+            "coverage": self.coverage,
+            "execution": self.execution,
             "equity": round(self.equity, 2),
             "cash": round(self.cash, 2),
             "cash_parking": self.cash_parking,
@@ -407,9 +421,9 @@ class EtfPlanReport:
         }
 
 
-def _clamp_stop(stop: float, ref_price: float, code: str, as_of: date) -> float:
+def _clamp_stop(stop: float, ref_price: float, code: str, as_of: date, etf_rules: dict | None = None) -> float:
     """止损不能低于当日跌停价，否则条件单永远不可能触发。"""
-    pct = limit_pct(code, "etf", as_of)
+    pct = limit_pct(code, "etf", as_of, exchange_pct=etf_rule_for(etf_rules, code, as_of)[0])
     if pct <= 0:
         return _round_tick(stop)
     lower = ref_price * (1.0 - pct)
@@ -543,6 +557,9 @@ def _otc_fallback(
         "note": spec.get("note", ""),
         "reason": reason,
         "lot_cost": round(lot_cost, 2),
+        "confirmation": "通常下一交易日确认，以下单渠道和基金公告为准",
+        "fees": None,
+        "availability": "unverified",
     }
 
 def cash_parking_summary(
@@ -552,7 +569,7 @@ def cash_parking_summary(
     *,
     defensive_cash: bool = False,
 ) -> dict[str, Any] | None:
-    # 空闲现金按余额宝/货币基金计息的口径摘要（回测收益里没有这部分）。
+    # 现金管理情景估算。回测和真实账本均不预记收益。
     invested = sum(
         a.target_shares * a.ref_price
         for a in actions
@@ -564,18 +581,17 @@ def cash_parking_summary(
     blocked_defensive = [a.code for a in actions if a.blocked and a.code in DEFENSIVE_CODES]
     if defensive_cash:
         note = (
-            "防御腿按余额宝/货币基金计息（主动选择现金腿，不买场内国债 ETF）；"
-            "回测没有计入这笔收益，实盘会略高于回测。"
+            "防御腿保留现金，可评估余额宝等现金管理产品。"
+            "估算收益独立展示，实际收益以到账流水为准。"
         )
     elif blocked_defensive:
         note = (
-            "防御腿（国债 ETF）一手装不下，这部分现金按余额宝/货币基金计息，"
-            "不再强求买场内国债 ETF。回测没有计入这笔收益，实盘会略高于回测。"
+            "预算不足一手国债 ETF，这部分资金保留现金，可评估余额宝等现金管理产品。"
+            "估算收益独立展示，实际收益以到账流水为准。"
         )
     else:
         note = (
-            "空闲现金按余额宝/货币基金计息（T+0 可取）。回测没有计入这笔收益，"
-            "实盘会略高于回测。"
+            "现金管理估算取决于假设产品和利率，实际收益以到账流水为准。"
         )
     rate = float(yield_rate)
     return {
@@ -605,11 +621,15 @@ def build_actions(
     stop_multiple: float = DEFAULT_STOP_MULTIPLE,
     lot: int = ETF_LOT,
     cash_yield: float = DEFAULT_CASH_YIELD,
+    costs: TradingCostSettings | None = None,
+    sellable_shares: dict[str, int] | None = None,
+    etf_rules: dict | None = None,
+    execution_day: date | None = None,
+    use_projected_sale_cash: bool = True,
 ) -> list[EtfAction]:
     """把目标权重翻成整手股数与条件单价格（纯函数，便于单测）。
 
-    现金约束按"先卖后买"处理：卖出的回款计入可用现金，买入按权重从大到小
-    分配；不足一手的买入直接记为 blocked，不硬凑。
+    模型可按先卖后买估算。真实账户预先挂的买单只用已核对的可用现金。
     """
     desired: dict[str, float] = {}
     for t in targets:
@@ -640,7 +660,7 @@ def build_actions(
                 cap_shares = int((participation * float(cap_amount)) // (ref * lot) * lot)
                 if cap_shares < target_shares:
                     risks.append(
-                        f"容量上限：按 5% ADV20 最多 {cap_shares} 股"
+                        f"容量上限：按 {participation:.1%} ADV20 最多 {cap_shares} 份"
                         f"（目标 {target_shares} 股），已削减"
                     )
                     target_shares = max(0, cap_shares)
@@ -651,15 +671,26 @@ def build_actions(
                     f"不足 1 手（约 {ref * lot:,.0f} 元）"
                 )
                 if code in DEFENSIVE_CODES:
-                    # 防御腿整手装不下时不强推场外债基：这部分现金按余额宝/货币基金计息。
-                    blocked += f"；按余额宝/货币基金现金计息（参考年化 {cash_yield:.2%}）"
+                    blocked += f"。资金保留现金，余额宝等现金管理产品的情景年化为 {cash_yield:.2%}。"
                 else:
                     fallback = _otc_fallback(
                         code, weight, equity, lot_cost=ref * lot, reason=blocked
                     )
-        # 卖出先回款
-        if target_shares < current and ref > 0:
-            cash += (current - target_shares) * ref
+        if sellable_shares is not None and target_shares < current:
+            possible = max(0, min(current, sellable_shares.get(code, 0)))
+            if possible != current:
+                possible = possible // lot * lot
+            if current - target_shares > possible:
+                target_shares = current - possible
+                risks.append("卖出数量已按核对时的券商可卖份额收紧")
+                if not possible:
+                    blocked = "券商可卖份额未核对或为零"
+        # 模型估算卖出回款，真实账户只使用结单已确认的可用资金。
+        if use_projected_sale_cash and target_shares < current and ref > 0:
+            sell_price = etf_order_prices(ref, "sell")[1] if costs is not None else ref
+            shares = current - target_shares
+            fee = _plan_fee(costs, "sell", sell_price, shares) if costs is not None else 0.0
+            cash += shares * sell_price - fee
 
         rows.append(
             EtfAction(
@@ -693,13 +724,18 @@ def build_actions(
         if row.blocked:
             row.target_shares = row.current_shares
             continue
-        limit = _round_tick(row.ref_price * 1.003)
+        _, limit = etf_order_prices(row.ref_price, "buy")
         unit_cost = limit * (1.0 + CASH_BUFFER)
-        affordable = int(cash // (unit_cost * ETF_LOT) * ETF_LOT) if unit_cost > 0 else 0
+        if costs is None:
+            budget_shares = cash / unit_cost if unit_cost > 0 else 0
+        else:
+            budget_shares = min(cash / (unit_cost + limit * costs.etf_commission_rate),
+                                (cash - costs.etf_min_commission) / unit_cost) if unit_cost > 0 else 0
+        affordable = max(0, math.floor(budget_shares / lot) * lot)
         if affordable < delta:
             row.target_shares = row.current_shares + max(0, affordable)
             if row.target_shares <= row.current_shares:
-                row.blocked = f"可用现金 {cash:,.0f} 元不足 1 手（约 {unit_cost * ETF_LOT:,.0f} 元）"
+                row.blocked = f"可用现金 {cash:,.0f} 元不足 1 手（约 {unit_cost * lot:,.0f} 元，另计佣金）"
                 row.fallback = _otc_fallback(
                     row.code, row.weight, equity,
                     lot_cost=unit_cost * ETF_LOT, reason=row.blocked,
@@ -707,7 +743,9 @@ def build_actions(
                 row.target_shares = row.current_shares
                 continue
             row.risks.append("受可用现金约束，已按能买得起的整手数削减")
-        cash -= (row.target_shares - row.current_shares) * unit_cost
+        shares = row.target_shares - row.current_shares
+        fee = _plan_fee(costs, "buy", limit, shares) if costs is not None else 0.0
+        cash -= shares * unit_cost + fee
 
     # 动作与条件单价格
     for row in rows:
@@ -720,21 +758,21 @@ def build_actions(
             continue
         if delta > 0:
             row.action = "buy" if row.current_shares == 0 else "add"
-            row.entry_trigger = _round_tick(row.ref_price)
-            row.entry_limit = _round_tick(row.ref_price * 1.003)
+            row.entry_trigger, row.entry_limit = etf_order_prices(row.ref_price, "buy")
             if row.atr:
                 stop = row.entry_limit - stop_multiple * row.atr
                 row.stop_basis = f"ATR({ATR_PERIOD})×{stop_multiple:g}（买入价下方）"
             else:
                 stop = row.entry_limit * 0.95
                 row.stop_basis = "缺少 ATR，按买入价 −5% 兜底"
-                row.risks.append("ATR 不可用，止损用 5% 固定比例，波动大的品种要手动放宽")
-            row.stop_price = _clamp_stop(stop, row.ref_price, row.code, as_of)
+                row.risks.append("ATR 不可用，参考保护价按限价下方 5% 估算")
+            row.stop_price = _clamp_stop(stop, row.ref_price, row.code, execution_day or as_of, etf_rules)
             row.reasons.append("策略目标权重进入组合（信号见同目录回测报告）")
         elif delta < 0:
             row.action = "exit" if row.target_shares <= 0 else "reduce"
-            row.entry_trigger = _round_tick(row.ref_price * 0.997)
-            row.entry_limit = _round_tick(row.ref_price * 0.99)
+            row.entry_trigger, row.entry_limit = etf_order_prices(
+                row.ref_price, "sell", real=not use_projected_sale_cash
+            )
             row.stop_price = 0.0
             row.stop_basis = "卖出计划不适用买入止损/止盈"
             row.reasons.append(
@@ -746,7 +784,7 @@ def build_actions(
             row.entry_limit = _round_tick(row.ref_price)
             if row.atr:
                 row.stop_price = _clamp_stop(
-                    row.ref_price - stop_multiple * row.atr, row.ref_price, row.code, as_of
+                    row.ref_price - stop_multiple * row.atr, row.ref_price, row.code, execution_day or as_of, etf_rules
                 )
                 row.stop_basis = f"持仓保护止损：ATR({ATR_PERIOD})×{stop_multiple:g}"
             else:
@@ -783,6 +821,100 @@ def _load_atr(settings: AppSettings, code: str, as_of: date) -> tuple[float | No
     return value, bars
 
 
+def check_etf_coverage(as_of, prices, required, candidates) -> dict[str, Any]:
+    available = {code for code, price in prices.items() if math.isfinite(price) and price > 0}
+    missing = sorted(set(required) - available)
+    candidates = set(candidates)
+    covered = len(candidates & available)
+    ratio = covered / len(candidates) if candidates else 1.0
+    if missing or ratio < 0.95:
+        detail = f"；缺基准/持仓/目标行情：{', '.join(missing)}" if missing else ""
+        raise ValueError(f"{as_of} ETF 实际收盘覆盖 {covered}/{len(candidates)}（{ratio:.1%}）{detail}，暂停生成计划")
+    return {"as_of": as_of.isoformat(), "covered": covered, "eligible": len(candidates), "ratio": ratio}
+
+
+def _plan_fee(costs: TradingCostSettings, side: str, price: float, shares: int) -> float:
+    _, fee = compute_fees(side=side, price=price, shares=shares, asset_type="etf", costs=replace(costs, slippage_rate=0))
+    return fee.total
+
+
+def execution_preview(report: EtfPlanReport, settings: AppSettings, *,
+                      selection: dict | None = None, adv20: dict | None = None,
+                      sellable: dict[str, int] | None = None) -> dict[str, Any]:
+    costs = settings.trading.to_cost_settings()
+    buy_cost, sale_proceeds = 0.0, 0.0
+    rows = []
+    for action in report.actions:
+        fee, gross = 0.0, 0.0
+        side = None
+        if action.tradable:
+            side = "buy" if action.delta_shares > 0 else "sell"
+            price = action.entry_limit
+            gross = price * action.shares_to_trade
+            fee = _plan_fee(costs, side, price, action.shares_to_trade)
+            if side == "buy":
+                buy_cost += gross + fee
+            else:
+                sale_proceeds += gross - fee
+
+        rows.append({
+            "code": action.code, "name": action.name, "action": action.action,
+            "target_weight": action.weight, "score": action.score,
+            "rounded_weight": action.target_shares * action.ref_price / report.equity,
+            "estimated_fee": round(fee, 2), "fallback": action.fallback,
+            "blocked": action.blocked, "risks": action.risks,
+            "selection": (selection or {}).get(action.code), "adv20": (adv20 or {}).get(action.code),
+            "shares": action.shares_to_trade if side else 0, "side": side,
+            "trigger": action.entry_trigger if side else None,
+            "trigger_operator": (">=" if side == "buy" or report.scope == "real" else "<=") if side else None,
+            "limit": action.entry_limit if side else None,
+            "limit_amount": round(gross, 2) if side else None,
+            "reference_stop": action.stop_price if action.stop_price > 0 else None,
+            "sellable": (sellable or {}).get(action.code, 0) if sellable is not None else None,
+        })
+    after_buys = report.cash - buy_cost
+    return {"rows": rows, "remaining_cash": round(after_buys + sale_proceeds, 2),
+            "cash_after_buys": round(after_buys, 2), "buy_cost": round(buy_cost, 2),
+            "sale_proceeds": round(sale_proceeds, 2), "available_cash": round(report.cash, 2)}
+
+
+def _finish_execution(report, settings, rules, **inputs):
+    from app.analysis.etf_risk import assess_risk
+
+    preview = execution_preview(report, settings, **inputs)
+    if report.scope == "real":
+        risk = assess_risk(report, preview, settings.etf_plan.risk, rules)
+        if risk["blocked"]:
+            for action in report.actions:
+                if issues := risk["blocked"].get(action.code):
+                    action.blocked = "、".join(issues)
+            preview = execution_preview(report, settings, **inputs)
+            risk["accepted_scenarios"] = assess_risk(report, preview, settings.etf_plan.risk, rules)["scenarios"]
+        preview["risk"] = risk
+    for row in preview["rows"]:
+        pct, t0 = etf_rule_for(rules, row["code"], report.execution_day or report.as_of)
+        row["exchange_rule"] = {"limit_pct": pct, "t0": t0}
+    return preview
+
+
+def next_order_session(settings: AppSettings, calendar, as_of: date, upcoming: Sequence[date],
+                       *, real: bool, now: datetime | None = None) -> date | None:
+    """真实条件单只有一个交易日有效，且仅取最新应到位的收盘数据。"""
+    first = upcoming[0] if upcoming else None
+    if not real:
+        return first
+    from app.data.freshness import expected_trade_date
+
+    market_tz = ZoneInfo("Asia/Shanghai")
+    moment = now.astimezone(market_tz) if now is not None else datetime.now(market_tz)
+    expected = expected_trade_date(settings, calendar=calendar, now=moment)
+    if expected is None or as_of != expected or not calendar.is_known(as_of):
+        raise ValueError(f"真实 ETF 计划需要最新应到位的收盘数据（{expected or '交易日历待更新'}）及同日对账")
+    if first is None or not calendar.is_known(first) or first < moment.date() or (first == moment.date() and moment.time() >= time(15)):
+        raise ValueError("该条件单的有效交易日已结束或日历未覆盖，请等最新收盘行情与对账")
+    return first
+
+
 def build_etf_plan(
     settings: AppSettings | None = None,
     *,
@@ -797,6 +929,10 @@ def build_etf_plan(
     cash_yield: float | None = None,
     daily: bool = False,
     engine: Any = None,
+    real_state: ModelState | None = None,
+    sellable_shares: dict[str, int] | None = None,
+    initial_entry: bool = False,
+    excluded_entries: set[str] | None = None,
 ) -> EtfPlanReport:
     """生成决策日的 ETF 组合条件单计划。
 
@@ -807,7 +943,9 @@ def build_etf_plan(
     engine = engine or get_engine(settings)
     if cash_yield is None:
         cash_yield = float(getattr(settings.etf_plan, "cash_yield", DEFAULT_CASH_YIELD))
-    today = date.today()
+    from app.analysis.real_account import today as trading_today
+
+    today = trading_today()
     calendar = get_calendar(
         engine,
         start=(as_of or today) - timedelta(days=40),
@@ -821,28 +959,39 @@ def build_etf_plan(
     if not calendar.is_trading_day(as_of):
         raise ValueError(f"{as_of} 不是交易日，请指定最近的交易日")
 
+    upcoming = calendar.trading_days(as_of + timedelta(days=1), as_of + timedelta(days=20))
+    order_day = next_order_session(settings, calendar, as_of, upcoming, real=real_state is not None)
+
     start = as_of - timedelta(days=800)
     days = calendar.trading_days(start, as_of)
-    panel = load_panel(days, asset_types=("etf",), engine=engine)
-    if not len(panel.dates):
-        raise ValueError("ETF 面板为空：先跑 afc data-fill / afc sync")
-    last = panel.dates[-1]
-    if last < as_of:
-        raise ValueError(
-            f"ETF 面板最新只到 {last}，落后决策日 {as_of}："
-            "先补齐行情（afc data-fill / afc sync）再生成计划"
-        )
+    # 日更可能补写同一天的同一证券，回测缓存的版本键识别不了这类变化。
+    panel = load_panel(days, asset_types=("etf",), engine=engine, cache=False)
     i = panel.day_index[as_of]
 
     instruments = load_instruments(("etf",), engine=engine)
-    universe = pit_universe(panel, instruments, UniverseSpec(), anomalies=None)
+    anomalies = detect_anomalies(panel)
+    universe = pit_universe(panel, instruments, UniverseSpec(), anomalies=anomalies)
+    if initial_entry and excluded_entries:
+        universe.mask.loc[:, universe.mask.columns.intersection(excluded_entries)] = False
+    etf_rules = load_etf_rules(settings.etf_plan.exchange_rules_path)
     if policy == DEFAULT_POLICY:
         params = {**DEFAULT_PARAMS, **(params or {})}
+    from app.bt.engine import _implementation_version
+    from app.bt.panel import _data_version
+
+    parameters = {"policy": policy, "params": params or {}, "participation": participation,
+                  "stop_multiple": stop_multiple, "cash_yield": cash_yield,
+                  "trading": settings.trading.model_dump(mode="json"),
+                  "risk": settings.etf_plan.risk.model_dump(mode="json"),
+                  "implementation": _implementation_version(),
+                  "calendar": hashlib.sha256(",".join(map(str, [*days, *upcoming])).encode()).hexdigest(),
+                  "exchange_rules": hashlib.sha256(json.dumps(etf_rules, default=str, sort_keys=True).encode()).hexdigest(),
+                  "market_data": _data_version(("etf",), engine)}
     policy_obj = make_policy(policy, params)
-    policy_obj.prepare(panel, universe, _benchmark_close(panel), themes=None)
+    policy_obj.prepare(panel, universe, _benchmark_close(panel), themes=etf_rules)
 
     state_file = Path(state_path) if state_path else STATE_PATH
-    state = ModelState.load(state_file)
+    state = real_state if real_state is not None else ModelState.load(state_file)
     used_default_equity = False
     if equity is None:
         equity = state.equity if (state.equity or 0.0) > 0 else None
@@ -853,15 +1002,26 @@ def build_etf_plan(
         raise ValueError("组合权益必须大于 0（--equity）")
 
     raw_row = panel.raw_close.iloc[i]
-    prev_row = panel.raw_close.iloc[i - 1]
-    prices = {str(c): float(raw_row.get(c)) for c in panel.codes if pd.notna(raw_row.get(c))}
-    prev_prices = {str(c): float(prev_row.get(c)) for c in panel.codes if pd.notna(prev_row.get(c))}
+    prev_row = panel.raw_close.iloc[max(0, i - 1)]
+    volumes = panel.volume.iloc[i]
+    prices = {str(c): float(raw_row[c]) for c in panel.codes
+              if math.isfinite(raw_row[c]) and math.isfinite(volumes[c]) and volumes[c] > 0}
+    prev_prices = {str(c): float(prev_row.get(c)) for c in panel.codes if math.isfinite(prev_row[c])}
     names = {
         str(row.code): str(row.name or row.code)
         for row in instruments.itertuples(index=False)
         if getattr(row, "code", None)
     }
     holdings = {code: int(h.shares) for code, h in state.holdings.items() if h.shares > 0}
+    prior = universe.candidates(panel.dates[i - 1]) if i else ()
+    required = set(holdings) | {DEFAULT_BENCHMARK}
+    suspect = sorted(code for code in required if (code, as_of) in anomalies)
+    if suspect:
+        raise ValueError(f"持仓或基准存在未核实的异常价格：{', '.join(suspect)}")
+    if getattr(policy_obj, "_gate_reason", [None] * len(days))[i] == "insufficient_data":
+        raise ValueError("ETF 市场宽度缺少有效候选，暂停生成计划")
+    coverage = check_etf_coverage(as_of, prices, required, prior)
+    coverage["known_rule_symbols"] = sum(etf_rule_for(etf_rules, code, as_of)[0] is not None for code in prior)
     if cash is None:
         mv = sum(shares * prices.get(code, 0.0) for code, shares in holdings.items())
         cash = max(0.0, equity - mv)
@@ -880,13 +1040,12 @@ def build_etf_plan(
         for code, shares in holdings.items()
     }
 
-    upcoming = calendar.trading_days(as_of + timedelta(days=1), as_of + timedelta(days=20))
     is_rebalance, next_rebalance = resolve_daily_mode(
         policy_obj, panel, i, upcoming=upcoming
     )
     universe_size = int(universe.on(as_of).sum()) if hasattr(universe, "on") else 0
 
-    if daily and not is_rebalance:
+    if daily and not is_rebalance and not initial_entry:
         gate_value, regime = _policy_state(policy_obj, i)
         hold_atrs: dict[str, float | None] = {}
         for code in holdings:
@@ -914,14 +1073,16 @@ def build_etf_plan(
         if gate_value <= 0.0 and holdings:
             notes.append("闸门已转空：按回测口径要等调仓日才清仓，是否提前减仓请自行决定")
         if str((params or {}).get("defensive_mode", "bond")) == "cash":
-            notes.append("防御腿口径：现金（余额宝计息），调仓日不再买国债 ETF")
+            notes.append("防御腿口径：现金，调仓日不再买国债 ETF")
         if used_default_equity:
             notes.append(
                 f"首次运行：未给 --equity 且无状态文件，"
                 f"按默认模型权益 {DEFAULT_MODEL_EQUITY:,.0f} 元初始化"
             )
-        notes.append("模型组合状态文件：" + str(state_file))
-        return EtfPlanReport(
+        notes.append("按真实账户对账快照" if real_state is not None else "模型组合状态文件：" + str(state_file))
+        report = EtfPlanReport(
+            scope="real" if real_state is not None else "model", parameters=parameters, coverage=coverage,
+            execution_day=order_day,
             as_of=as_of,
             policy=policy,
             equity=equity,
@@ -946,23 +1107,17 @@ def build_etf_plan(
             ),
         )
 
+        report.execution = _finish_execution(report, settings, etf_rules, sellable=sellable_shares)
+        return report
+
     plan = policy_obj.plan(panel, universe, i, equity=equity, positions=positions)
-    # 防御腿现金化：闸门转空时策略给的是「80% 国债 ETF」。2 万账户买 1 手
-    # 511010 就占 70%，配不平 80%；cash 模式直接把这部分留作现金（余额宝计息），
-    # 不生成买入单。已有国债持仓不会进 targets，因此会被卖出转为现金。
-    defensive_mode = str((params or {}).get("defensive_mode", "bond"))
-    defense_cash_weight = 0.0
-    if defensive_mode == "cash" and plan.sleeves:
-        kept = []
-        for sleeve in plan.sleeves:
-            if sleeve.name == "defense":
-                defense_cash_weight += float(getattr(sleeve, "gross_budget", 0.0) or 0.0)
-                continue
-            kept.append(sleeve)
-        plan.sleeves = kept
+    if not plan.rebalance:
+        raise ValueError("ETF 策略没有生成可核对的调仓目标")
+    defense_cash_weight = float((plan.notes or {}).get("defensive_cash_weight", 0.0))
     targets = build_targets(plan, panel, i, equity, liquidity_participation=participation)
+    coverage = check_etf_coverage(as_of, prices, required | {t.code for t in targets}, prior)
     adv_row = panel.adv20.iloc[i]
-    adv20 = {str(c): float(adv_row.get(c)) for c in panel.codes if pd.notna(adv_row.get(c))}
+    adv20 = {str(c): float(adv_row.get(c)) for c in panel.codes if math.isfinite(adv_row[c]) and adv_row[c] > 0}
     atrs: dict[str, float | None] = {}
     for code in {str(t.code) for t in targets} | set(holdings):
         atrs[code], _bars = _load_atr(settings, code, as_of)
@@ -981,6 +1136,11 @@ def build_etf_plan(
         cash=cash,
         participation=participation,
         stop_multiple=stop_multiple,
+        cash_yield=cash_yield,
+        costs=settings.trading.to_cost_settings(),
+        sellable_shares=sellable_shares,
+        use_projected_sale_cash=real_state is None,
+        etf_rules=etf_rules, execution_day=order_day,
     )
     score_by_code = {str(t.code): float(t.score) for t in targets}
     raw_notes = plan.notes or {}
@@ -1004,9 +1164,9 @@ def build_etf_plan(
     if defense_cash_weight > 0:
         notes.append(
             f"防御腿 {defense_cash_weight:.0%} 改为现金：不买国债 ETF，"
-            "按余额宝/货币基金计息（T+0 可取）"
+            "现金管理收益取决于实际产品和入账"
         )
-    notes.append(f"决策日收盘信号，成交按次日开盘；共 {len(targets)} 只目标持仓")
+    notes.append(f"按决策日收盘信号选出 {len(targets)} 只目标持仓。条件单回放只认定开盘满足触发和限价的成交")
     if daily:
         notes.append("调仓日：以下是本次目标组合与次日条件单")
         if next_rebalance is not None:
@@ -1021,9 +1181,11 @@ def build_etf_plan(
             f"首次运行：未给 --equity 且无状态文件，"
             f"按默认模型权益 {DEFAULT_MODEL_EQUITY:,.0f} 元初始化"
         )
-    notes.append("模型组合状态文件：" + str(state_file))
+    notes.append("按真实账户对账快照" if real_state is not None else "模型组合状态文件：" + str(state_file))
     gate_value = raw_notes.get("gate", "") if isinstance(raw_notes, dict) else ""
     report = EtfPlanReport(
+        scope="real" if real_state is not None else "model", parameters=parameters, coverage=coverage,
+        execution_day=order_day,
         as_of=as_of,
         policy=policy,
         equity=equity,
@@ -1043,10 +1205,20 @@ def build_etf_plan(
         defensive_cash_weight=defense_cash_weight,
     )
     for action in report.actions:
+        if real_state is not None and action.tradable:
+            if etf_rule_for(etf_rules, action.code, order_day)[0] is None:
+                action.risks.append("该标的制度未录入，挂单前按券商核验涨跌幅、回转和停复牌规则")
+            action.risks.append("盘中报价、价差与溢价以券商为准。跨境估值过期时先暂停挂单")
         action.reasons.append(f"score={score_by_code.get(action.code, 0.0):.2f}")
     report.cash_parking = cash_parking_summary(
         equity, actions, cash_yield, defensive_cash=defense_cash_weight > 0
     )
+    factors = getattr(policy_obj, "selection_factors", None)
+    evidence = getattr(policy_obj, "selection_evidence", None)
+    selection = (evidence(panel, universe, i, actions, plan) if evidence else
+                 {a.code: factors(i, a.code) for a in actions if a.code in score_by_code} if factors else {})
+    report.execution = _finish_execution(report, settings, etf_rules,
+                                         selection=selection, adv20=adv20, sellable=sellable_shares)
     return report
 
 
@@ -1058,22 +1230,23 @@ def render_report(report: EtfPlanReport) -> list[str]:
         f"  组合权益 {report.equity:,.2f} 元   可用现金 {report.cash:,.2f} 元"
         f"   目标仓位 {report.gross:.0%}   {report.k_target} 只",
     ]
+    if report.scope == "real" and report.execution_day:
+        lines.append(f"  条件单仅在 {report.execution_day} 有效，每张买单按可用资金计算")
     if report.daily:
         lines.insert(1, f"  {report.headline}")
         if not report.rebalance_day:
             lines.append("  口径：非调仓日（周频换仓），只维护持仓与保护止损")
     if report.defensive_cash_weight > 0:
         rate = float((report.cash_parking or {}).get("annual_yield") or 0.0)
-        tail = f"，按 {rate:.2%} 计息" if rate > 0 else ""
+        tail = f"，现金管理情景年化 {rate:.2%}" if rate > 0 else ""
         lines.append(
-            f"  防御腿 {report.defensive_cash_weight:.0%} → 余额宝/货币基金"
-            f"（不买国债 ETF{tail}）"
+            f"  防御腿 {report.defensive_cash_weight:.0%} 保留现金，可评估余额宝或其他货币基金{tail}"
         )
     if report.cash_parking:
         cp = report.cash_parking
         lines.append(
-            f"  闲置现金 {cp['amount']:,.2f} 元按余额宝/货币基金计息"
-            f"（参考年化 {cp['annual_yield']:.2%}，每天约 {cp['daily_income']:,.2f} 元）"
+            f"  预计闲置现金 {cp['amount']:,.2f} 元，实际收益以到账流水为准"
+            f"（假设年化 {cp['annual_yield']:.2%}，情景日收益 {cp['daily_income']:,.2f} 元）"
         )
     if report.notes:
         for note in report.notes:
@@ -1092,9 +1265,9 @@ def render_report(report: EtfPlanReport) -> list[str]:
         hold_title = "继续持有（今日不交易，只维护保护止损）"
     blocked_rows = [a for a in report.actions if a.blocked]
     for title, items in (
-        ("卖出（先处理，回款才能买）", report.sells),
+        ("卖出", report.sells),
         ("买入/加仓", report.buys),
-        ("未执行（想买但不足 1 手，可看场外替代）", blocked_rows),
+        ("未执行", blocked_rows),
         (hold_title, [a for a in report.holds if not a.blocked]),
     ):
         if not items:
@@ -1112,12 +1285,13 @@ def render_report(report: EtfPlanReport) -> list[str]:
             lines.append(head)
             if a.action in ("buy", "add"):
                 lines.append(
-                    f"     条件单：次日开盘买入，触发/限价 {a.entry_trigger:.3f} /"
+                    f"     条件单：价格 ≥ 触发价时限价买入，触发/限价 {a.entry_trigger:.3f} /"
                     f" {a.entry_limit:.3f}；止损 {a.stop_price:.3f}（{a.stop_basis}）"
                 )
             elif a.action in ("reduce", "exit"):
                 lines.append(
-                    f"     条件单：次日开盘卖出，触发/限价 {a.entry_trigger:.3f} /"
+                    f"     条件单：价格 {'≥' if report.scope == 'real' else '≤'} 触发价时限价卖出，"
+                    f"触发/限价 {a.entry_trigger:.3f} /"
                     f" {a.entry_limit:.3f}"
                 )
             elif a.stop_price > 0 and a.stop_basis:
@@ -1163,8 +1337,8 @@ def write_daily_report(
     if report.cash_parking:
         cp = report.cash_parking
         md.append(
-            f"> 闲置现金 {cp['amount']:,.0f} 元按余额宝/货币基金计息"
-            f"（参考年化 {cp['annual_yield']:.2%}，每天约 {cp['daily_income']:,.2f} 元）"
+            f"> 预计闲置现金 {cp['amount']:,.0f} 元，实际收益以到账流水为准"
+            f"（假设年化 {cp['annual_yield']:.2%}，情景日收益 {cp['daily_income']:,.2f} 元）"
         )
     md += [
         "",
@@ -1190,13 +1364,19 @@ def _plan_extras(action: EtfAction) -> list[str]:
         ]
     if action.blocked and action.code in DEFENSIVE_CODES:
         return [
-            f"未执行：{action.blocked}；这部分现金按余额宝/货币基金计息，资金够了再考虑"
+            f"未执行。{action.blocked}"
         ]
     return []
 
 
-def save_etf_plan(settings: AppSettings, report: EtfPlanReport) -> int:
+def report_revision(report: EtfPlanReport) -> tuple[str, str]:
+    payload = json.dumps(report.to_dict(), ensure_ascii=False, sort_keys=True, allow_nan=False)
+    return hashlib.sha256(payload.encode()).hexdigest(), payload
+
+
+def save_etf_plan(settings: AppSettings, report: EtfPlanReport, *, connection=None) -> int:
     """把可执行动作写入 `trade_plan`（kind=etf），并入统一台账。"""
+    kind = "etf_real" if report.scope == "real" else PLAN_KIND
     rows: list[dict[str, Any]] = []
     for a in report.actions:
         executable = a.action in ("buy", "add", "reduce", "exit")
@@ -1208,7 +1388,7 @@ def save_etf_plan(settings: AppSettings, report: EtfPlanReport) -> int:
         rows.append(
             {
                 "plan_date": report.as_of,
-                "kind": PLAN_KIND,
+                "kind": kind,
                 "code": a.code,
                 "name": a.name,
                 "asset_type": "etf",
@@ -1219,9 +1399,12 @@ def save_etf_plan(settings: AppSettings, report: EtfPlanReport) -> int:
                 "stop_price": a.stop_price,
                 "stop_basis": a.stop_basis or None,
                 "holding_mode": "trading",
-                "entry_style": "market" if a.action in ("reduce", "exit") else "breakout",
+                "entry_style": "limit" if report.scope == "real" else (
+                    "market" if a.action in ("reduce", "exit") else "breakout"
+                ),
                 "shares": a.shares_to_trade,
-                "amount": a.amount if executable else 0.0,
+                "amount": round(a.shares_to_trade * a.entry_limit, 2) if executable and report.scope == "real"
+                else a.amount if executable else 0.0,
                 "weight": a.weight,
                 "score": a.score,
                 "reasons_json": json.dumps(
@@ -1230,7 +1413,8 @@ def save_etf_plan(settings: AppSettings, report: EtfPlanReport) -> int:
                 ),
                 "risks_json": json.dumps(a.risks, ensure_ascii=False),
                 "blocked": a.blocked or None,
-                "expires_on": report.as_of + timedelta(days=PLAN_TTL_DAYS),
+                "expires_on": report.execution_day if report.scope == "real" and report.execution_day
+                else report.as_of + timedelta(days=PLAN_TTL_DAYS),
                 "status": (
                     ("pending" if a.tradable else "rejected")
                     if executable
@@ -1238,10 +1422,59 @@ def save_etf_plan(settings: AppSettings, report: EtfPlanReport) -> int:
                 ),
             }
         )
-    if not rows:
-        return 0
-    with transaction(get_engine(settings)) as conn:
-        upsert(trade_plan, rows, ["plan_date", "kind", "code"], conn=conn)
+    digest, payload = report_revision(report)
+    version = hashlib.sha256(json.dumps(report.parameters, sort_keys=True).encode()).hexdigest()
+    from app.analysis.real_account import lock_account
+
+    alias = report.execution.get("ledger_alias", "")
+
+    scope = nullcontext(connection) if connection is not None else transaction(get_engine(settings))
+    with scope as conn:
+        lock_account(conn)
+        existing = conn.execute(text("""
+            SELECT 1 FROM trade_plan p
+            WHERE p.plan_date=:day AND p.kind=:kind AND p.ledger_alias=:alias
+              AND (EXISTS (SELECT 1 FROM trades t WHERE t.plan_id=p.id)
+               OR EXISTS (SELECT 1 FROM plan_execution_event e WHERE e.plan_id=p.id)
+               OR EXISTS (SELECT 1 FROM real_event e WHERE e.account_alias=p.ledger_alias AND e.plan_id=p.id::text)
+               OR EXISTS (SELECT 1 FROM broker_execution_snapshot s
+                          WHERE s.account_alias=p.ledger_alias
+                            AND s.payload->'orders' @> jsonb_build_array(jsonb_build_object('plan_id',p.id))))
+            LIMIT 1
+        """), {"day": report.as_of, "kind": kind, "alias": alias}).scalar() if report.rebalance_day else None
+        if existing:
+            prior = conn.execute(text("""
+                SELECT count(*) FROM trade_plan p JOIN etf_plan_batch b ON b.id=p.etf_batch_id
+                WHERE p.kind=:kind AND p.plan_date=:day AND b.digest=:digest
+            """), {"day": report.as_of, "kind": kind, "digest": digest}).scalar_one()
+            if report.scope == "real" and not prior:
+                raise ValueError("该交易日计划已有真实成交或状态记录，不能改写")
+            return prior
+        batch_id = conn.execute(text("""
+            INSERT INTO etf_plan_batch (plan_date, scope, parameter_version, digest, report)
+            VALUES (:day, :scope, :version, :digest, CAST(:payload AS jsonb))
+            ON CONFLICT (digest) DO NOTHING RETURNING id
+        """), {"day": report.as_of, "scope": report.scope, "version": version,
+               "digest": digest, "payload": payload}).scalar()
+        if batch_id is None:
+            batch_id = conn.execute(text("SELECT id FROM etf_plan_batch WHERE digest=:digest"),
+                                    {"digest": digest}).scalar_one()
+        # 非调仓日也保留报告，但不替换最近一次调仓指令。
+        if not report.rebalance_day:
+            return 0
+        saved = conn.execute(text("SELECT count(*) FROM trade_plan WHERE etf_batch_id=:id"),
+                             {"id": batch_id}).scalar_one()
+        if saved and saved == len(rows):
+            return saved
+        for row in rows:
+            row["etf_batch_id"] = batch_id
+            row["ledger_alias"] = alias
+        if rows:
+            upsert(trade_plan, rows, ["plan_date", "kind", "code", "ledger_alias"], conn=conn)
+        conn.execute(text("""
+            UPDATE trade_plan SET status='cancelled'
+            WHERE plan_date=:day AND kind=:kind AND ledger_alias=:alias AND NOT (code = ANY(:codes))
+        """), {"day": report.as_of, "kind": kind, "alias": alias, "codes": [row["code"] for row in rows]})
     logger.info(f"[ETF 计划] 落库 {len(rows)} 条（决策日 {report.as_of}）")
     return len(rows)
 

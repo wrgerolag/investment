@@ -179,6 +179,18 @@ def test_b_share_excluded_from_delisted_coverage():
     assert summary["verdict"] == "ok"
 
 
+def test_delisted_coverage_counts_codes_outside_instrument_master_once():
+    engine = _engine()
+    with engine.begin() as conn:
+        conn.execute(text("INSERT INTO instrument_delistings (code, delist_date, source) VALUES "
+                          "('600001', '2025-06-06', 'test'), ('600002', '2025-06-06', 'test')"))
+        conn.execute(text("INSERT INTO instruments (code, asset_type, status, lifecycle_status) VALUES "
+                          "('600001', 'stock', 'delisted', 'delisted')"))
+    result = _collect(engine)["delisted"]
+    assert result["total"] == result["missing_count"] == 2
+    assert {row["code"] for row in result["missing"]} == {"600001", "600002"}
+
+
 def test_write_report_creates_markdown_and_json(tmp_path):
     summary = _collect(_engine())
     md_path, json_path = write_report(summary, out_dir=tmp_path, now=datetime(2026, 11, 25, 16, 0))

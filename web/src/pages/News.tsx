@@ -283,7 +283,7 @@ export function News() {
       <div className="page-head">
         <div>
           <h1 className="page-title">消息面</h1>
-          <p className="page-desc">今日事件与因子可信度 · 过线前不接入任何仓位</p>
+          <p className="page-desc">浏览事件流，查看样本覆盖、因子趋势与策略准入结果。</p>
         </div>
         <div className="page-actions">
           <Link className="btn ghost" to="/settings#research">

@@ -165,7 +165,7 @@ export function Stocks() {
       <div className="page-head">
         <div>
           <h1 className="page-title">股票池</h1>
-          <p className="page-desc">自选股票池与评分概览 · 评分复用「选股」页的筛选器（只筛股票、不联网精算）</p>
+          <p className="page-desc">跟踪自选股票、历史表现与筛选评分。</p>
         </div>
         <div className="page-actions">
           <button type="button" className="btn secondary" onClick={() => void query.refetch()} disabled={query.isFetching}>

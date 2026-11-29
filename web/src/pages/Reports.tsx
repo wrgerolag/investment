@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import { useFreshness } from "../hooks/useFreshness";
@@ -8,6 +9,8 @@ import { EmptyState } from "../components/States";
 import { Badge } from "../components/Badge";
 import { useToast } from "../components/Toast";
 import { fmtDate } from "../lib/format";
+import { SNAPSHOT_MODE } from "../lib/snapshot";
+import { ClosingReport } from "../components/ClosingReport";
 
 
 /**
@@ -257,6 +260,22 @@ function MarkdownBody({ content }: { content: string }) {
 }
 
 export function Reports() {
+  const [params] = useSearchParams();
+  const archived = SNAPSHOT_MODE || params.get("view") === "archive";
+  const asset = params.get("asset") === "stock" ? "stock" : "etf";
+  return <>
+    <header className="page-head">
+      <h1 className="page-title">报告</h1>
+      {!SNAPSHOT_MODE && <nav className="segment-nav" aria-label="报告类型">
+        <Link to={`?asset=${asset}`} aria-current={archived ? undefined : "page"}>收盘操作</Link>
+        <Link to={`?view=archive&asset=${asset}`} aria-current={archived ? "page" : undefined}>市场简报归档</Link>
+      </nav>}
+    </header>
+    {archived ? <MarketReportArchive /> : <ClosingReport />}
+  </>;
+}
+
+function MarketReportArchive() {
   const freshness = useFreshness();
   const toast = useToast();
   const queryClient = useQueryClient();
@@ -302,49 +321,26 @@ export function Reports() {
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">报告</h1>
-          <p className="page-desc">每日日报回看 · 正文由本地程序生成，数字来自同一批数据</p>
-        </div>
-        <div className="page-actions">
-          <Badge tone="gray">已生成 {items.length} 份</Badge>
-          <button
-            type="button"
-            className="btn secondary"
-            onClick={() => narrate.mutate()}
-            disabled={!activeDate || narrate.isPending}
-          >
-            {narrate.isPending ? <span className="spinner" aria-hidden="true" /> : null}
-            生成今日要点
-          </button>
-        </div>
-      </div>
-
       <FreshnessBanner freshness={freshness.data} onRefresh={() => void list.refetch()} refreshing={list.isFetching} />
-
-      <div className="hint-line" style={{ marginTop: 10 }}>
-        「生成今日要点」依赖本地大模型（llm.enabled）。尚未启用时按钮会返回 409 失败；
-        可在「设置 → 大模型」中启用后再试。
-        <b>被数字守卫拒收的段落不会写入日报、也不会在本页显示</b>；拒收原因由生成任务返回
-        （status = rejected / unavailable / no_report / error），不会出现「沿用旧稿」这类静默兜底。
-        {narrate.isError ? ` 最近一次失败：${narrate.error.message}` : ""}
-      </div>
-
-      <div className="grid-side">
+      <div className="grid-side reports-workspace">
         <aside className="col">
           <section className="card">
             <div className="card-head">
-              <h2 className="card-title">日期</h2>
+              <h2 className="card-title">归档日期</h2><span className="card-sub">{items.length} 份</span>
             </div>
             <div className="card-body" style={{ padding: "8px 10px" }}>
               <AsyncBlock isLoading={list.isLoading} isError={list.isError} error={list.error} isEmpty={items.length === 0} empty="还没有日报。" skeletonRows={5}>
-                <ul className="evt-list" role="list" style={{ border: 0 }}>
+                <label className="archive-picker">归档日期 <select className="select" value={activeDate}
+                  onChange={(event) => setSelected(event.target.value)}>
+                  {items.map((item) => <option key={item.trade_date} value={item.trade_date}>{fmtDate(item.trade_date)}</option>)}
+                </select></label>
+                <ul className="evt-list archive-date-list" role="list" style={{ border: 0 }}>
                   {items.map((item) => (
                     <li key={item.trade_date}>
                       <button
                         type="button"
-                        className="evt-row"
+                        className="evt-row report-date"
+                        aria-current={item.trade_date === activeDate ? "date" : undefined}
                         style={{
                           gridTemplateColumns: "1fr",
                           minHeight: 34,
@@ -373,20 +369,13 @@ export function Reports() {
           <section className="card">
             <div className="card-head">
               <div>
-                <h2 className="card-title">正文 · {fmtDate(activeDate)}</h2>
-                <div className="card-sub">
-                  叙述段落的每个数字都必须来自当天的结构化数据，未通过校验的段落不会写入（也不会显示）
-                </div>
+                <h2 className="card-title">市场简报 · {fmtDate(activeDate)}</h2>
+                {hasNarrative && <Badge tone="blue">含已校验的今日要点</Badge>}
               </div>
-              {hasNarrative ? (
-                <Badge tone="blue" title="「今日要点」叙述段由本地大模型生成，每个数字经当天结构化数据校验后才写入正文">
-                  含 AI 今日要点 · 数字已校验
-                </Badge>
-              ) : (
-                <Badge tone="gray" title="正文由本地程序按结构化数据生成，未调用大模型；可点「生成今日要点」补叙述段">
-                  程序生成 · 无 AI 要点
-                </Badge>
-              )}
+              <button type="button" className="btn secondary" onClick={() => narrate.mutate()}
+                disabled={!activeDate || narrate.isPending}>
+                {narrate.isPending ? "正在生成…" : "生成今日要点"}
+              </button>
             </div>
             <div className="card-body">
               {!activeDate ? (
@@ -400,7 +389,7 @@ export function Reports() {
                   skeletonHeight={240}
                   empty="这份日报没有正文内容。"
                 >
-                  <MarkdownBody content={content} />
+                  <div className="report-document"><MarkdownBody content={content} /></div>
                 </AsyncBlock>
               )}
             </div>

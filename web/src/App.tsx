@@ -11,6 +11,7 @@ import { AppShell } from "./components/AppShell";
  * 首屏只取当前页。本地单用户场景下 chunk 从本地服务取，切换几乎无感。
  */
 const Overview = lazy(() => import("./pages/Overview").then((m) => ({ default: m.Overview })));
+const Account = lazy(() => import("./pages/Account").then((m) => ({ default: m.Account })));
 const Positions = lazy(() => import("./pages/Positions").then((m) => ({ default: m.Positions })));
 const Plan = lazy(() => import("./pages/Plan").then((m) => ({ default: m.Plan })));
 const Market = lazy(() => import("./pages/Market").then((m) => ({ default: m.Market })));
@@ -36,6 +37,7 @@ export function App() {
     <Routes>
       <Route element={<AppShell />}>
         <Route index element={<Overview />} />
+        <Route path="account" element={<Account />} />
         <Route path="positions" element={<Positions />} />
         <Route path="plan" element={<Plan />} />
         <Route path="market" element={<Market />} />

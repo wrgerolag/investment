@@ -252,7 +252,7 @@ class TradingCalendar:
     # -- 持久化 -------------------------------------------------------------
 
     def persist(self, start: date, end: date, *, engine: Engine | None = None) -> int:
-        """把 [start, end] 每一天写入 `trade_calendar`（幂等 upsert）。"""
+        """把 [start, end] 内确认的日期写入 `trade_calendar`。"""
         eng = engine or self.engine
         if eng is None:
             raise RuntimeError("persist 需要 engine")
@@ -264,6 +264,7 @@ class TradingCalendar:
                 "source": self.source,
             }
             for day in iter_days(start, end)
+            if self.is_known(day)
         ]
         if not rows:
             return 0

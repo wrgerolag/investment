@@ -220,7 +220,11 @@ def main() -> int:
         print("dry-run：未写库")
         return 0
 
+    from app.analysis.real_account import lock_account
+
     with transaction(engine) as conn:
+        if lock_account(conn) is not None:
+            raise SystemExit("真实账本已启用，请通过持仓校准进行调整")
         if args.reset:
             from app.models import trades
 

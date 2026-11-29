@@ -792,7 +792,7 @@ def track_plans(
                    exit_rules_json, trailing_json, shares, status, expires_on,
                    holding_mode, outcome_source, actual_fill_price
             FROM trade_plan
-            WHERE plan_date >= :since AND entry_trigger IS NOT NULL
+            WHERE plan_date >= :since AND entry_trigger IS NOT NULL AND ledger_alias = ''
               AND (outcome_source IS NULL OR outcome_source <> 'actual')
               {clause}
             ORDER BY plan_date DESC, kind, code
@@ -1132,6 +1132,8 @@ def mark_plan_executed(
         ).mappings().first()
         if row is None:
             raise LookupError(f"交易计划 #{plan_id} 不存在")
+        if row.get("ledger_alias"):
+            raise ValueError(f"请在券商账本 {row['ledger_alias']} 导入计划成交")
 
         status = str(row["status"] or "pending")
         if status == "expired":
@@ -1266,6 +1268,7 @@ def _persist_outcomes(settings: AppSettings, outcomes: list[PlanOutcome]) -> int
                     (trade_plan.c.plan_date == row["plan_date"])
                     & (trade_plan.c.kind == row["kind"])
                     & (trade_plan.c.code == row["code"])
+                    & (trade_plan.c.ledger_alias == "")
                     # F03：用户确认的真实成交轨，行情回放不得覆盖
                     & (
                         (trade_plan.c.outcome_source.is_(None))

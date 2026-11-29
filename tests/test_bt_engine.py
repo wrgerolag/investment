@@ -201,3 +201,109 @@ class TestBacktestEngine:
                 run_id="missing",
                 resume=True,
             )
+
+
+def test_empty_plan_liquidates_after_resume_and_trading_halts(monkeypatch, engine):
+    from app.bt.policy import Candidate, Plan, Sleeve
+
+    days = _make_days()
+    panel = _make_panel(days)
+    _patch(monkeypatch, panel, days)
+    code = CODES[0]
+    panel.close.loc[pd.Timestamp(days[252]), code] = np.nan
+    panel.open.loc[pd.Timestamp(days[253]), code] = np.nan
+    panel.raw_open.loc[pd.Timestamp(days[253]), code] = np.nan
+    panel.raw_open.loc[pd.Timestamp(days[254]), code] = panel.raw_close.iloc[253][code] * 0.8
+
+    class Policy:
+        default_asset_types = ("etf",)
+
+        def prepare(self, *_args, **_kwargs):
+            pass
+
+        def is_rebalance_day(self, _panel, i):
+            return i in {250, 252}
+
+        def plan(self, _panel, _universe, i, **_kwargs):
+            if i == 252:
+                return Plan([], regime="cash")
+            sleeve = Sleeve("etf", {"etf"}, [Candidate(code, 1.0, 0.2, "etf")], 0.8, 1, 0.8)
+            return Plan([sleeve], regime="invested")
+
+    common = dict(cash=20_000, start=days[250], policy="etf_rotation", engine=engine, benchmark="")
+    bt_engine.run_backtest(end=days[256], run_id="flat-full", policy_obj=Policy(), **common)
+    bt_engine.run_backtest(end=days[252], run_id="flat-resume", policy_obj=Policy(), **common)
+    bt_engine.run_backtest(end=days[256], run_id="flat-resume", policy_obj=Policy(), resume=True, **common)
+    assert _equity(engine, "flat-full") == _equity(engine, "flat-resume")
+    with engine.connect() as conn:
+        events = conn.execute(text("""
+            SELECT trade_date, side, status FROM bt_trade
+            WHERE run_id='flat-resume' ORDER BY seq
+        """)).all()
+        assert events[0][1:] == ("buy", "filled")
+        assert events[-1][1:] == ("sell", "filled")
+        assert str(events[-1][0]) == str(days[255])
+        assert conn.execute(text("""
+            SELECT positions FROM bt_equity WHERE run_id='flat-resume' ORDER BY trade_date DESC LIMIT 1
+        """)).scalar_one() == 0
+
+
+def test_verified_actions_preserve_raw_cash_and_shares(monkeypatch, engine, settings, tmp_path):
+    from app.bt.policy import Candidate, Plan, Sleeve
+
+    days = _make_days()
+    panel = _make_panel(days)
+    _patch(monkeypatch, panel, days)
+    code = CODES[0]
+    for field in (panel.raw_open, panel.raw_close):
+        field.loc[:, code] = 2
+        field.loc[pd.Timestamp(days[253]):, code] = .95
+    actions = tmp_path / "actions.csv"
+    actions.write_text(
+        "code,asset_type,ex_date,pay_date,cash_per_share,share_ratio,source\n"
+        f"{code},etf,{days[253]},{days[254]},0.1,2,test announcement\n",
+        encoding="utf-8",
+    )
+    settings.etf_plan.corporate_actions_path = actions
+    panel.adjustment_changes = {(code, days[253])}
+
+    class Policy:
+        default_asset_types = ("etf",)
+
+        def prepare(self, *_args, **_kwargs):
+            pass
+
+        def is_rebalance_day(self, _panel, i):
+            return i == 250
+
+        def plan(self, *_args, **_kwargs):
+            return Plan([Sleeve("test", {"etf"}, [Candidate(code, 1., .2, "etf")], .5, 1, .5)], regime="test")
+
+    result = bt_engine.run_backtest(settings, start=days[250], end=days[254], cash=20000,
+                                    engine=engine, policy_obj=Policy(), benchmark="", slippage_rate=0)
+    rows = _equity(engine, result.run_id)
+    assert rows[2][1] == pytest.approx(rows[3][1], abs=.001)
+    assert rows[3][1] == pytest.approx(rows[4][1], abs=.001)
+    assert result.summary["data_audit"]["missing_actions"] == []
+    assert result.summary["data_audit"]["cash_receivable"] == 0
+
+
+def test_protection_stress_uses_held_shares_and_keeps_exit_unconfirmed():
+    from app.bt.paper_etf import _protection_review
+
+    days = _make_days(2)
+    panel = _make_panel(days)
+    code = CODES[0]
+    panel.raw_open.loc[:, code] = 9
+    panel.raw_close.loc[:, code] = [10, 9]
+    panel.raw_low = panel.raw_close.copy()
+    actions = [{"code": code, "current_shares": 100, "ref_price": 10.0}]
+    tickets = [{"code": code, "reference_stop": 9.5, "sellable": 50}]
+    review = _protection_review(actions, tickets, panel, 1, days[1], {})
+    assert review == [{
+        "code": code, "stop": 9.5, "shares": 100, "close_change": -100.0,
+        "issues": ["limit_down", "sellable_short", "fill_unverified"],
+    }]
+    panel.raw_open.loc[:, code] = 9.25
+    review = _protection_review(actions, tickets, panel, 1, days[1], {})
+    assert review[0]["issues"] == ["gap_below_stop", "sellable_short", "fill_unverified"]

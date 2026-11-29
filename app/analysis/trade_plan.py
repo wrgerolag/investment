@@ -1028,7 +1028,7 @@ def save_trade_plan(settings: AppSettings, report: TradePlanReport) -> int:
         upsert(
             trade_plan,
             rows,
-            ["plan_date", "kind", "code"],
+            ["plan_date", "kind", "code", "ledger_alias"],
             conn=conn,
         )
     logger.info(f"[交易计划] 落库 {len(rows)} 条（股票 {len(report.stocks)}）")

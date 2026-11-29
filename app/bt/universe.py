@@ -108,6 +108,13 @@ def detect_anomalies(
         return set()
     rets = raw.pct_change(fill_method=None).to_numpy(dtype="float64")
     bad = np.abs(np.nan_to_num(rets, nan=0.0)) > threshold
+    factor_changes = getattr(panel, "adjustment_changes", None)
+    if factor_changes:
+        adjusted = panel.close.pct_change(fill_method=None).to_numpy(dtype="float64")
+        for code, day in factor_changes:
+            i, j = panel.day_index.get(day), panel.code_index.get(code)
+            if i is not None and j is not None and np.isfinite(adjusted[i, j]) and abs(adjusted[i, j]) <= threshold:
+                bad[i, j] = False
     days = list(panel.dates)
     out: set[tuple[str, date]] = set()
     for j, code in enumerate(panel.codes):

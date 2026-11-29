@@ -162,7 +162,7 @@ def test_empty_targets_with_holdings_produce_exit_orders() -> None:
     }
 
     plan = bridge.plan(panel, None, i, equity=100_000.0, positions=positions)
-    assert plan.sleeves, "空目标但有持仓时必须发占位目标，否则引擎整天跳过撮合"
+    assert plan.rebalance and plan.empty()
     targets = build_targets(plan, panel, i, 100_000.0, liquidity_participation=0.0)
     orders = diff_orders(targets, positions, panel.close.iloc[i - 1], 100_000.0)
 
@@ -172,9 +172,9 @@ def test_empty_targets_with_holdings_produce_exit_orders() -> None:
     assert sell.exit_all is True
     assert sell.reason == "exit"
     decision = bridge.decisions[panel.dates[i]]
-    assert decision.flat_proxy is True
+    assert decision.flat_proxy is False
     assert decision.targets == {}
-    assert sum(decision.sleeve_weights.values()) == pytest.approx(1e-6)
+    assert decision.sleeve_weights == {}
 
 
 def test_compare_level_b_exact_and_shifted() -> None:
@@ -336,3 +336,25 @@ def test_execute_orders_fill_mode_and_slippage_override() -> None:
             participation=0.0,
             fill="vwap",
         )
+
+
+def test_raw_lots_and_single_day_conditions():
+    from types import SimpleNamespace
+
+    import pandas as pd
+
+    day = date(2024, 1, 2)
+    raw = pd.DataFrame({"510300": [2.]})
+    adjusted = pd.DataFrame({"510300": [1.]})
+    panel = SimpleNamespace(raw_close=raw, raw_open=raw, open=adjusted, close=adjusted,
+                            raw_high=raw * 1.02, amount=raw, adv20=raw)
+    common = dict(day=day, i=0, panel=panel, cash=1000., positions={}, equity=1000.,
+                  slippage_rate=0.0)
+    order = Order("510300", "etf", "buy", .15, "audit")
+    assert execute_orders([order], **common).fills[0].status == "below_lot"
+    order.shares, order.trigger, order.limit, order.valid_on = 100, 2.01, 2.02, day
+    assert execute_orders([order], **common).fills[0].status == "intraday_unknown"
+    order.trigger, order.limit = 1.98, 1.99
+    assert execute_orders([order], **common).fills[0].status == "gap_over_limit"
+    order.limit = 2.01
+    assert execute_orders([order], **common).fills[0].price == 2.0

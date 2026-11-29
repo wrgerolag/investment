@@ -1,4 +1,6 @@
+import { DailyReadiness } from "../components/DailyReadiness";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { AsyncBlock } from "../components/AsyncBlock";
 import { Badge } from "../components/Badge";
 import { Modal } from "../components/Modal";
@@ -7,6 +9,7 @@ import { fmtDateTime } from "../lib/format";
 import {
   ApiError,
   opsApi,
+  request,
   type OperationSpec,
   type OpsDataStatus,
   type OpsHistoryEntry,
@@ -192,6 +195,13 @@ export function Ops() {
   const [submitting, setSubmitting] = useState("");
   const [schedulerBusy, setSchedulerBusy] = useState(false);
   const wasRunning = useRef(false);
+  const attempts = useQuery({
+    queryKey: ["ops-attempts"],
+    queryFn: async () => (await request<{ id: number; operation: string; status: string; reason: string | null;
+      account_alias: string | null; first_day: string | null; last_day: string | null; started_at: string;
+    }[]>("/api/ops/attempts")).data,
+    refetchInterval: 15_000,
+  });
 
   const loadOverview = useCallback(async () => {
     try {
@@ -303,7 +313,7 @@ export function Ops() {
       <div>
         <h1 className="page-title">运维</h1>
         <p className="page-desc">
-          日常维护都在这里点，不用再开命令行。长任务在本进程内运行：刷新页面不会丢状态，但关掉服务会中止任务。
+          查看行情同步、调度器、维护任务和恢复记录。
         </p>
       </div>
       {data ? (
@@ -313,7 +323,9 @@ export function Ops() {
       ) : null}
     </div>
 
-    <div className="stack">
+    <DailyReadiness operations />
+
+    <div className="stack maintenance-stack">
       <AsyncBlock
         isLoading={loading}
         isError={Boolean(error)}
@@ -521,6 +533,22 @@ export function Ops() {
           )}
         </section>
 
+        <section className="card">
+          <h2 className="card-title">行情、流水与计划尝试记录</h2>
+          {attempts.isError && <p className="ops-error">{errText(attempts.error)}</p>}
+          {attempts.data?.length === 0 && <p className="ops-muted">暂无记录。</p>}
+          {!!attempts.data?.length && <div className="table-wrap"><table className="table">
+            <thead><tr><th>开始时间</th><th>操作</th><th>日期</th><th>结果</th></tr></thead>
+            <tbody>{attempts.data.slice(0, 10).map((a) => <tr key={a.id}>
+              <td>{fmtDateTime(a.started_at)}</td>
+              <td>{({ market_sync: "行情同步", ledger_import: "流水导入", etf_plan_preview: "计划预览",
+                etf_plan_publish: "计划归档" })[a.operation] ?? a.operation}{a.account_alias && ` · ${a.account_alias}`}</td>
+              <td>{a.first_day ?? "待确认"}{a.last_day && a.last_day !== a.first_day && ` 至 ${a.last_day}`}</td>
+              <td>{({ started: "未记录结果", done: "完成", failed: "失败", stopped: "已停止" })[a.status] ?? a.status}
+                {a.reason && <div>{a.reason}</div>}</td>
+            </tr>)}</tbody>
+          </table></div>}
+        </section>
         <p className="ops-footnote">
           数据基准 {data?.as_of ?? "—"} · 状态更新 {fmtDateTime(status?.server_time)} · 进度每 2.5 秒自动刷新
         </p>

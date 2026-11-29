@@ -73,6 +73,37 @@ schedule:
   report_time: "18:10"    # 生成每日报告（18 点后，排在谷时事件抽取之后；会内嵌当天的交易计划）
   llm_time: "18:05"       # 谷时抽取事件 + 物化因子（18:00 后单价减半；llm 关闭时跳过）
   run_on_start: true      # 启动时立即执行一次补全检查（并顺带把模拟仓追平）
+  # account_restore_weekday: sun  # 启用后每周做一次备份与隔离恢复
+  # account_restore_time: "03:30"
+  # account_restore_pg_bin: /usr/lib/postgresql/17/bin
+  # account_restore_batches: []  # 可填已归档的真实 ETF 批次编号
+
+# etf_plan:
+#   broker_snapshot_max_age_seconds: 120
+#   risk:
+#     max_symbol_weight: 1.0
+#     max_index_weight: 1.0
+#     max_category_weight: 1.0
+#     min_cash_weight: 0.0
+#     gap_loss_pct: 0.10
+
+# 收盘操作日报（北京时间，每个日历日）
+# closing_report:
+#   enabled: true
+#   delivery_time: "18:30"
+#   retry_minutes: 15
+#   catchup_days: 7
+#   account_alias: main
+#   stock_codes: []  # 留空时读取 watchlist.stocks
+#   stock_holding_horizons: {}  # 如 {"600000": medium}
+#   stock_budgets: {}  # 以对账后可用现金为基数，如 {medium: 0.15}
+#   stock_live_horizons: []  # 涉及真实票据时用已验收周期，如 [medium]
+#   stock_fundamentals_path: data/stock_fundamentals.csv
+#   stock_quote_snapshots_path: data/stock_quote_snapshots.json
+#   sell_oco_supported: false
+#   etf_quote_guard: {max_spread: 0.005, max_buy_premium: 0.01, max_sell_discount: 0.01}
+#   stock_quote_guard: {max_spread: 0.008}
+#   quote_guard_overrides: {}  # 可按证券代码覆盖复核阈值
 
 # ---------------------------------------------------------------------------
 # 风险预算：把「我能承受多少回撤」翻译成「每笔能亏多少」

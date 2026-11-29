@@ -19,7 +19,19 @@ from loguru import logger
 from app import __version__
 from app.config import AppSettings
 from app.web import api as web_api
-from app.web import api_actions, api_bt, api_evidence, api_lab, api_ops, api_pages, api_settings, routes
+from app.web import (
+    api_account,
+    api_actions,
+    api_bt,
+    api_closing,
+    api_evidence,
+    api_investment,
+    api_lab,
+    api_ops,
+    api_pages,
+    api_settings,
+    routes,
+)
 from app.web.filters import register_filters
 
 #: 新前端（React SPA）构建产物。`web/dist` 不存在时整个 /app 挂载跳过，
@@ -95,6 +107,16 @@ def _start_web_scheduler(settings: AppSettings) -> object | None:
 def _lifespan(app: FastAPI):
     settings = app.state.settings
     scheduler = _start_web_scheduler(settings)
+    closing = None
+    if settings.closing_report.enabled:
+        from apscheduler.schedulers.background import BackgroundScheduler
+
+        from app.scheduler.jobs import add_closing_delivery
+
+        closing = BackgroundScheduler(timezone="Asia/Shanghai", job_defaults={"coalesce": True, "max_instances": 1})
+        add_closing_delivery(closing, settings)
+        closing.start()
+    app.state.closing_scheduler = closing
     app.state.scheduler = scheduler
     if scheduler is None:
         # 调度器关闭时仍要满足"开机补齐"：纸面台账只读数据库，补记是幂等的，
@@ -111,6 +133,8 @@ def _lifespan(app: FastAPI):
     try:
         yield
     finally:
+        if closing is not None:
+            closing.shutdown(wait=False)
         if scheduler is not None:
             try:
                 from app.web import scheduler_ctl
@@ -134,6 +158,44 @@ def create_app(settings: AppSettings | None = None) -> FastAPI:
         redoc_url=None,
         lifespan=_lifespan,
     )
+    from base64 import b64decode
+    from binascii import Error as Base64Error
+    from hmac import compare_digest
+    from urllib.parse import urlsplit
+
+    from fastapi.responses import PlainTextResponse
+
+    @app.middleware("http")
+    async def protect_workspace(request, call_next):
+        token = request.app.state.settings.web.access_token
+        if token:
+            value = request.headers.get("authorization", "")
+            try:
+                method, encoded = value.split(" ", 1)
+                raw = b64decode(encoded, validate=True)
+                username, password = raw.split(b":", 1)
+                authorized = method.lower() == "basic" and username == b"afc"
+                authorized = authorized and compare_digest(password, token.get_secret_value().encode())
+            except (ValueError, Base64Error):
+                authorized = False
+            if not authorized:
+                return PlainTextResponse("Authentication required", status_code=401,
+                                         headers={"WWW-Authenticate": 'Basic realm="AFC"'})
+        origin = request.headers.get("origin")
+        if request.method not in {"GET", "HEAD", "OPTIONS"} and origin:
+            try:
+                origin_url = urlsplit(origin)
+                same_host = (origin_url.scheme == request.url.scheme
+                             and origin_url.netloc == request.headers.get("host"))
+            except ValueError:
+                same_host = False
+            if not same_host:
+                return PlainTextResponse("Origin rejected", status_code=403)
+        response = await call_next(request)
+        if token:
+            response.headers["Cache-Control"] = "private, no-store"
+        return response
+
     app.state.settings = settings
 
     templates = routes.build_templates()
@@ -149,6 +211,9 @@ def create_app(settings: AppSettings | None = None) -> FastAPI:
     app.include_router(routes.router)
     # 新前端（SPA）用的 JSON API：与旧看板并行，路径统一 /api 前缀
     app.include_router(web_api.router)
+    app.include_router(api_account.router)
+    app.include_router(api_closing.router)
+    app.include_router(api_investment.router)
     # 页面只读数据出口：行情/信号/温度/基金/回测/选股 + 模拟仓/报告/设置/证据层
     app.include_router(api_pages.router)
     app.include_router(api_settings.router)

@@ -59,10 +59,6 @@ from app.strategies.base import AccountView, BarHistory, MarketContext
 from app.strategies.regime import RegimeConfig, RegimeDetector
 from app.strategies.registry import build_strategy
 
-#: 策略目标为空但仍有持仓时，喂给 bt 的占位权重之和（远低于 0.004 的成交门限，
-#: 只为了让引擎走到撮合分支去生成 exit 卖单；详见 SimStrategyPolicy._flat_proxy）。
-FLAT_PROXY_WEIGHT = 1e-6
-
 DEFAULT_STRATEGY = "inv-vol"
 
 #: 面板要装的资产类型。比 SimStrategyPolicy 默认更宽，股票池也能进对账。
@@ -377,10 +373,8 @@ class SimStrategyPolicy(BasePolicy):
         }
         weights = {code: weight for code, weight in targets.items() if weight > 0}
         note = ""
-        if not weights and held:
-            weights = self._flat_proxy(held)
-            note = "flat_proxy"
         plan = _plan_from_weights(weights, self.asset_types, state.regime, targets, note=note)
+        plan.rebalance = decision.rebalance
         self.decisions[day] = BridgeDecision(
             trade_date=day,
             targets=targets,
@@ -424,25 +418,6 @@ class SimStrategyPolicy(BasePolicy):
                 price = _finite(getattr(position, "entry_price", None))
             value += float(getattr(position, "shares", 0.0)) * float(price or 0.0)
         return max(float(equity) - value, 0.0)
-
-    def _flat_proxy(self, held: Mapping[str, Any]) -> dict[str, float]:
-        """构造一个不会成交、但足以让引擎进入撮合分支的占位目标。
-
-        bt 引擎的 if pending or carried 决定了 pending 为空列表时整天跳过撮合，
-        无法表达「策略要求清仓」。这里优先给一只当天没持仓的池内代码 1e-6 的
-        目标：diff_orders 对它的 delta=1e-6 低于 0.004 门限不会买入，而原来的
-        持仓因为不在 targets 里会走 exit_all 卖出。池内代码全都持有（极罕见）时
-        退回给持仓本身，此时卖出走的是普通 rebalance 分支，可能留下零股。
-        """
-        pool = self.codes or list(self._frames)
-        free = [code for code in pool if code not in held and code in self._frames]
-        if not free:
-            free = [code for code in held if code in self._frames]
-        if not free:
-            return {}
-        share = FLAT_PROXY_WEIGHT / len(free)
-        return {code: share for code in free}
-
 
 # ---------------------------------------------------------------------------
 # 比较函数（纯函数，不碰数据库）
@@ -832,6 +807,7 @@ def _run_bt(
         codes=panel_codes,
         policy_obj=bridge,
         fill=fill,
+        price_basis="adjusted",
         slippage_rate=slippage_rate,
     )
     return result, _read_bt_daily(engine, run_id)
@@ -1432,7 +1408,7 @@ def _attribution_lines(result: Mapping[str, Any]) -> list[str]:
         )
     lines.append(
         "引擎绕过：bt 引擎在 pending 为空列表时整天跳过撮合，无法表达「策略要求清仓」；"
-        "SimStrategyPolicy 用 1e-6 的占位目标（不会成交，低于 0.004 门限）让引擎进入撮合分支生成 exit 卖单。"
+        "空目标且允许调仓时，回测引擎会生成清仓卖单。"
         "这是对引擎缺陷的绕过，不是策略差异。"
     )
     lines.append(

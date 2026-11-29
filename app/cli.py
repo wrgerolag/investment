@@ -23,7 +23,7 @@ import sys
 from collections.abc import Iterable
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 import typer
 from loguru import logger
@@ -2162,6 +2162,11 @@ def web_cmd(
 
     bind_host = host or settings.web.host
     bind_port = port or settings.web.port
+    if bind_host not in {"127.0.0.1", "localhost", "::1"} and (
+        settings.web.access_token is None or len(settings.web.access_token.get_secret_value()) < 24
+    ):
+        typer.secho("远程监听要求至少 24 字符的 AFC_WEB__ACCESS_TOKEN，并应通过 HTTPS 反向代理访问。", fg=typer.colors.RED)
+        raise typer.Exit(code=2)
     typer.secho(f"仪表盘地址： http://{bind_host}:{bind_port}", fg=typer.colors.GREEN, bold=True)
     typer.echo("（仅监听本机，数据不出本地；Ctrl+C 或页面「退出服务」结束）")
 
@@ -4792,7 +4797,9 @@ app.add_typer(bt_app, name="bt")
 def bt_run_cmd(
     start: Annotated[str, typer.Option("--start", help="回测起始日 YYYY-MM-DD")],
     end: Annotated[str, typer.Option("--end", help="回测结束日 YYYY-MM-DD")],
-    cash: Annotated[float, typer.Option("--cash", help="初始资金")] = 1_000_000.0,
+    cash: Annotated[float | None, typer.Option("--cash", help="初始资金")] = None,
+    etf_plan_defaults: Annotated[bool, typer.Option("--etf-plan-defaults", help="使用现行 ETF 计划参数和券商费率")] = False,
+    initial_entry: Annotated[bool, typer.Option("--initial-entry", help="用首个决策日评估首次 ETF 建仓")] = False,
     policy: Annotated[
         str, typer.Option("--policy", help="etf_rotation / stock_momentum / mixed_risk_budget")
     ] = "etf_rotation",
@@ -4813,9 +4820,16 @@ def bt_run_cmd(
     """
     import json as _json
 
+    from app.analysis.etf_plan import DEFAULT_PARAMS, DEFAULT_POLICY, effective_equity
     from app.bt.engine import run_backtest
     from app.bt.policy import POLICIES
     from app.db import get_engine
+
+    if etf_plan_defaults:
+        policy = DEFAULT_POLICY
+    if initial_entry and not etf_plan_defaults:
+        typer.secho("--initial-entry 需要 --etf-plan-defaults", err=True, fg=typer.colors.RED)
+        raise typer.Exit(2)
 
     if policy not in POLICIES:
         typer.secho(
@@ -4829,6 +4843,11 @@ def bt_run_cmd(
         except ValueError as exc:
             typer.secho(f"--params 不是合法 JSON：{exc}", fg=typer.colors.RED, err=True)
             raise typer.Exit(code=2) from exc
+    if not isinstance(parsed_params, dict):
+        typer.secho("--params 必须是一个 JSON 对象", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2)
+    if etf_plan_defaults:
+        parsed_params = {**DEFAULT_PARAMS, **parsed_params}
     start_day = _parse_date(start)
     end_day = _parse_date(end)
     if start_day is None or end_day is None:
@@ -4838,18 +4857,22 @@ def bt_run_cmd(
         typer.secho("--end 不能早于 --start", fg=typer.colors.RED, err=True)
         raise typer.Exit(code=2)
 
-    from app.analysis import holdout as holdout_mod
+    from app.bt.research import register_result, validate_request
+
+    settings = _settings(config)
+    if cash is None:
+        cash = effective_equity(settings) if etf_plan_defaults else 1_000_000.0
 
     try:
-        holdout_record = holdout_mod.guard_range(
+        holdout_record = validate_request(
             start_day,
             end_day,
             allow_holdout=allow_holdout,
             purpose=purpose,
             caller="afc bt run",
-            params=parsed_params,
+            params=parsed_params, cash=cash, policy=policy, participation=participation,
         )
-    except holdout_mod.HoldoutViolation as exc:
+    except ValueError as exc:
         typer.secho(str(exc), fg=typer.colors.RED, err=True)
         raise typer.Exit(code=2) from exc
     if holdout_record.get("holdout_overlap"):
@@ -4857,7 +4880,6 @@ def bt_run_cmd(
             f"样本外盖章 {holdout_record.get('stamp')}（用途：{purpose or '未填写'}）",
             fg=typer.colors.YELLOW,
         )
-    settings = _settings(config)
     _ensure_schema(settings)
 
     def _progress(done: int, total: int, equity: float) -> None:
@@ -4872,6 +4894,9 @@ def bt_run_cmd(
         end=end_day,
         policy=policy,
         params=parsed_params,
+        costs=settings.trading.to_cost_settings(),
+        conditional=etf_plan_defaults,
+        initial_entry=initial_entry,
         benchmark=benchmark,
         name=name,
         participation=participation,
@@ -4890,33 +4915,27 @@ def bt_run_cmd(
     )
     typer.echo(f"  出报告： python -m app.cli bt report {result.run_id}")
 
-    from app.analysis import trials as trials_mod
-
-    trial, created = trials_mod.record_trial(
-        script="afc bt run",
-        kind=trials_mod.KIND_PARAM_TRIAL,
-        family=f"bt:{policy}",
-        account="bt",
-        strategy=policy,
-        params=parsed_params,
-        window=[start_day.isoformat(), end_day.isoformat()],
-        metrics={
-            "final_equity": result.equity_final,
-            "total_return": result.total_return,
-            "cagr": summary.get("cagr"),
-            "sharpe": summary.get("sharpe"),
-            "max_drawdown": summary.get("max_drawdown"),
-            "days": result.days,
-        },
-        n_obs=result.days,
-        note=(
-            f"holdout_stamp={holdout_record.get('stamp')}"
-            if holdout_record.get("holdout_overlap")
-            else "train/dev"
-        ),
-    )
+    trial, created = register_result(result, policy, parsed_params, holdout_record, caller="afc bt run")
     if created:
         typer.echo(f"  试验已登记： {trial['trial_id']}")
+
+
+@bt_app.command("replay-etf")
+def bt_replay_etf(
+    batch_id: Annotated[int, typer.Argument(help="归档的真实 ETF 批次编号")],
+    config: Annotated[Path | None, typer.Option("--config", "-c")] = None,
+) -> None:
+    """用归档票据复核实际日线能支持的纸面成交。"""
+    import json
+
+    from app.bt.paper_etf import replay_batch
+
+    try:
+        result = replay_batch(_settings(config), batch_id)
+    except ValueError as exc:
+        typer.secho(str(exc), fg=typer.colors.RED)
+        raise typer.Exit(code=2) from exc
+    typer.echo(json.dumps(result, ensure_ascii=False, default=str, indent=2))
 
 
 @bt_app.command("report")
@@ -5703,11 +5722,9 @@ def etf_daily_cmd(
     if write:
         report_path = etf_mod.write_daily_report(report, out_dir=out_dir)
         typer.secho(f"每日报告已写入：{report_path}", fg=typer.colors.GREEN)
-    if save and (report.buys or report.sells):
+    if save:
         count = etf_mod.save_etf_plan(settings, report)
-        typer.secho(f"已写入 trade_plan(kind=etf)：{count} 条", fg=typer.colors.GREEN)
-    elif save:
-        typer.echo("今日没有买卖动作，trade_plan 未写入新记录。")
+        typer.secho(f"已归档 ETF 日报，交易计划行数：{count}", fg=typer.colors.GREEN)
     if commit:
         state_path = etf_mod.commit_state(report, state_path=state)
         typer.secho(f"模型组合状态已更新：{state_path}", fg=typer.colors.GREEN)
@@ -5757,6 +5774,57 @@ def etf_state_cmd(
             _json.dumps(model.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8"
         )
         typer.secho(f"JSON 已导出：{json_out}", fg=typer.colors.GREEN)
+
+
+reports_app = typer.Typer(help="ETF 与股票的每日收盘操作报告")
+app.add_typer(reports_app, name="closing")
+
+
+@reports_app.command("report")
+def closing_report_cmd(
+    config: Annotated[Path | None, typer.Option("--config", "-c")] = None,
+    day: Annotated[str | None, typer.Option("--day", help="日报日期 YYYY-MM-DD")] = None,
+    catch_up: Annotated[bool, typer.Option("--catch-up", help="按日程补记缺失日报及重试当天")] = False,
+    asset: Annotated[Literal["etf", "stock"] | None, typer.Option("--asset", help="ETF 或股票独立日报")] = None,
+) -> None:
+    from datetime import date
+
+    from app.analysis.closing_report import deliver, render, scheduled_tick, scoped_settings, tick
+
+    settings = _settings(config)
+    if catch_up and not asset:
+        scheduled_tick(settings)
+        return
+    settings = scoped_settings(settings, asset)
+    try:
+        result = tick(settings, asset=asset) if catch_up else deliver(
+            settings, date.fromisoformat(day) if day else None, recover=bool(asset), asset=asset)
+    except (ValueError, OSError) as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(2) from exc
+    if result:
+        typer.echo(render(result))
+
+
+@reports_app.command("stock-replay")
+def closing_stock_replay_cmd(
+    start: Annotated[str, typer.Option("--start")],
+    end: Annotated[str, typer.Option("--end")],
+    cash: Annotated[float, typer.Option("--cash")] = 20_000,
+    config: Annotated[Path | None, typer.Option("--config", "-c")] = None,
+    purpose: Annotated[str, typer.Option("--purpose", help="访问验证区间的预登记依据")] = "",
+) -> None:
+    import json
+    from datetime import date
+
+    from app.bt.closing_stock import replay
+
+    try:
+        result = replay(_settings(config), date.fromisoformat(start), date.fromisoformat(end), cash, purpose)
+    except ValueError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(2) from exc
+    typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
 
 
 if __name__ == "__main__":

@@ -367,3 +367,15 @@ def test_determinate_statuses_pass_even_with_low_data_coverage(monkeypatch) -> N
     assert readiness.ready is True, "已确认无数据不算缺口，只有 unknown 才卡"
     assert readiness.status["etf"]["unlisted"] == 7
     assert "未上市" in readiness.message
+
+
+def test_market_refresh_does_not_report_failed_fetches_as_success(monkeypatch, settings) -> None:
+    from types import SimpleNamespace
+
+    from app.data import sync
+    from app.web.refresh_all_job import RefreshAllManager
+
+    report = SimpleNamespace(succeeded=[], failed=[object()], results=[], target_date="2026-11-27")
+    monkeypatch.setattr(sync, "sync_watchlist", lambda *args, **kwargs: report)
+    with pytest.raises(RuntimeError, match="更新 0 只、失败 1 只"):
+        RefreshAllManager()._step_market(settings)

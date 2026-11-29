@@ -692,9 +692,7 @@ def job_etf_daily_report(
             return {"skipped": str(exc)}
 
         path = write_daily_report(report)
-        saved = 0
-        if report.buys or report.sells:
-            saved = save_etf_plan(settings, report)
+        saved = save_etf_plan(settings, report)
         logger.info(
             f"[ETF 日报] {report.as_of} {report.headline}；"
             f"调仓日={report.rebalance_day}；落库 {saved} 条；{path}"
@@ -744,9 +742,7 @@ def job_etf_weekly_plan(
             logger.warning(f"[ETF 周报] 未生成：{exc}")
             return {"skipped": str(exc)}
 
-        saved = 0
-        if report.buys or report.sells:
-            saved = save_etf_plan(settings, report)
+        saved = save_etf_plan(settings, report)
 
         snap = _account_snapshot(settings, "I-etf-plan")
         lines: list[str] = [
@@ -1088,6 +1084,37 @@ def job_full_pipeline(settings: AppSettings) -> dict[str, Any] | None:
 # ---------------------------------------------------------------------------
 
 
+def job_account_restore(settings: AppSettings):
+    from argparse import Namespace
+
+    from scripts.account_backup import backup, verify
+
+    args = Namespace(archive=None, pg_bin=settings.schedule.account_restore_pg_bin,
+                     replay_batch=settings.schedule.account_restore_batches, status_file=None)
+    path = backup(settings, args)
+    verify(settings, args, path)
+    return path.name
+
+
+def add_closing_delivery(scheduler, settings):
+    from zoneinfo import ZoneInfo
+
+    from apscheduler.triggers.cron import CronTrigger
+    from apscheduler.triggers.interval import IntervalTrigger
+
+    from app.analysis.closing_report import scheduled_tick
+
+    if not settings.closing_report.enabled:
+        return
+    hour, minute = map(int, settings.closing_report.delivery_time.split(":"))
+    trading_tz = "Asia/Shanghai"
+    scheduler.add_job(scheduled_tick, CronTrigger(hour=hour, minute=minute, timezone=trading_tz), args=[settings],
+                      id="closing_delivery", name="ETF 与股票每日收盘报告", replace_existing=True)
+    scheduler.add_job(scheduled_tick, IntervalTrigger(minutes=settings.closing_report.retry_minutes, timezone=trading_tz),
+                      args=[settings], next_run_time=datetime.now(ZoneInfo(trading_tz)), id="closing_retry",
+                      name="收盘报告重试与缺日报补记", replace_existing=True)
+
+
 def build_scheduler(settings: AppSettings, *, background: bool = False):
     """构建调度器（不启动）。
 
@@ -1228,6 +1255,15 @@ def build_scheduler(settings: AppSettings, *, background: bool = False):
         name=f"每天 {settings.schedule.llm_time} 谷时抽取事件（llm.enabled=false 时跳过）",
         replace_existing=True,
     )
+    if settings.schedule.account_restore_weekday is not None:
+        hour, minute = map(int, settings.schedule.account_restore_time.split(":"))
+        scheduler.add_job(
+            job_account_restore,
+            CronTrigger(day_of_week=settings.schedule.account_restore_weekday, hour=hour, minute=minute, timezone=tz),
+            args=[settings], id="account_restore", name="账本备份与隔离恢复演练", replace_existing=True,
+        )
+    if not background:
+        add_closing_delivery(scheduler, settings)
     return scheduler
 
 

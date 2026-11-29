@@ -260,6 +260,7 @@ class StrategyDecision:
     notes: str = ""
     #: 是否强制清仓（危机模式）
     force_flat: bool = False
+    rebalance: bool = True
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -269,6 +270,7 @@ class StrategyDecision:
             "adaptations": self.adaptations,
             "notes": self.notes,
             "force_flat": self.force_flat,
+            "rebalance": self.rebalance,
         }
 
 

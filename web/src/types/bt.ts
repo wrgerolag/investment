@@ -101,6 +101,7 @@ export interface BtRunDetail {
 
 /** DSR 三态准入（app/analysis/bt_admission.py）。 */
 export interface BtAdmission {
+  execution_evidence?: string[];
   run_id: string;
   family?: string | null;
   family_rows?: number;

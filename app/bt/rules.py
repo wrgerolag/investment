@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
+from decimal import ROUND_HALF_UP, Decimal
 
 #: 印花税下调日（2023-08-28 起由 0.1% 减半为 0.05%）
 STAMP_TAX_CUT_DATE = date(2023, 8, 28)
@@ -74,7 +75,7 @@ def board_of(code: str, asset_type: str) -> str:
     return "main"
 
 
-def limit_pct(code: str, asset_type: str, day: date, *, is_st: bool = False) -> float:
+def limit_pct(code: str, asset_type: str, day: date, *, is_st: bool = False, exchange_pct: float | None = None) -> float:
     """某标的某日的涨跌幅限制（小数）。
 
     * ST 股按 5%（沪深主板口径；创业板/科创板 ST 为 20%，这里保守取 5%，
@@ -82,6 +83,8 @@ def limit_pct(code: str, asset_type: str, day: date, *, is_st: bool = False) -> 
     * 1996-12-16 之前的主板按无限制处理（返回 1.0，等价于不拦）；
     * 指数不设涨跌停。
     """
+    if exchange_pct is not None:
+        return exchange_pct
     board = board_of(code, asset_type)
     if board == "index":
         return NO_LIMIT_PCT
@@ -100,15 +103,28 @@ def limit_pct(code: str, asset_type: str, day: date, *, is_st: bool = False) -> 
 
 
 def limit_prices(
-    prev_close: float, code: str, asset_type: str, day: date, *, is_st: bool = False
+    prev_close: float, code: str, asset_type: str, day: date, *, is_st: bool = False,
+    exchange_pct: float | None = None,
 ) -> tuple[float, float]:
-    """返回 (涨停价, 跌停价)，按 0.01 元最小变动单位四舍五入。"""
-    pct = limit_pct(code, asset_type, day, is_st=is_st)
+    """按交易品类的价格单位计算涨跌停价。"""
+    pct = limit_pct(code, asset_type, day, is_st=is_st, exchange_pct=exchange_pct)
     if pct >= NO_LIMIT_PCT - 1e-12:
         return float("inf"), 0.0
-    up = round(prev_close * (1.0 + pct), 2)
-    down = round(max(prev_close * (1.0 - pct), 0.0), 2)
+    up = round_price(prev_close * (1.0 + pct), asset_type)
+    down = round_price(max(prev_close * (1.0 - pct), 0.0), asset_type)
     return up, down
+
+
+def round_price(price: float, asset_type: str) -> float:
+    unit = Decimal("0.001" if asset_type == "etf" else "0.01")
+    return float(Decimal(str(price)).quantize(unit, rounding=ROUND_HALF_UP))
+
+
+def etf_order_prices(close: float, side: str, *, real: bool = True) -> tuple[float, float]:
+    if side == "buy":
+        return round_price(close, "etf"), round_price(close * 1.003, "etf")
+    limit = round_price(close * 0.99, "etf")
+    return (limit if real else round_price(close * 0.997, "etf")), limit
 
 
 def stamp_tax_rate(day: date) -> float:
@@ -146,3 +162,52 @@ __all__ = [
     "stamp_tax_rate",
     "slippage_bps",
 ]
+
+
+def etf_rule_for(rules, code: str, day: date) -> tuple[float | None, bool]:
+    for start, end, limit, t0, *_ in (rules or {}).get(code, ()):
+        if start <= day and (end is None or day < end):
+            return limit, t0
+    return None, False
+
+
+def load_etf_rules(path) -> dict:
+    """CSV 由交易所或券商资料整理，区间为左闭右开。"""
+    import csv
+    from collections import defaultdict
+    from pathlib import Path
+
+    result = defaultdict(list)
+    if not path or not Path(path).is_file():
+        return {}
+    with Path(path).open(encoding="utf-8-sig", newline="") as stream:
+        for number, row in enumerate(csv.DictReader(stream), 2):
+            try:
+                start = date.fromisoformat(row["start"])
+                end = date.fromisoformat(row["end"]) if row["end"] else None
+                pct = float(row["limit_pct"])
+                code = row["code"]
+                t0 = row["t0"]
+                group = row["group"].strip()
+                if (not code.isascii() or len(code) != 6 or not code.isdigit() or not 0 < pct <= 1
+                        or (end and end <= start) or t0 not in {"0", "1"}
+                        or not row["source"].strip() or not group
+                        or any((old_end is None or start < old_end) and
+                               (end is None or old_start < end)
+                               for old_start, old_end, *_ in result[code])):
+                    raise ValueError
+            except (TypeError, ValueError, KeyError) as exc:
+                raise ValueError(f"ETF 规则第 {number} 行无效或日期区间重叠") from exc
+            result[code].append((start, end, pct, t0 == "1", group, row["source"], (row.get("risk_category") or "").strip()))
+    return dict(result)
+
+
+def etf_group_for(rules, code: str, day: date) -> str:
+    return etf_classification(rules, code, day)[0] or code
+
+
+def etf_classification(rules, code: str, day: date) -> tuple[str | None, str | None]:
+    for start, end, _, _, group, _, *optional in (rules or {}).get(code, ()):
+        if start <= day and (end is None or day < end):
+            return group, (optional[0] or None) if optional else None
+    return None, None

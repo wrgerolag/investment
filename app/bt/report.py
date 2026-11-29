@@ -278,6 +278,7 @@ def _num(value, digits: int = 2) -> str:
 
 def _render_markdown(meta: dict, metrics: dict) -> str:
     bench = metrics.get("benchmark") or {}
+    audit = (meta.get("summary") or {}).get("data_audit") or {}
     yearly = metrics.get("yearly") or {}
     bench_yearly = bench.get("yearly") or {}
     lines = [
@@ -306,9 +307,20 @@ def _render_markdown(meta: dict, metrics: dict) -> str:
         f"| 平均持仓数 | {_num(metrics['avg_positions'], 1)} |",
         f"| 平均仓位 | {_pct(metrics['avg_exposure'])} |",
         "",
-        "## 基准对照",
-        "",
     ]
+    if audit:
+        lines.extend([
+            "", "## 运行口径", "",
+            f"- 成交方式 {audit.get('execution_mode')}，价格口径 {audit.get('price_basis')}。",
+            f"- 实际行情截止 {audit.get('effective_end')}，本次记录的市场数据版本 {audit.get('market_data') or '未提供'}。",
+            f"- 未核实公司行动涉及持仓 {len(audit.get('missing_actions', []))} 项，持仓缺收盘价 {len(audit.get('missing_marks', []))} 项。",
+            "- 基准使用历史复权收盘序列。实盘净值依券商核对快照。",
+        ])
+        if audit.get("execution_mode") == "conditional_conservative":
+            lines.append("- 条件单保守回放仅统计开盘已达触发且限价可接的委托。日内路径无法确定的委托单独记录。")
+    else:
+        lines.extend(["", "此历史运行未记录当前成交与数据版本。"])
+    lines += ["", "## 基准对照", ""]
     if bench:
         lines += [
             "| 指标 | 策略 | 基准 | 差值 |",

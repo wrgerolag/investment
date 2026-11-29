@@ -359,6 +359,7 @@ trades = Table(
     metadata,
     _bigint_pk(),
     Column("code", String(32), nullable=False),
+    Column("asset_type", String(16), nullable=True),
     Column("trade_date", Date, nullable=False),
     Column("side", String(8), nullable=False, comment="buy/sell"),
     Column("price", MONEY, nullable=False, server_default="0"),
@@ -825,6 +826,8 @@ trade_plan = Table(
     "trade_plan",
     metadata,
     _bigint_pk(),
+    Column("etf_batch_id", BigInteger, nullable=True),
+    Column("ledger_alias", String(32), nullable=False, server_default=""),
     Column("plan_date", Date, nullable=False, comment="生成日（决策日收盘）"),
     Column("kind", String(16), nullable=False, comment="stock（每日）/ fund（每周）"),
     Column("code", String(32), nullable=False),
@@ -888,7 +891,7 @@ trade_plan = Table(
     Column("actual_fill_price", MONEY, nullable=True, comment="用户确认的真实成交价（fill_price 保留回放价）"),
     Column("slippage_pct", RATIO, nullable=True, comment="真实成交相对建议价的滑点，按 side 分侧解释"),
     Column("created_at", TIMESTAMP, server_default=func.now()),
-    UniqueConstraint("plan_date", "kind", "code", name="uq_trade_plan_key"),
+    UniqueConstraint("plan_date", "kind", "code", "ledger_alias", name="uq_trade_plan_key"),
     Index("idx_trade_plan_kind_date", "kind", "plan_date"),
     Index("idx_trade_plan_pending", "status", "plan_date"),
     comment="可执行交易计划：带入场/止损/止盈价格的每日股票与每周基金推荐",
@@ -1207,7 +1210,7 @@ CONFLICT_KEYS: dict[str, list[str]] = {
     # 一条推荐只冻结一次；重复采纳必须**什么都不改**（冻结快照不可变）
     "sim_advice_order": ["account_id", "plan_id"],
     "news_items": ["news_date", "source", "title"],
-    "trade_plan": ["plan_date", "kind", "code"],
+    "trade_plan": ["plan_date", "kind", "code", "ledger_alias"],
     # 缓存同一 key 只写一次：第一次的响应被冻结，保证回放稳定。
     # llm_call 故意不在这里——审计表只追加，不做「冲突即更新」。
     "llm_cache": ["cache_key"],

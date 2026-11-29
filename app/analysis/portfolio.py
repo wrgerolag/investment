@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterable, Mapping
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -854,6 +855,7 @@ def record_trade(
     notes: str | None = None,
     plan_id: int | None = None,
     suggested_price: float | None = None,
+    connection: Any = None,
 ) -> dict[str, Any]:
     """记录一笔成交并同步更新持仓（用户手工录入，程序不自动下单）。
 
@@ -873,6 +875,8 @@ def record_trade(
     """
     if side not in ("buy", "sell"):
         raise ValueError(f"side 必须是 buy 或 sell，收到 {side!r}")
+    if any(_finite(value) is None for value in (shares, price, fee)) or fee < 0:
+        raise ValueError("成交份额、价格和费用必须是有限数值，费用不能为负")
     if shares <= 0 or price < 0:
         raise ValueError("份额必须为正、价格不能为负")
 
@@ -884,23 +888,49 @@ def record_trade(
     kind = asset_type or resolve_asset_type(settings, code)
     amount = trade_cash_amount(side=side, shares=shares, price=price, fee=fee)
 
-    engine = get_engine(settings)
-    with transaction(engine) as conn:
+    from app.analysis.real_account import append_trade, lock_account, require_open_date
+
+    scope = nullcontext(connection) if connection is not None else transaction(get_engine(settings))
+    with scope as conn:
+        opening = lock_account(conn)
+        if opening is not None:
+            require_open_date(conn, when, opening)
+            if price <= 0:
+                raise ValueError("已启用真实账本，成交价必须为正")
+            later_trade = conn.execute(text("""
+                SELECT 1 FROM trades WHERE code=:code AND asset_type=:asset AND trade_date>:day LIMIT 1
+            """), {"code": code, "asset": kind, "day": when}).scalar()
+            if later_trade:
+                raise ValueError("该标的已有更晚的成交，请按券商顺序录入")
         # F03：关联计划校验必须在**同一事务**内，否则"校验通过但计划刚被改"。
         suggested = suggested_price
         if plan_id is not None:
             row = conn.execute(
-                select(trade_plan).where(trade_plan.c.id == plan_id)
+                select(trade_plan).where(trade_plan.c.id == plan_id).with_for_update()
             ).mappings().first()
             if row is None:
                 raise LookupError(f"交易计划 #{plan_id} 不存在")
+            if row.get("ledger_alias"):
+                raise ValueError(f"请在券商账本 {row['ledger_alias']} 导入该计划的实际成交")
             plan_code = normalize_code(str(row["code"]))
             if plan_code != code:
                 raise PlanMismatchError(
                     f"成交标的 {code} 与计划 #{plan_id} 的标的 {plan_code} 不一致"
                 )
-            if str(row.get("status") or "pending") == "expired":
+            if str(row.get("status") or "pending") == "expired" and row["kind"] != "etf_real":
                 raise ValueError(f"计划 #{plan_id} 已过期，不能把成交归因到过期计划")
+            closed = (conn.execute(text(
+                "SELECT 1 FROM plan_execution_event WHERE plan_id=:id LIMIT 1"
+            ), {"id": plan_id}).scalar() if conn.dialect.name == "postgresql" else False)
+            if closed or str(row.get("status")) in {"rejected", "cancelled", "skipped"} or row.get("blocked"):
+                raise ValueError(f"计划 #{plan_id} 已取消、跳过或拦截")
+            action = row["action"]
+            planned_side = {"buy": "buy", "add": "buy", "reduce": "sell", "exit": "sell", "sell": "sell"}
+            if planned_side.get(action) != side or row["asset_type"] != kind:
+                raise PlanMismatchError(f"成交方向或资产类型与计划 #{plan_id} 不一致")
+            if (when < row["plan_date"] or (row["kind"] == "etf_real" and when == row["plan_date"])
+                    or (row["expires_on"] and when > row["expires_on"])):
+                raise ValueError(f"成交日期超出计划 #{plan_id} 有效期")
             if suggested is None:
                 for key in ("entry_limit", "entry_trigger"):
                     value = row.get(key)
@@ -924,6 +954,7 @@ def record_trade(
                 code=code,
                 trade_date=when,
                 side=side,
+                asset_type=kind,
                 price=price,
                 shares=shares,
                 fee=fee,
@@ -939,7 +970,7 @@ def record_trade(
 
         # 2) 取当前持仓（加锁，避免并发重复计算）
         current = conn.execute(
-            select(portfolio.c.shares, portfolio.c.cost_price, portfolio.c.name)
+            select(portfolio)
             .where((portfolio.c.code == code) & (portfolio.c.asset_type == kind))
             .with_for_update()
         ).mappings().first()
@@ -953,6 +984,8 @@ def record_trade(
             total_cost = old_shares * old_cost + amount
             new_cost = total_cost / new_shares if new_shares else 0.0
         else:
+            if shares > old_shares + SHARE_EPS and opening is not None:
+                raise ValueError(f"卖出 {shares:g} 份，超过当前持仓 {old_shares:g} 份")
             if shares > old_shares:
                 logger.warning(f"卖出份额（{shares:g}）超过持仓（{old_shares:g}），按全部卖出处理")
             new_shares = max(0.0, old_shares - shares)
@@ -975,6 +1008,9 @@ def record_trade(
             }
             row = {k: v for k, v in row.items() if v is not None}
             upsert(portfolio, [row], ["code", "asset_type"], conn=conn)
+
+        if opening is not None:
+            append_trade(conn, trade_id, when, side, code, kind, shares, price, fee, current)
 
     logger.info(f"已记录成交：{when} {side} {code} {shares:g} @ {price:g}，持仓 {new_shares:g} 份，成本 {new_cost:.4f}")
     return {
@@ -1050,9 +1086,14 @@ def adjust_position(
     if kind not in ("stock", "etf", "fund", "index"):
         raise ValueError(f"asset_type 不支持：{kind}")
 
+    from app.analysis.real_account import lock_account, require_open_date, today
+
     warnings: list[str] = []
     engine = get_engine(settings)
     with transaction(engine) as conn:
+        opening = lock_account(conn)
+        if opening is not None:
+            require_open_date(conn, today(), opening)
         current = (
             conn.execute(
                 select(
@@ -1250,6 +1291,8 @@ def delete_trade(
     trade_id: int,
     *,
     engine: Any = None,
+    connection: Any = None,
+    reversal_reason: str = "",
 ) -> dict[str, Any]:
     """撤销一笔成交流水，并**把持仓回滚到成交之前的状态**。
 
@@ -1270,19 +1313,25 @@ def delete_trade(
         LookupError: 流水不存在（调用方映射成 404）。
         ValueError: 无法安全回滚（见 `reverse_trade_effect`）。
     """
-    eng = engine or get_engine(settings)
-    with transaction(eng) as conn:
+    from app.analysis.real_account import lock_account, reverse_trade_entry
+
+    scope = nullcontext(connection) if connection is not None else transaction(engine or get_engine(settings))
+    with scope as conn:
+        opening = lock_account(conn)
         row = conn.execute(
             select(trades).where(trades.c.id == trade_id).with_for_update()
         ).mappings().first()
         if row is None:
             raise LookupError(f"成交流水 {trade_id} 不存在（可能已被撤销）")
 
+        if opening is not None:
+            return reverse_trade_entry(conn, row, opening, reversal_reason)
+
         positions = conn.execute(
             select(portfolio).where(portfolio.c.code == row["code"])
         ).mappings().all()
-        preferred = None
-        if len(positions) != 1:
+        preferred = row.get("asset_type")
+        if preferred is None and len(positions) != 1:
             try:
                 preferred = resolve_asset_type(settings, str(row["code"]))
             except Exception as exc:  # noqa: BLE001 - 解析失败时退回"取第一行"

@@ -4,6 +4,7 @@ import { api } from "../lib/api";
 import { useFreshness } from "../hooks/useFreshness";
 import { FreshnessBanner } from "../components/FreshnessBanner";
 import { AsyncBlock } from "../components/AsyncBlock";
+import { EmptyState } from "../components/States";
 import { ObjectTable } from "../components/ObjectTable";
 import { Delta, Money } from "../components/Delta";
 import { OosVerdictNote } from "../components/evidence/ValidationCard";
@@ -207,27 +208,22 @@ function SingleBacktest() {
   const strategyKey = data?.strategy ?? submitted.strategy;
   const strategyLabel = STRATEGY_LABEL[strategyKey] ?? strategyKey;
   const totalReturn = metricValue(result, "total_return");
+  const hasResults = result != null || (data?.comparison?.length ?? 0) > 0;
 
   return (
     <>
-      <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 4 }}>
-        <button
-          type="button"
-          className="btn secondary"
-          onClick={() => setSubmitted({ ...form })}
-          disabled={query.isFetching}
-        >
-          {query.isFetching ? <span className="spinner" aria-hidden="true" /> : null}
-          运行回测
-        </button>
-      </div>
-
       <FreshnessBanner freshness={freshness.data} onRefresh={() => void query.refetch()} refreshing={query.isFetching} />
 
-      <section className="card">
+      <section className="card backtest-config">
         <div className="card-head">
-          <h2 className="card-title">参数</h2>
-          {dirty && <span className="cell-sub">参数已改，点「运行回测」生效</span>}
+          <div>
+            <h2 className="card-title">参数</h2>
+            {dirty && <span className="card-sub">有尚未运行的参数修改</span>}
+          </div>
+          <button type="button" className="btn primary" onClick={() => setSubmitted({ ...form })} disabled={query.isFetching}>
+            {query.isFetching && <span className="spinner" aria-hidden="true" />}
+            运行回测
+          </button>
         </div>
         <div className="card-body">
           <div className="form-grid">
@@ -289,7 +285,7 @@ function SingleBacktest() {
         </div>
       </section>
 
-      <div className="grid-main">
+      {hasResults ? <div className="grid-main">
         <div className="col">
           <section className="card">
             <div className="card-head">
@@ -375,7 +371,12 @@ function SingleBacktest() {
             </div>
           </section>
         </div>
-      </div>
+      </div> : <section className="card" aria-label="回测结果">
+        <AsyncBlock isLoading={query.isLoading} isError={query.isError} error={query.error}
+          skeletonHeight={180} onRetry={() => void query.refetch()}>
+          <EmptyState title="暂无回测结果" desc="选择有历史行情的标的和策略，再运行回测查看指标与成交记录。" />
+        </AsyncBlock>
+      </section>}
 
       <div className="hint-line" style={{ marginTop: 10 }}>
         回测不含未来函数，但也不保证未来有效；本页是单标的参数复盘，未对这组参数做统计显著性检验，
@@ -396,7 +397,7 @@ export function Backtest() {
       <div className="page-head">
         <div>
           <h1 className="page-title">回测</h1>
-          <p className="page-desc">历史参数复盘 · 单标看执行，组合看全市场资本驱动；回测收益不等于未来收益</p>
+          <p className="page-desc">比较历史策略表现、成本、回撤与撮合明细。</p>
         </div>
         <div className="page-actions">
           <div className="tabs" role="tablist" aria-label="回测类型">

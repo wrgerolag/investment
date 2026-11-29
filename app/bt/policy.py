@@ -66,6 +66,7 @@ class Plan:
     sleeves: list[Sleeve]
     regime: str
     notes: dict[str, Any] = field(default_factory=dict)
+    rebalance: bool = True
 
     def empty(self) -> bool:
         return not any(sleeve.candidates for sleeve in self.sleeves)
@@ -213,12 +214,67 @@ class EtfRotationPolicy(BasePolicy):
         self._sigma = ft.realized_vol(close, int(self.param("vol_window", 60)))
         self._score = ft.composite(
             [
-                (ft.zscore(self._mom_long), 0.5),
-                (ft.zscore(self._mom_short), 0.3),
-                (ft.zscore(self._sigma), -0.2),
+                (ft.zscore(self._mom_long.where(universe.mask)), 0.5),
+                (ft.zscore(self._mom_short.where(universe.mask)), 0.3),
+                (ft.zscore(self._sigma.where(universe.mask)), -0.2),
             ]
         )
+        self._etf_groups = themes or {}
         self._gate = self._build_gate(panel, universe, benchmark_close)
+
+    def selection_factors(self, i: int, code: str) -> dict[str, float | int | None]:
+        """展示实际参与排序的因子值，口径与策略准备阶段一致。"""
+        def value(frame):
+            number = float(frame.iloc[i].get(code, np.nan))
+            return number if np.isfinite(number) else None
+
+        return {
+            "long_days": int(self.param("mom_long", 120)),
+            "short_days": int(self.param("mom_short", 20)),
+            "vol_days": int(self.param("vol_window", 60)),
+            "long_momentum": value(self._mom_long),
+            "short_momentum": value(self._mom_short),
+            "annual_volatility": value(self._sigma),
+        }
+
+    def selection_evidence(self, panel, universe, i, actions, plan):
+        from app.bt.rules import etf_classification
+
+        day = panel.dates[i]
+        sleeves = {candidate.code: sleeve.name for sleeve in plan.sleeves for candidate in sleeve.candidates}
+        selected = {action.code for action in actions if action.weight > 0}
+        raw_scores = self._score.iloc[i]
+        available = universe.mask.iloc[i]
+        result = {}
+        for action in actions:
+            group, _ = etf_classification(self._etf_groups, action.code, day)
+            peers = []
+            if group:
+                for code in self._etf_groups:
+                    if code == action.code or etf_classification(self._etf_groups, code, day)[0] != group:
+                        continue
+                    score = raw_scores.get(code, np.nan)
+                    eligible = bool(available.get(code, False)) and np.isfinite(score)
+                    threshold = float(self.param("score_floor", 0.0))
+                    if code in selected:
+                        reason = "已进入目标组合"
+                    elif not eligible:
+                        reason = "候选数据或流动性门槛未通过"
+                    elif score < threshold:
+                        reason = "综合分低于轮动门槛"
+                    elif action.code in selected:
+                        reason = "组内已有组合代表"
+                    else:
+                        reason = "未进入本次组合"
+                    peers.append({"code": code, "score": float(score) if eligible else None, "reason": reason})
+            peers.sort(key=lambda peer: (peer["score"] is None, -(peer["score"] or 0), peer["code"]))
+            score = raw_scores.get(action.code, np.nan)
+            result[action.code] = {**self.selection_factors(i, action.code), "group": group,
+                                   "ranking_score": float(score) if np.isfinite(score) else None,
+                                   "sleeve": sleeves.get(action.code) if action.code in selected else None,
+                                   "peer_count": len(peers),
+                                   "as_of": day.isoformat(), "peers": peers[:5]}
+        return result
 
     def _build_gate(
         self,
@@ -226,18 +282,22 @@ class EtfRotationPolicy(BasePolicy):
         universe: UniverseMask,
         benchmark_close: pd.Series | None,
     ) -> np.ndarray:
-        """总仓位闸门，三种口径（gate_mode）：
+        """总仓位闸门（gate_mode）：
 
         * binary（默认）：1.0 正常 / gate_weak 破 MA / 0.0 破 MA 且 20 日动量为负；
         * smooth：按收盘相对 MA 的距离线性映射到 0~1，避免在均线附近来回切仓；
         * breadth：按当日站上 MA 的 ETF 比例映射（0.35 以下空仓、0.65 以上满仓），
           不用单一基准代表整个市场。
+        * breadth_unscaled：仅保留宽度数据不足保护，用于历史消融。
         """
         mode = str(self.param("gate_mode", "binary")).lower()
         if mode == "smooth":
             return self._gate_smooth(panel, benchmark_close)
-        if mode == "breadth":
-            return self._gate_breadth(panel, universe)
+        if mode in {"breadth", "breadth_unscaled"}:
+            gate = self._gate_breadth(panel, universe)
+            if mode == "breadth_unscaled":
+                return np.where(np.asarray(self._gate_reason) == "insufficient_data", gate, 1.0)
+            return gate
         return self._gate_binary(panel, benchmark_close)
 
     def _gate_binary(self, panel: Panel, benchmark_close: pd.Series | None) -> np.ndarray:
@@ -296,27 +356,55 @@ class EtfRotationPolicy(BasePolicy):
         return gate
 
     def _gate_breadth(self, panel: Panel, universe: UniverseMask) -> np.ndarray:
-        """市场宽度闸门：站上 MA 的 ETF 占比，低宽度空仓、高宽度满仓。"""
+        """按已知跟踪指数分组，未知分类单独显示。"""
+        from app.bt.rules import etf_group_for
+
         window = int(self.param("ma", 200))
         close = panel.close
+        valid = universe.mask.reindex_like(close).fillna(False).astype(bool) & close.notna()
         ma = close.rolling(window, min_periods=60).mean()
+        valid &= ma.notna()
         above = close > ma
-        mask = universe.mask.reindex(index=above.index, columns=above.columns)
-        mask = mask.fillna(False).astype(bool)
-        valid = mask & above.notna()
-        denom = valid.sum(axis=1).to_numpy(dtype="float64")
+        grouped = getattr(self, "_etf_groups", {})
         num = (above & valid).sum(axis=1).to_numpy(dtype="float64")
-        ratio = np.where(denom > 0, num / np.maximum(denom, 1.0), 1.0)
+        denom = valid.sum(axis=1).to_numpy(dtype="float64")
+        if grouped:
+            codes = sorted(set(grouped) & set(close.columns))
+            if codes:
+                known_valid = valid[codes].to_numpy()
+                known_above = above[codes].to_numpy()
+                for i, day in enumerate(panel.dates):
+                    member_groups = {}
+                    for code, is_valid, is_above in zip(codes, known_valid[i], known_above[i], strict=True):
+                        if is_valid:
+                            member_groups.setdefault(etf_group_for(grouped, code, day), []).append(is_above)
+                    num[i] += sum(sum(members) / len(members) - sum(members) for members in member_groups.values())
+                    denom[i] += len(member_groups) - int(known_valid[i].sum())
+        ratio = np.divide(num, denom, out=np.full_like(num, np.nan), where=denom > 0)
         lo = float(self.param("breadth_lo", 0.35))
         hi = float(self.param("breadth_hi", 0.65))
-        span = max(hi - lo, 1e-4)
-        gate = np.clip((ratio - lo) / span, 0.0, 1.0)
-        gate = np.where(np.isfinite(gate), gate, 1.0)
-        self._gate_reason = np.where(
-            gate <= 0.05, "bear", np.where(gate >= 0.95, "bull", "breadth")
-        ).tolist()
+        if not 0 <= lo < hi <= 1:
+            raise ValueError("ETF 宽度阈值须满足 0 ≤ 下限 < 上限 ≤ 1")
+        gate = np.clip((ratio - lo) / (hi - lo), 0.0, 1.0)
+        self._gate_reason = np.where(~np.isfinite(gate), "insufficient_data",
+                                     np.where(gate <= 0.05, "bear", np.where(gate >= 0.95, "bull", "breadth"))).tolist()
         self._breadth = ratio
-        return gate
+        self._breadth_count = denom
+        return np.nan_to_num(gate, nan=0.0)
+
+    def selected_etf_groups(self, candidates, day, *, exclude_code=None):
+        from app.bt.rules import etf_group_for
+
+        rules = getattr(self, "_etf_groups", {})
+        seen = {etf_group_for(rules, exclude_code, day)} if exclude_code else set()
+        result = []
+        for candidate in candidates:
+            code = candidate.code if isinstance(candidate, Candidate) else candidate["code"]
+            group = etf_group_for(rules, code, day)
+            if group not in seen:
+                seen.add(group)
+                result.append(candidate)
+        return result
 
     def is_rebalance_day(self, panel: Panel, i: int) -> bool:
         return _is_last_of_week(panel.dates, i)
@@ -390,8 +478,8 @@ def _corr_matrix(
         corr = np.nan_to_num(corr, nan=default)
     else:
         corr = np.full((k, k), default, dtype="float64")
+    corr = np.clip(corr, -0.4, 1.0)
     np.fill_diagonal(corr, 1.0)
-    corr = np.clip(corr, -0.4, 0.97)
     return corr
 
 
@@ -623,6 +711,7 @@ class EtfRotationDynamicPolicy(EtfRotationPolicy):
         swap_gap = float(self.param("swap_gap", 0.8))
         max_replace = max(0, int(self.param("max_replace", 4)))
         defensive_code = str(self.param("defensive_code", "") or "").strip()
+        defensive_mode = str(self.param("defensive_mode", "bond"))
         defensive_weight = float(_clip(float(self.param("defensive_weight", 0.8)), 0.0, 1.0))
         alt_code = str(self.param("alt_code", "") or "").strip()
         alt_weight = float(_clip(float(self.param("alt_weight", 0.0)), 0.0, 1.0))
@@ -634,9 +723,12 @@ class EtfRotationDynamicPolicy(EtfRotationPolicy):
             score=self._score,
             sigma=self._sigma,
             asset_types=(ETF,),
-            limit=pool_top,
+            limit=len(panel.codes),
             min_score=score_floor,
         )
+        pool = self.selected_etf_groups(pool, panel.dates[i], exclude_code=alt_code)[:pool_top]
+        if reason == "insufficient_data":
+            return Plan(sleeves=[], regime=reason, notes={"reason": "insufficient_data"}, rebalance=False)
         notes: dict[str, Any] = {
             "gate": gate,
             "pool": len(pool),
@@ -649,7 +741,10 @@ class EtfRotationDynamicPolicy(EtfRotationPolicy):
         if gate <= 0.0 or not pool:
             notes["reason"] = "gate_zero" if gate <= 0.0 else "no_candidate"
             sleeves: list[Sleeve] = []
-            if defensive_code and defensive_weight > 0:
+            if defensive_mode == "cash" and defensive_weight > 0:
+                notes["defensive"] = "cash"
+                notes["defensive_cash_weight"] = defensive_weight
+            elif defensive_code and defensive_weight > 0:
                 defense = self._static_sleeve(
                     panel, universe, i, defensive_code, weight=defensive_weight, name="defense"
                 )
@@ -680,7 +775,8 @@ class EtfRotationDynamicPolicy(EtfRotationPolicy):
         choice = self._choose_k(panel, i, pool, k_min, k_max, vol_target)
         k_star = max(1, int(choice["k"]))
         ranks = self._rank_map(panel, universe, i)
-        held = self._held_candidates(panel, i, positions, ranks)
+        held = self.selected_etf_groups(self._held_candidates(panel, i, positions, ranks),
+                                        panel.dates[i], exclude_code=alt_code)
         selected, info = self._apply_turnover_controls(
             held,
             pool,
@@ -693,6 +789,7 @@ class EtfRotationDynamicPolicy(EtfRotationPolicy):
             swap_gap,
             max_replace,
         )
+        selected = self.selected_etf_groups(selected, panel.dates[i], exclude_code=alt_code)
         candidates = [
             Candidate(code=h["code"], score=float(h["score"]), sigma=float(h["sigma"]), asset_type=ETF)
             for h in selected

@@ -1,0 +1,2 @@
+DROP INDEX ix_real_event_campaign_ticket;
+DROP TABLE investment_cash_allocation;

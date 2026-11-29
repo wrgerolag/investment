@@ -8,10 +8,12 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
+from contextlib import nullcontext
 from datetime import date
 from typing import Any
 
 from sqlalchemy import text
+from sqlalchemy.engine import Connection
 
 from app.ledger.csvio import LedgerEvent
 
@@ -23,11 +25,17 @@ Key = tuple[str, str]
 # ---------------------------------------------------------------------------
 
 
+def connection(engine, *, write: bool = False):
+    if isinstance(engine, Connection):
+        return nullcontext(engine)
+    return engine.begin() if write else engine.connect()
+
+
 def get_account(engine: Any, alias: str) -> dict[str, Any] | None:
-    with engine.connect() as conn:
+    with connection(engine) as conn:
         row = conn.execute(
             text(
-                "SELECT account_alias, broker, start_date, initial_cash, acct_fingerprint, note "
+                "SELECT account_alias, broker, start_date, initial_cash, acct_fingerprint, note, asset_scope "
                 "FROM real_account WHERE account_alias = :a"
             ),
             {"a": alias},
@@ -36,10 +44,10 @@ def get_account(engine: Any, alias: str) -> dict[str, Any] | None:
 
 
 def list_accounts(engine: Any) -> list[dict[str, Any]]:
-    with engine.connect() as conn:
+    with connection(engine) as conn:
         rows = conn.execute(
             text(
-                "SELECT a.account_alias, a.broker, a.start_date, a.initial_cash, "
+                "SELECT a.account_alias, a.broker, a.start_date, a.initial_cash, a.asset_scope, "
                 "       (SELECT count(*) FROM real_event e WHERE e.account_alias = a.account_alias) AS events, "
                 "       (SELECT max(trade_date) FROM real_day_lock l "
                 "         WHERE l.account_alias = a.account_alias AND l.status = 'reconciled') AS last_reconciled "
@@ -59,7 +67,7 @@ def create_account(
     acct_fingerprint: str | None = None,
     note: str | None = None,
 ) -> None:
-    with engine.begin() as conn:
+    with connection(engine, write=True) as conn:
         conn.execute(
             text(
                 "INSERT INTO real_account (account_alias, broker, start_date, initial_cash, "
@@ -69,7 +77,8 @@ def create_account(
                 "  start_date = EXCLUDED.start_date, "
                 "  initial_cash = EXCLUDED.initial_cash, "
                 "  acct_fingerprint = COALESCE(EXCLUDED.acct_fingerprint, real_account.acct_fingerprint), "
-                "  note = COALESCE(EXCLUDED.note, real_account.note)"
+                "  note = COALESCE(EXCLUDED.note, real_account.note) "
+                "WHERE real_account.asset_scope IS NULL"
             ),
             {"a": alias, "b": broker, "s": start_date, "c": initial_cash, "f": acct_fingerprint, "n": note},
         )
@@ -83,7 +92,7 @@ def create_account(
 def existing_event_ids(engine: Any, alias: str, event_ids: Sequence[str]) -> set[str]:
     if not event_ids:
         return set()
-    with engine.connect() as conn:
+    with connection(engine) as conn:
         rows = conn.execute(
             text(
                 "SELECT event_id FROM real_event WHERE account_alias = :a AND event_id = ANY(:ids)"
@@ -95,7 +104,7 @@ def existing_event_ids(engine: Any, alias: str, event_ids: Sequence[str]) -> set
 
 def load_events(engine: Any, alias: str, *, until: date | None = None) -> list[LedgerEvent]:
     sql = (
-        "SELECT event_id, event_date, kind, code, asset_type, shares, price, fee, amount, plan_id "
+        "SELECT event_id, event_date, kind, code, asset_type, shares, price, fee, amount, plan_id, broker_time, broker_sequence, opening_date "
         "FROM real_event WHERE account_alias = :a"
     )
     params: dict[str, Any] = {"a": alias}
@@ -103,7 +112,7 @@ def load_events(engine: Any, alias: str, *, until: date | None = None) -> list[L
         sql += " AND event_date <= :d"
         params["d"] = until
     sql += " ORDER BY event_date, id"
-    with engine.connect() as conn:
+    with connection(engine) as conn:
         rows = conn.execute(text(sql), params).mappings().all()
     return [
         LedgerEvent(
@@ -117,6 +126,8 @@ def load_events(engine: Any, alias: str, *, until: date | None = None) -> list[L
             fee=float(r["fee"] or 0),
             amount=float(r["amount"] or 0),
             plan_id=r["plan_id"],
+            broker_time=r["broker_time"], broker_sequence=r["broker_sequence"],
+            opening_date=r["opening_date"],
         )
         for r in rows
     ]
@@ -132,32 +143,33 @@ def insert_events(engine: Any, alias: str, events: Iterable[LedgerEvent]) -> int
             "k": e.kind,
             "c": e.code,
             "at": e.asset_type,
-            "sh": e.shares if e.kind in ("buy", "sell", "adjust") else None,
+            "sh": e.shares if e.kind in ("buy", "sell", "adjust", "opening_position") else None,
             "p": e.price if e.kind in ("buy", "sell") else None,
             "f": e.fee,
             "am": e.amount if e.kind not in ("buy", "sell", "adjust") else None,
             "pid": e.plan_id,
+            "bt": e.broker_time, "bs": e.broker_sequence, "opened": e.opening_date,
         }
         for e in events
     ]
     if not payload:
         return 0
-    with engine.begin() as conn:
+    with connection(engine, write=True) as conn:
         result = conn.execute(
             text(
                 "INSERT INTO real_event (account_alias, event_id, event_date, kind, code, "
-                "asset_type, shares, price, fee, amount, plan_id) VALUES "
-                "(:a, :eid, :d, :k, :c, :at, :sh, :p, :f, :am, :pid) "
+                "asset_type, shares, price, fee, amount, plan_id, broker_time, broker_sequence, opening_date) VALUES "
+                "(:a, :eid, :d, :k, :c, :at, :sh, :p, :f, :am, :pid, :bt, :bs, :opened) "
                 "ON CONFLICT (account_alias, event_id) DO NOTHING"
             ),
             payload,
         )
-        return int(result.rowcount or 0)
+        return len(payload) if result.rowcount < 0 else result.rowcount
 
 
 def delete_event(engine: Any, alias: str, event_id: str) -> int:
     """冲销：只在当日尚未日终锁定时允许（锁定后只能靠更正事件）。"""
-    with engine.begin() as conn:
+    with connection(engine, write=True) as conn:
         result = conn.execute(
             text("DELETE FROM real_event WHERE account_alias = :a AND event_id = :e"),
             {"a": alias, "e": event_id},
@@ -182,7 +194,7 @@ def load_prices(
         return {}
     codes = sorted({k[0] for k in pairs})
     types = sorted({k[1] for k in pairs})
-    with engine.connect() as conn:
+    with connection(engine) as conn:
         rows = conn.execute(
             text(
                 "SELECT trade_date, code, asset_type, close FROM daily_bars "
@@ -193,14 +205,14 @@ def load_prices(
         ).all()
     out: dict[tuple[date, str, str], float] = {}
     for trade_date, code, asset_type, close in rows:
-        if close is None:
+        if close is None or not close.is_finite() or close <= 0:
             continue
         out[(trade_date, code, asset_type)] = float(close)
     return out
 
 
 def trading_days(engine: Any, start: date, end: date) -> list[date]:
-    with engine.connect() as conn:
+    with connection(engine) as conn:
         rows = conn.execute(
             text(
                 "SELECT trade_date FROM trade_calendar "
@@ -230,7 +242,7 @@ def upsert_snapshot(
     note: str | None = None,
     positions: Sequence[dict[str, Any]] = (),
 ) -> None:
-    with engine.begin() as conn:
+    with connection(engine, write=True) as conn:
         conn.execute(
             text(
                 "INSERT INTO real_snapshot (account_alias, trade_date, cash, market_value, "
@@ -275,13 +287,16 @@ def upsert_snapshot(
             )
 
 
-def load_snapshots(engine: Any, alias: str, start: date, end: date) -> list[dict[str, Any]]:
-    with engine.connect() as conn:
+def load_snapshots(engine: Any, alias: str, start: date, end: date, *, reconciled_only: bool = False) -> list[dict[str, Any]]:
+    verified = (" AND source = 'statement' AND EXISTS (SELECT 1 FROM real_day_lock d"
+                " WHERE d.account_alias = real_snapshot.account_alias AND d.trade_date = real_snapshot.trade_date"
+                " AND d.status = 'reconciled')") if reconciled_only else ""
+    with connection(engine) as conn:
         rows = conn.execute(
             text(
                 "SELECT trade_date, cash, market_value, total_equity, position_count, status "
-                "FROM real_snapshot WHERE account_alias = :a AND trade_date BETWEEN :s AND :e "
-                "ORDER BY trade_date"
+                "FROM real_snapshot WHERE account_alias = :a AND trade_date BETWEEN :s AND :e"
+                + verified + " ORDER BY trade_date"
             ),
             {"a": alias, "s": start, "e": end},
         ).mappings().all()
@@ -300,7 +315,7 @@ def save_day_lock(
     status: str,
     note: str | None = None,
 ) -> None:
-    with engine.begin() as conn:
+    with connection(engine, write=True) as conn:
         conn.execute(
             text(
                 "INSERT INTO real_day_lock (account_alias, trade_date, broker_cash, "
@@ -333,13 +348,13 @@ def load_day_locks(engine: Any, alias: str, start: date | None = None, end: date
         sql += " AND trade_date <= :e"
         params["e"] = end
     sql += " ORDER BY trade_date"
-    with engine.connect() as conn:
+    with connection(engine) as conn:
         rows = conn.execute(text(sql), params).mappings().all()
     return [dict(r) for r in rows]
 
 
 def is_locked(engine: Any, alias: str, trade_date: date) -> bool:
-    with engine.connect() as conn:
+    with connection(engine) as conn:
         row = conn.execute(
             text(
                 "SELECT 1 FROM real_day_lock WHERE account_alias = :a AND trade_date = :d "

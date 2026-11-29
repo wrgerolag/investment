@@ -4,8 +4,7 @@
 所有写入都用 `models.CONFLICT_KEYS` 里的真实唯一键做 `ON CONFLICT`，
 键写错会直接报 42P10，不会静默失败。
 
-注意：不要用 `CREATE TEMP TABLE ... ON COMMIT DROP` 配 autocommit——
-每条语句自带提交，临时表会在建完的瞬间被删掉。这里用显式建表 + 显式 DROP。
+导入全包使用一个事务，任一分片失败时回滚本次导入。
 
 用法：
     py -3.12 scripts/load_data_package.py --from data/exports/afc_pkg_20261128
@@ -18,14 +17,16 @@ import argparse
 import gzip
 import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import psycopg  # noqa: E402
+
 from app.config import load_settings  # noqa: E402
-from app.db import get_engine  # noqa: E402
 from app.models import CONFLICT_KEYS  # noqa: E402
 
 CHUNK = 1 << 20
@@ -48,10 +49,6 @@ CREATE TEMP TABLE {name} (
 """
 
 
-def _raw(settings) -> Any:  # noqa: ANN001
-    return get_engine(settings).raw_connection().driver_connection
-
-
 def _md5(path: Path) -> str:
     h = hashlib.md5()
     with path.open("rb") as fh:
@@ -70,7 +67,6 @@ def _load_gz(conn: Any, path: Path, copy_sql: str) -> None:  # noqa: ANN401
 
 def _stage(conn: Any, ddl: str, path: Path, copy_sql: str, name: str) -> None:  # noqa: ANN401
     with conn.cursor() as cur:
-        cur.execute(f"DROP TABLE IF EXISTS {name}")
         cur.execute(ddl.format(name=name))
     _load_gz(conn, path, copy_sql)
 
@@ -86,9 +82,17 @@ def _upsert(conn: Any, table: str, cols: str, select_sql: str, conflict: list[st
 
 def load(root: Path, *, verify: bool) -> dict[str, int]:
     manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
-    conn = _raw(load_settings())
-    conn.autocommit = True
-
+    required = {"calendar.csv.gz", "instruments.csv.gz", "etf_daily/etf.csv.gz",
+                "index_daily/index.csv.gz", "factors/adj_step_etf.csv.gz"}
+    files = manifest["files"]
+    paths = [item["path"] for item in files]
+    stocks = [path for path in paths if re.fullmatch(r"stock_daily/stock_(?:[0-9]{4}|all)\.csv\.gz", path)]
+    expected = required.union(stocks)
+    if stocks:
+        expected.add("factors/adj_step_stock.csv.gz")
+    if (manifest.get("schema_version") != 1 or len(set(paths)) != len(paths)
+            or set(paths) != expected or ("stock_daily/stock_all.csv.gz" in stocks and len(stocks) > 1)):
+        raise ValueError("行情包清单的版本、分片或必需文件有误")
     if verify:
         bad = [
             item["path"]
@@ -100,6 +104,11 @@ def load(root: Path, *, verify: bool) -> dict[str, int]:
         if bad:
             raise RuntimeError(f"校验失败：{bad}")
 
+    with psycopg.connect(load_settings().database.psycopg_dsn()) as conn:
+        return _load_files(conn, root, manifest)
+
+
+def _load_files(conn: Any, root: Path, manifest: dict) -> dict[str, int]:
     done: dict[str, int] = {}
     bar_files = [
         i for i in manifest["files"]

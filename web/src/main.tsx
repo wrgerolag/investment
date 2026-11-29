@@ -7,6 +7,7 @@ import { ToastProvider } from "./components/Toast";
 import { installSnapshotApi, SNAPSHOT_MODE } from "./lib/snapshot";
 import "./styles/global.css";
 import "./styles/evidence.css";
+import "./styles/workspace.css";
 
 // 快照模式下把 /api/* 只读请求接到构建时导出的静态数据（非快照模式是空操作）
 installSnapshotApi();

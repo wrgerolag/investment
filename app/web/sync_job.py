@@ -24,10 +24,9 @@
 点击时若补深正在运行，**直接拒绝**并说明原因（`deepen_jobs.is_running()`
 只查内存里的线程，不碰数据库，成本为零）。
 
-状态不落盘
+状态与重试
 ==========
-同步是分钟级任务，进程重启时它也跟着结束；数据本身幂等，下次同步自然续上。
-"同步到哪一天"的真相在 `daily_bars` 里（横幅读的就是它），不需要第二个真相来源。
+进度保存在内存，尝试及目标交易日另有持久记录。数据本身幂等，重试从已落库行情继续。
 """
 
 from __future__ import annotations
@@ -35,7 +34,7 @@ from __future__ import annotations
 import threading
 import time
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 from loguru import logger
@@ -203,6 +202,33 @@ class SyncJobManager:
             logger.info(f"[Web 同步] {index}/{total} {code}")
 
     def _run(self, settings: AppSettings, scope: str = "market") -> None:
+        from app.data.freshness import expected_trade_date
+        from app.web import operation_log
+
+        try:
+            target_hint = expected_trade_date(settings)
+        except Exception:
+            target_hint = None
+        job_id = operation_log.begin(settings, "market_sync", first=target_hint, last=target_hint)
+        try:
+            self._sync(settings, scope)
+        except Exception as exc:
+            self._state.error = str(exc)
+            self._state.message = "同步失败，可重新运行并从已落库的行情继续。"
+            logger.warning("行情同步失败 {}", type(exc).__name__)
+        finally:
+            result = self._state.summary
+            target_raw = result.get("target_date")
+            target = date.fromisoformat(target_raw) if target_raw else None
+            stopped = result.get("stopped", False)
+            failed = result.get("failed", 0)
+            state = "failed" if self._state.error or failed else "stopped" if stopped else "done"
+            reason = self._state.error or (f"{failed} 个标的同步失败" if failed else self._state.message if stopped else None)
+            operation_log.finish(settings, job_id, state, reason, first=target, last=target)
+            self._state.running = False
+            self._state.finished_at = _now()
+
+    def _sync(self, settings: AppSettings, scope: str) -> None:
         from app.data.sync import sync_watchlist
 
         started = time.monotonic()
@@ -228,10 +254,6 @@ class SyncJobManager:
             self._state.error = f"{type(exc).__name__}: {exc}"
             self._state.message = "同步失败，详见错误信息（网络或数据源问题，重试即可）。"
             return
-        finally:
-            self._state.running = False
-            self._state.finished_at = _now()
-
         results = list(report.results)
         ok = [r for r in results if r.status == "ok"]
         up_to_date = [r for r in results if r.status == "up_to_date"]
@@ -262,6 +284,9 @@ class SyncJobManager:
                 f"（目标日 {target or '未知'}，共 {seconds:.0f} 秒）。"
             )
         logger.info(f"[Web 同步] {base}")
+        if report.stopped:
+            self._state.message = base
+            return
 
         # ---- 消息面抓取 ----
         #

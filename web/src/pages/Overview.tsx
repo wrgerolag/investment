@@ -1,8 +1,10 @@
+import { DailyCards } from "../components/ClosingReport";
+import { DailyReadiness } from "../components/DailyReadiness";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { api, type Plan } from "../lib/api";
 import { useFreshness } from "../hooks/useFreshness";
-import { FreshnessBanner } from "../components/FreshnessBanner";
+import { WorkspaceIcon } from "../components/WorkspaceIcon";
 import { KpiCard } from "../components/KpiCard";
 import { Badge } from "../components/Badge";
 import { TrendChart } from "../components/TrendChart";
@@ -121,7 +123,6 @@ function SuggestionRow({ s }: { s: TradeSuggestion }) {
 
 export function Overview() {
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
   const freshness = useFreshness();
 
   const positionsQuery = useQuery({ queryKey: ["positions"], queryFn: api.positions });
@@ -216,29 +217,21 @@ export function Overview() {
     void queryClient.invalidateQueries({ queryKey: ["param-consistency"] });
     void queryClient.invalidateQueries({ queryKey: ["calendar-today"] });
     void queryClient.invalidateQueries({ queryKey: ["validation"] });
+    void queryClient.invalidateQueries({ queryKey: ["daily-readiness"] });
+    void queryClient.invalidateQueries({ queryKey: ["closing-report"] });
   };
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">总览</h1>
-          <p className="page-desc">
-            今日判断与行动入口 · 数据截至 {fmtDate(freshness.data?.latest_trade_date ?? null)}
-          </p>
-        </div>
-        <div className="page-actions">
-          <button type="button" className="btn secondary" onClick={refreshAll} disabled={refreshing}>
-            {refreshing ? <span className="spinner" aria-hidden="true" /> : null}
-            重新读取
-          </button>
-          <Link className="btn ghost" to="/positions?trade=1">
-            录入成交
-          </Link>
-        </div>
-      </div>
+      <header className="page-head overview-heading">
+        <h1 className="page-title">总览</h1>
+        <button type="button" className="btn secondary" onClick={refreshAll} disabled={refreshing}>
+          {refreshing && <span className="spinner" aria-hidden="true" />}
+          重新读取
+        </button>
+      </header>
 
-      <FreshnessBanner freshness={freshness.data} onRefresh={refreshAll} refreshing={refreshing} />
+      <DailyCards />
 
       {paramGuard && paramIssues && (
         <div
@@ -271,19 +264,33 @@ export function Overview() {
             </svg>
           </span>
           <span className="banner-text">
-            组合已触发回撤硬止损保护（自高点回撤 {pDD != null ? `${(pDD * 100).toFixed(1)}%` : "—"}，硬止损线 −15%）：权益仓位已压到防御档，建议只减仓、不加仓、不新开仓。
+            工作台组合建议触发回撤保护（估算回撤 {pDD != null ? `${(pDD * 100).toFixed(1)}%` : "—"}）。该建议适用于下方组合调整，真实 ETF 计划请在对应账户核对。
           </span>
         </div>
       )}
 
-      <div className="hint-line" style={{ marginTop: 10 }}>
-        三类数据分开更新：行情同步在本页横幅「立即刷新」；基金 / ETF 自选池过期请去「设置 → 同步」刷新；
-        当日消息面在「消息面」页抓取。
-      </div>
+      <section className="overview-summary" aria-label="工作台持仓和市场温度">
+        <div className="overview-holdings">
+          <div className="summary-label"><WorkspaceIcon name="holdings" size={18} /> 工作台持仓市值</div>
+          <strong className="summary-value">{positionsQuery.isSuccess ? fmtMoney(totalValue) : "—"}</strong>
+          <span>{positionsQuery.isError ? "持仓读取失败" : positionsQuery.isLoading ? "正在读取持仓"
+            : `${positions.length} 个标的 · 不含现金${costValued ? ` · ${costValued} 只按成本估值` : ""}`}</span>
+          <Link to="/positions" className="feature-link">持仓与成交 <WorkspaceIcon name="arrow" size={15} /></Link>
+        </div>
+        <div className="overview-score">
+          <div className="summary-label"><WorkspaceIcon name="score" size={18} /> 市场温度</div>
+          <div className="score-summary">
+            <strong className="summary-value">{latestScore?.total_score?.toFixed(0) ?? "—"}</strong>
+            {latestScore?.total_score != null && <span className="score-scale">/ 100</span>}
+          </div>
+          <span>{latestScore?.position_advice ?? "尚无评分"}{latestScore && ` · ${fmtDate(latestScore.trade_date)}`}</span>
+          <Link to="/score" className="feature-link">市场温度详情 <WorkspaceIcon name="arrow" size={15} /></Link>
+        </div>
+      </section>
 
       {/* KPI 行：加载中显示骨架，不把 0 伪装成 ¥0.00 / 0 个标的；失败给行内错误 + 重试。 */}
       {positionsQuery.isLoading ? (
-        <KpiSkeleton count={4} />
+        <KpiSkeleton count={3} />
       ) : positionsQuery.isError ? (
         <div className="card">
           <InlineError
@@ -293,22 +300,13 @@ export function Overview() {
           />
         </div>
       ) : (
-        <div className="kpi-row">
-          <KpiCard
-            label="持仓市值"
-            value={fmtMoney(totalValue)}
-            sub={
-              costValued > 0
-                ? `${positions.length} 个标的 · ${costValued} 只按成本价估`
-                : `${positions.length} 个标的 · 不含现金`
-            }
-          />
+        <div className="kpi-row overview-metrics">
           <KpiCard
             label="浮动盈亏 · 市值 − 成本"
             value={priced.length === 0 ? "—" : <Delta value={totalProfit} kind="money" />}
             sub={
-              priced.length === 0
-                ? `${costValued} 只全部缺行情，盈亏未知`
+              positions.length === 0 ? "暂无持仓" : priced.length === 0
+                ? `${costValued} 只缺行情，盈亏未知`
                 : costValued > 0
                   ? `${fmtDelta(profitPct)} · 仅 ${priced.length} 只有行情`
                   : fmtDelta(profitPct)
@@ -321,17 +319,38 @@ export function Overview() {
             sub={costValued > 0 ? `含买入手续费 · 全部 ${positions.length} 只` : "含买入手续费"}
           />
           <KpiCard
-            label="市场温度 · 五因子加权"
-            value={latestScore?.total_score != null ? `${latestScore.total_score.toFixed(1)} / 100` : "— / 100"}
-            sub={
-              latestScore
-                ? `${latestScore.position_advice ?? "—"} · ${fmtDate(latestScore.trade_date)}`
-                : "尚未生成评分"
-            }
-            subTone="warn"
+            label="最新交易计划"
+            value={plansQuery.isError ? "—" : plans.length}
+            sub={plansQuery.isError ? "计划读取失败" : planDate ? fmtDate(planDate) : "尚未生成计划"}
           />
         </div>
       )}
+
+      <div className="overview-analysis">
+          <section className="card">
+            <div className="card-head">
+              <div>
+                <h2 className="card-title">市场温度趋势 · 近 60 个交易日</h2>
+                <div className="card-sub">
+                  均衡区间 {defend}–{attack} · 进攻 &gt;{attack} · 防守 &lt;{defend}
+                </div>
+              </div>
+              <Link className="btn ghost sm" to="/score">
+                温度详情
+              </Link>
+            </div>
+            <div className="card-body">
+              {scoreQuery.isLoading ? (
+                <div className="skeleton" style={{ height: 200 }} />
+              ) : scoreQuery.isError ? (
+                <ErrorState message={(scoreQuery.error as Error).message} onRetry={() => void scoreQuery.refetch()} />
+              ) : (
+                <TrendChart points={recentScores} thresholds={{ attack, defend }} />
+              )}
+            </div>
+          </section>
+        <DailyReadiness />
+      </div>
 
       <div className="kpi-row risk">
         <KpiCard
@@ -502,29 +521,6 @@ export function Overview() {
           <section className="card">
             <div className="card-head">
               <div>
-                <h2 className="card-title">市场温度趋势 · 近 60 个交易日</h2>
-                <div className="card-sub">
-                  均衡区间 {defend}–{attack} · 进攻 &gt;{attack} · 防守 &lt;{defend}
-                </div>
-              </div>
-              <Link className="btn ghost sm" to="/score">
-                温度详情
-              </Link>
-            </div>
-            <div className="card-body">
-              {scoreQuery.isLoading ? (
-                <div className="skeleton" style={{ height: 200 }} />
-              ) : scoreQuery.isError ? (
-                <ErrorState message={(scoreQuery.error as Error).message} onRetry={() => void scoreQuery.refetch()} />
-              ) : (
-                <TrendChart points={recentScores} thresholds={{ attack, defend }} />
-              )}
-            </div>
-          </section>
-
-          <section className="card">
-            <div className="card-head">
-              <div>
                 <h2 className="card-title">最新交易计划</h2>
                 <div className="card-sub">
                   {planDate ? `计划日 ${planDate} · 共 ${plans.length} 条` : "尚未生成"}
@@ -678,25 +674,7 @@ export function Overview() {
             </div>
           </section>
 
-          <section className="card">
-            <div className="card-head">
-              <h2 className="card-title">快捷操作</h2>
-            </div>
-            <div className="card-body stack">
-              <button type="button" className="btn secondary" style={{ width: "100%" }} onClick={() => navigate("/positions?trade=1")}>
-                录入一笔成交
-              </button>
-              <Link className="btn secondary" style={{ width: "100%" }} to="/plan">
-                查看交易计划
-              </Link>
-              <button type="button" className="btn ghost" style={{ width: "100%" }} onClick={refreshAll} disabled={refreshing}>
-                重新读取全部数据
-              </button>
-              <div className="hint-line" style={{ marginTop: 2 }}>
-                程序只生成建议、不自动下单；所有买卖由你在券商 / 基金平台自行执行。
-              </div>
-            </div>
-          </section>
+
         </div>
       </div>
     </>

@@ -443,7 +443,7 @@ def api_delete_trade(request: Request, trade_id: int) -> JSONResponse:
 # ---------------------------------------------------------------------------
 
 _PLAN_COLUMNS = """
-    id, plan_date, kind, code, name, asset_type, action,
+    id, plan_date, kind, ledger_alias, code, name, asset_type, action,
     last_price, entry_trigger, entry_limit, stop_price, stop_basis,
     trailing_note, entry_style, holding_mode, take_profit_json,
     shares, amount, weight, risk_amount, atr, atr_pct, risk_reward,
@@ -550,7 +550,7 @@ def plan_item(row: dict[str, Any]) -> dict[str, Any]:
 
 
 @router.get("/plans")
-def api_plans(request: Request, kind: str = "", days: int = 0) -> JSONResponse:
+def api_plans(request: Request, kind: str = "", days: int = 0, alias: str | None = None) -> JSONResponse:
     """交易计划列表。
 
     Args:
@@ -558,8 +558,8 @@ def api_plans(request: Request, kind: str = "", days: int = 0) -> JSONResponse:
         days: 相对**最新计划日**回溯的自然日数。0（默认）= 只看最新一版计划。
     """
     kind = (kind or "").strip().lower()
-    if kind and kind not in ("stock", "fund", "etf"):
-        return fail(400, "bad_request", "kind 只能是 stock / fund / etf", details={"kind": kind})
+    if kind and kind not in ("stock", "fund", "etf", "etf_real"):
+        return fail(400, "bad_request", "kind 只能是 stock / fund / etf / etf_real", details={"kind": kind})
     if days < 0 or days > 365:
         return fail(400, "bad_request", "days 必须在 0..365 之间", details={"days": days})
 
@@ -568,6 +568,9 @@ def api_plans(request: Request, kind: str = "", days: int = 0) -> JSONResponse:
     params: dict[str, Any] = {"days": days, "limit": MAX_PLAN_ROWS}
     if kind:
         params["kind"] = kind
+    if alias is not None:
+        params["alias"] = alias
+        clause += " AND ledger_alias = :alias"
 
     try:
         frame = read_df(
@@ -575,7 +578,7 @@ def api_plans(request: Request, kind: str = "", days: int = 0) -> JSONResponse:
                 f"""
                 SELECT {_PLAN_COLUMNS}
                 FROM trade_plan
-                WHERE plan_date >= (SELECT max(plan_date) FROM trade_plan) - :days
+                WHERE plan_date >= (SELECT max(plan_date) FROM trade_plan WHERE 1=1 {clause}) - :days
                   {clause}
                 ORDER BY plan_date DESC, kind, code
                 LIMIT :limit

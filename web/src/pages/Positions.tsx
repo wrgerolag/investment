@@ -135,9 +135,22 @@ export function Positions() {
     queryFn: () => api.plans({ days: 10 }),
     staleTime: 60_000,
   });
-  const pendingPlans = (plansQuery.data ?? []).filter(
-    (item) => item.status === "pending" && (item.action === "buy" || item.action === "add"),
+  const realPlans = useQuery({ queryKey: ["plans", "etf_real", 10],
+    queryFn: () => api.plans({ kind: "etf_real", days: 10, alias: "" }), staleTime: 60_000 });
+  const linkedId = searchParams.get("plan_id");
+  const pendingPlans = [...new Map([...(plansQuery.data ?? []), ...(realPlans.data ?? [])]
+    .map((item) => [item.id, item])).values()].filter(
+    (item) => item.status === "pending" && !item.blocked && ["buy", "add", "sell", "reduce", "exit"].includes(item.action),
   );
+  const linkedPlan = pendingPlans.find((item) => String(item.id) === linkedId);
+  useEffect(() => {
+    if (!linkedPlan) return;
+    setForm((previous) => ({ ...previous, code: linkedPlan.code, plan_id: String(linkedPlan.id),
+      side: ["buy", "add"].includes(linkedPlan.action) ? "buy" : "sell",
+      asset_type: linkedPlan.asset_type === "etf" ? "etf" : "stock",
+      suggested_price: String(linkedPlan.entry_limit ?? linkedPlan.entry_trigger ?? ""),
+    }));
+  }, [linkedPlan?.id]); // Plan preselection follows the URL when opening the form.
   const matchingPlans = form.code.trim()
     ? pendingPlans.filter((item) => item.code === form.code.trim())
     : [];
@@ -456,7 +469,7 @@ export function Positions() {
       <div className="page-head">
         <div>
           <h1 className="page-title">持仓</h1>
-          <p className="page-desc">组合明细与盈亏 · 只记录、不下单，所有买卖由你自行执行</p>
+          <p className="page-desc">核对持仓市值、目标权重与实际成交流水。</p>
         </div>
         <div className="page-actions">
           <button
@@ -899,6 +912,7 @@ export function Positions() {
                   setForm({
                     ...form,
                     plan_id: id,
+                    side: picked ? (["buy", "add"].includes(picked.action) ? "buy" : "sell") : form.side,
                     suggested_price: suggested,
                     price: form.price || suggested,
                   });
@@ -907,7 +921,7 @@ export function Positions() {
                 <option value="">不关联（手工成交）</option>
                 {matchingPlans.map((item) => (
                   <option key={item.id} value={item.id}>
-                    #{item.id} {item.plan_date} · {item.action === "add" ? "加仓" : "买入"} · 触发{" "}
+                    #{item.id} {item.plan_date} · {["buy", "add"].includes(item.action) ? "买入" : "卖出"} · 触发{" "}
                     {item.entry_trigger ?? "—"} / 委托 {item.entry_limit ?? "—"}
                   </option>
                 ))}

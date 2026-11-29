@@ -23,12 +23,14 @@ dependencies = [
     "loguru>=0.7",
     "APScheduler>=3.10",
     "typer>=0.12",
+    "scipy>=1.12",
+    "ruamel.yaml>=0.18",
 ]
 
 [project.optional-dependencies]
 # 数据源：按需安装，缺哪个就自动降级跳过哪个
 sources = [
-    "akshare>=1.14",
+    "akshare==1.20.43",
     "efinance>=0.5",
     "baostock>=0.8.9",
     "yfinance>=0.2.40",
@@ -42,6 +44,8 @@ dev = [
     "pytest>=8.2",
     "pytest-cov>=5.0",
     "ruff>=0.6",
+    "httpx>=0.27",
+    "httpx2>=2.16",
 ]
 
 [project.scripts]

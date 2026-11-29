@@ -1,6 +1,6 @@
 import type React from "react";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useFreshness } from "../hooks/useFreshness";
 import { useServerEvents } from "../hooks/useServerEvents";
@@ -11,12 +11,16 @@ import type { TrackingItem } from "../types/pages";
 import { useToast } from "./Toast";
 import { Modal } from "./Modal";
 import { FreshnessProvider } from "./FreshnessBanner";
+import { WorkspaceIcon, type WorkspaceIconName } from "./WorkspaceIcon";
 
 interface NavItem {
   to: string;
+  entry?: string;
   label: string;
-  p0?: boolean;
+  icon: WorkspaceIconName;
 }
+
+const accountEntry = SNAPSHOT_MODE ? "/account" : "/account?asset=etf";
 
 /** 后端 urgency 优先；旧数据缺字段时按动作兜底。 */
 function isUrgentAdvice(item: TrackingItem): boolean {
@@ -36,43 +40,34 @@ function PageFallback() {
 }
 
 const NAV: Array<{ group: string; items: NavItem[] }> = [
-  { group: "今日", items: [{ to: "/", label: "总览", p0: true }] },
-  { group: "组合", items: [{ to: "/positions", label: "持仓", p0: true }, { to: "/plan", label: "交易计划" }] },
-  {
-    group: "市场",
-    items: [
-      { to: "/market", label: "行情" },
-      { to: "/signals", label: "信号" },
-      { to: "/score", label: "市场温度" },
-      { to: "/news", label: "消息面" },
-    ],
-  },
-  {
-    group: "策略",
-    items: [
-      // 选股 / 选 ETF = 全市场筛选；股票池 = 自己的自选，两者不能混称。
-      // 2026-11-23 ETF-only：场外基金撤出，选基页已改为「选 ETF」，基金池页删除。
-      { to: "/pick/stocks", label: "选股" },
-      { to: "/pick/funds", label: "选 ETF" },
-      { to: "/stocks", label: "股票池" },
-      { to: "/backtest", label: "回测" },
-      { to: "/sim", label: "模拟仓" },
-    ],
-  },
-  {
-    group: "系统",
-    items: [
-      { to: "/ops", label: "运维" },
-      { to: "/console", label: "操作台" },
-      { to: "/reports", label: "报告" },
-      { to: "/settings", label: "设置" },
-    ],
-  },
+  { group: "每日工作", items: [
+    { to: "/", label: "总览", icon: "overview" },
+    { to: "/reports", label: SNAPSHOT_MODE ? "报告归档" : "收盘日报", icon: "reports" },
+    { to: "/account", entry: accountEntry, label: "真实账本", icon: "account" },
+    { to: "/positions", label: "持仓", icon: "holdings" },
+    { to: "/plan", label: "交易计划", icon: "plan" },
+  ] },
+  { group: "市场观察", items: [
+    { to: "/market", label: "行情", icon: "market" },
+    { to: "/score", label: "市场温度", icon: "score" },
+    { to: "/signals", label: "信号", icon: "signals" },
+    { to: "/news", label: "消息面", icon: "news" },
+  ] },
+  { group: "策略研究", items: [
+    { to: "/pick/stocks", label: "选股", icon: "filter" },
+    { to: "/pick/funds", label: "选 ETF", icon: "etf" },
+    { to: "/stocks", label: "股票池", icon: "watch" },
+    { to: "/backtest", label: "回测", icon: "backtest" },
+    { to: "/sim", label: "模拟仓", icon: "sim" },
+  ] },
+  { group: "系统", items: [
+    { to: "/ops", label: "运维", icon: "ops" },
+    { to: "/console", label: "操作台", icon: "console" },
+    { to: "/settings", label: "设置", icon: "settings" },
+  ] },
 ];
 
-const TITLES: Record<string, string> = Object.fromEntries(
-  NAV.flatMap((group) => group.items.map((item) => [item.to, item.label])),
-);
+const PAGES = NAV.flatMap(({ group, items }) => items.map((item) => ({ ...item, group })));
 
 const CHIP_TEXT = (level: string, latest: string | null) => {
   if (level === "unknown") return "数据状态未知";
@@ -137,16 +132,17 @@ export function AppShell() {
   const [paletteQuery, setPaletteQuery] = useState("");
   const [paletteActive, setPaletteActive] = useState(0);
   const paletteInputRef = useRef<HTMLInputElement>(null);
+  const contentRef = useRef<HTMLElement>(null);
 
   const paletteItems = useMemo(() => {
     const q = paletteQuery.trim().toLowerCase();
-    const all = NAV.flatMap((g) => g.items.map((it) => ({ to: it.to, label: it.label, group: g.group })));
-    if (!q) return all;
-    return all.filter((it) => it.label.toLowerCase().includes(q) || it.to.toLowerCase().includes(q));
+    if (!q) return PAGES;
+    return PAGES.filter((it) => it.label.toLowerCase().includes(q) || it.to.toLowerCase().includes(q));
   }, [paletteQuery]);
 
   useEffect(() => {
     setDrawerOpen(false);
+    contentRef.current?.scrollTo({ top: 0 });
   }, [location.pathname]);
 
   useEffect(() => {
@@ -154,13 +150,14 @@ export function AppShell() {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
         setPaletteOpen((open) => !open);
-      } else if (event.key === "Escape" && paletteOpen) {
+      } else if (event.key === "Escape") {
         setPaletteOpen(false);
+        setDrawerOpen(false);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [paletteOpen]);
+  }, []);
 
   useEffect(() => {
     if (paletteOpen) {
@@ -177,7 +174,7 @@ export function AppShell() {
 
   const goPalette = (to: string) => {
     setPaletteOpen(false);
-    if (to !== location.pathname) navigate(to);
+    if (to !== location.pathname + location.search) navigate(to);
   };
 
   const onPaletteKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
@@ -190,11 +187,13 @@ export function AppShell() {
     } else if (event.key === "Enter") {
       event.preventDefault();
       const item = paletteItems[paletteActive];
-      if (item) goPalette(item.to);
+      if (item) goPalette(item.entry ?? item.to);
     }
   };
 
-  const title = TITLES[location.pathname] ?? (location.pathname.startsWith("/sim/") ? "模拟仓" : "投研驾驶舱");
+  const currentPage = PAGES.find(({ to }) => to === location.pathname)
+    ?? PAGES.find(({ to }) => to !== "/" && location.pathname.startsWith(to + "/"));
+  const pageKey = currentPage?.icon ?? "missing";
   const level = freshness?.level ?? "unknown";
   const chipClass = level === "ok" ? "ok" : level === "warn" ? "warn" : level === "stale" ? "stale" : "unknown";
 
@@ -246,11 +245,11 @@ export function AppShell() {
       {drawerOpen && (
         <div className="sidebar-backdrop" aria-hidden="true" onClick={() => setDrawerOpen(false)} />
       )}
-      <aside className={`sidebar${drawerOpen ? " open" : ""}`} aria-label="主导航">
-        <div className="sidebar-head">
-          <div className="logo-mark" aria-hidden="true" />
-          <div className="product-name">投研驾驶舱</div>
-        </div>
+      <aside id="workspace-nav" className={`sidebar${drawerOpen ? " open" : ""}`} aria-label="主导航">
+        <Link to="/" className="sidebar-head" onClick={() => setDrawerOpen(false)}>
+          <span className="logo-mark"><WorkspaceIcon name="logo" size={21} /></span>
+          <span className="product-name">投研工作台</span>
+        </Link>
         <nav className="nav">
           {NAV.map((group) => (
             <div key={group.group}>
@@ -260,55 +259,25 @@ export function AppShell() {
               {group.items.map((item) => (
                 <NavLink
                   key={item.to}
-                  to={item.to}
+                  to={item.entry ?? item.to}
                   end={item.to === "/"}
                   className={({ isActive }) => `nav-item${isActive ? " active" : ""}`}
                   title={item.label}
+                  aria-label={item.label}
+                  onClick={() => setDrawerOpen(false)}
                 >
-                  <span className="nav-label">
-                    {item.label}
-                    {item.to === "/plan" && urgentCount > 0 ? (
-                      <span
-                        style={{
-                          marginLeft: 6,
-                          display: "inline-flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          minWidth: 18,
-                          height: 18,
-                          padding: "0 5px",
-                          borderRadius: 9,
-                          fontSize: 11,
-                          fontWeight: 700,
-                          background: "var(--danger-text)",
-                          color: "var(--bg-surface)",
-                          lineHeight: 1,
-                          verticalAlign: "middle",
-                        }}
-                        title={`${urgentCount} 项持仓跟踪需关注（卖出 / 减仓）`}
-                      >
-                        {urgentCount}
-                      </span>
-                    ) : null}
-                  </span>
-                  <span className="nav-initial" aria-hidden="true">
-                    {item.label.slice(0, 1)}
-                  </span>
+                  <WorkspaceIcon className="nav-icon" name={item.icon} />
+                  <span className="nav-label">{item.label}</span>
+                  {item.to === "/plan" && urgentCount > 0 &&
+                    <span className="nav-count" aria-label={`${urgentCount} 项需关注`}>{urgentCount}</span>}
                 </NavLink>
               ))}
             </div>
           ))}
         </nav>
         <div className="sidebar-foot">
-          <div className="row">
-            <span>数据截至</span>
-            <strong style={{ color: "var(--text-secondary)", fontWeight: 500 }}>
-              {freshness?.latest_trade_date ? fmtDate(freshness.latest_trade_date) : "—"}
-            </strong>
-          </div>
-          <div className="row" style={{ marginTop: 4 }}>
-            <span>{SNAPSHOT_MODE ? "v0.1 · 只读快照" : "v0.1 · 本地"}</span>
-          </div>
+          <span className="workspace-mode-dot" aria-hidden="true" />
+          {SNAPSHOT_MODE ? "只读快照" : "本地工作区"}
         </div>
       </aside>
 
@@ -318,14 +287,22 @@ export function AppShell() {
             <button
               type="button"
               className="icon-btn menu-btn"
-              aria-label="打开导航"
+              aria-label={drawerOpen ? "关闭导航" : "打开导航"}
+              aria-expanded={drawerOpen}
+              aria-controls="workspace-nav"
               onClick={() => setDrawerOpen((open) => !open)}
             >
               <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
                 <path d="M2.5 5h13M2.5 9h13M2.5 13h13" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
               </svg>
             </button>
-            <span className="topbar-title">{title}</span>
+            <div className="workspace-crumb">
+              <span>{currentPage?.group ?? "工作台"}</span>
+              {currentPage && <>
+                <WorkspaceIcon name="chevron" size={13} />
+                <strong>{currentPage.label}</strong>
+              </>}
+            </div>
           </div>
           <div className="topbar-right">
             <button
@@ -334,11 +311,9 @@ export function AppShell() {
               aria-label="快速跳转（Ctrl+K）"
               onClick={() => setPaletteOpen(true)}
             >
-              <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-                <circle cx="6" cy="6" r="4.2" stroke="currentColor" strokeWidth="1.4" />
-                <path d="M9.4 9.4L12 12" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-              </svg>
-              跳转页面　Ctrl+K
+              <WorkspaceIcon name="search" size={16} />
+              <span>搜索页面</span>
+              <kbd>Ctrl K</kbd>
             </button>
             <span className={`live-dot ${live}`} role="status" title={LIVE_TITLE[live] ?? ""}>
               <span className="live-dot-glyph" aria-hidden="true" />
@@ -365,22 +340,27 @@ export function AppShell() {
                 />
               </svg>
             </button>
-            <span className="avatar" aria-label="本地用户">
-              我
-            </span>
           </div>
         </header>
-        <main className="content" id="main">
+        <main className="content" id="main" ref={contentRef} tabIndex={-1} data-page={pageKey}>
           {/* 019：横幅在壳层统一注入，所有页面（含 404 与未来新页）自动常驻；
               页面里保留的旧 <FreshnessBanner /> 调用会退化为 no-op，不会重复渲染。 */}
           <FreshnessProvider>
             {/* 路由级懒加载的边界放在内容区：挂起时导航、顶栏与新鲜度横幅仍在，
                 不会出现整页白屏或用户以为服务挂了。 */}
             <Suspense fallback={<PageFallback />}>
-              <Outlet />
+              <div className="workspace-page" key={location.pathname}>
+                <Outlet />
+              </div>
             </Suspense>
           </FreshnessProvider>
         </main>
+        <nav className="mobile-nav" aria-label="手机快捷导航">
+          <NavLink to="/" end><WorkspaceIcon name="overview" size={20} />总览</NavLink>
+          <NavLink to="/reports"><WorkspaceIcon name="reports" size={20} />日报</NavLink>
+          <NavLink to={accountEntry}><WorkspaceIcon name="account" size={20} />账本</NavLink>
+          <NavLink to="/market"><WorkspaceIcon name="market" size={20} />行情</NavLink>
+        </nav>
       </div>
 
       <Modal
@@ -423,12 +403,13 @@ export function AppShell() {
         )}
       </Modal>
 
-      <Modal open={paletteOpen} title="快速跳转（Ctrl+K）" onClose={() => setPaletteOpen(false)}>
+      <Modal open={paletteOpen} title="搜索页面" onClose={() => setPaletteOpen(false)}>
         <input
           ref={paletteInputRef}
           className="input"
           style={{ width: "100%", marginBottom: 10 }}
-          placeholder="搜索页面（回车跳转）…"
+          aria-label="搜索页面"
+          placeholder="输入名称或路径…"
           value={paletteQuery}
           onChange={(event) => setPaletteQuery(event.target.value)}
           onKeyDown={onPaletteKeyDown}
@@ -444,7 +425,7 @@ export function AppShell() {
                 key={item.to}
                 type="button"
                 onMouseEnter={() => setPaletteActive(idx)}
-                onClick={() => goPalette(item.to)}
+                onClick={() => goPalette(item.entry ?? item.to)}
                 style={{
                   display: "flex",
                   alignItems: "center",
@@ -459,10 +440,10 @@ export function AppShell() {
                   color: "var(--text-primary)",
                 }}
               >
-                <span style={{ color: "var(--text-tertiary)", fontSize: 12, minWidth: 36 }}>{item.group}</span>
+                <WorkspaceIcon name={item.icon} size={16} />
                 <span style={{ flex: 1 }}>{item.label}</span>
                 <span className="mono" style={{ color: "var(--text-tertiary)", fontSize: 12 }}>
-                  {item.to}
+                  {item.group}
                 </span>
               </button>
             ))

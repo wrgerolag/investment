@@ -323,7 +323,8 @@ export interface ScorePoint {
 export interface Plan {
   id: number;
   plan_date: string;
-  kind: "stock" | "fund";
+  kind: "stock" | "fund" | "etf" | "etf_real";
+  ledger_alias?: string;
   code: string;
   name: string;
   asset_type: string;
@@ -631,9 +632,10 @@ export const api = {
   deleteTrade: async (tradeId: number): Promise<DeleteTradeResult> =>
     (await request<DeleteTradeResult>(`/api/trades/${tradeId}`, { method: "DELETE" })).data,
 
-  plans: async (params: { kind?: "stock" | "fund"; days?: number } = {}): Promise<Plan[]> => {
+  plans: async (params: { kind?: Plan["kind"]; days?: number; alias?: string } = {}): Promise<Plan[]> => {
     const search = new URLSearchParams();
     if (params.kind) search.set("kind", params.kind);
+    if (params.alias != null) search.set("alias", params.alias);
     // 后端拒绝 days>365（HTTP 400）；前端主动夹到合法区间，避免误触发
     if (params.days != null) {
       const days = Math.min(Math.max(Math.trunc(params.days), 0), 365);

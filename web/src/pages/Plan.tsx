@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useRef, type CSSProperties } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { api, type Plan } from "../lib/api";
+import { api, request, type Plan } from "../lib/api";
 import type { ActionPlan, Executability, FundProfile } from "../types/evidence";
 import type { TrackingItem } from "../types/pages";
 import { ACTION_TEXT, PLAN_STATUS_TEXT } from "../types/evidence";
@@ -13,6 +13,7 @@ import { Badge, type BadgeTone } from "../components/Badge";
 import { Delta } from "../components/Delta";
 import { Modal } from "../components/Modal";
 import { useToast } from "../components/Toast";
+import { WorkspaceIcon } from "../components/WorkspaceIcon";
 import { ExecutabilityCell, FundProfileBlock } from "../components/evidence/Executability";
 import { fmtDate, fmtDateTime, fmtMoney, fmtNum, priceDigits } from "../lib/format";
 
@@ -128,7 +129,41 @@ export function Plan() {
   const [fillPrice, setFillPrice] = useState("");
   const [fillDate, setFillDate] = useState("");
 
-  const plans = useQuery({ queryKey: ["plans"], queryFn: () => api.plans(), staleTime: 60_000 });
+  const planKind = searchParams.get("kind") === "etf_real" ? "etf_real" : undefined;
+  const planAlias = searchParams.get("alias") ?? undefined;
+  const plans = useQuery({ queryKey: ["plans", planKind, planAlias], queryFn: () => api.plans({ kind: planKind, alias: planAlias }), staleTime: 60_000 });
+  const [execution, setExecution] = useState<Plan | null>(null);
+  const [executionReason, setExecutionReason] = useState("");
+  const paper = useMutation({
+    mutationFn: async (id: number) => (await request<{ status: string; orders: {
+      code: string; shares: number; price: number; status: string;
+    }[]; protection_review?: { code: string; issues: string[]; close_change: number | null }[];
+      protection_close_change?: number | null }>(`/api/plans/${id}/paper-replay`)).data,
+  });
+  const actual = useQuery({
+    queryKey: ["plan-execution", execution?.id],
+    queryFn: async () => (await request<{ state: string; filled_shares: number | null; remaining_shares: number; order_available: boolean; execution_day: string | null; entry_trigger: number | null; entry_limit: number | null; overfilled_shares: number; order_issue?: string | null;
+      broker_review?: { state: string; source?: string; observed_at?: string; available_cash?: number; sellable?: number;
+        required_cash?: number; average_price?: number; price_difference?: number; issues: string[];
+        orders: { order_id: string; plan_id?: number; state: string; shares: number; filled: number; mean_price?: number;
+          reason?: string; submitted_at?: string; triggered_at?: string; finished_at?: string }[] } | null;
+      recommendation?: { target_weight: number; rounded_weight: number; selection?: {
+        as_of?: string; sleeve?: string | null; peers?: { code: string; reason: string }[] } } | null;
+      quote_review?: { state: string; source?: string; quoted_at?: string; iopv_at?: string; spread?: number; premium?: number;
+        halted?: boolean | null; creation_allowed?: boolean | null; redemption_allowed?: boolean | null; issues: string[] } | null }>(
+      `/api/plans/${execution?.id}/execution`)).data,
+    enabled: execution != null,
+    refetchInterval: 30_000,
+  });
+  const changeExecution = useMutation({
+    mutationFn: (event: "cancelled" | "skipped") => request(`/api/plans/${execution?.id}/execution`, {
+      method: "POST", body: JSON.stringify({ event, note: executionReason }),
+    }),
+    onSuccess: () => {
+      void actual.refetch();
+      setExecutionReason("");
+    },
+  });
   const actions = useQuery({
     queryKey: ["action-plans", actionFilter],
     queryFn: () => api.actionPlans({ status: actionFilter }),
@@ -362,7 +397,9 @@ export function Plan() {
       header: "操作",
       width: 110,
       cell: (row) =>
-        row.status === "pending" || row.status === "" ? (
+        row.kind === "etf_real" ? (
+          <button className="btn ghost sm" onClick={() => setExecution(row)}>{row.ledger_alias ? `${row.ledger_alias} · ` : ""}成交与状态</button>
+        ) : row.status === "pending" || row.status === "" ? (
           <button type="button" className="btn ghost sm" onClick={() => openTrack(row)} disabled={track.isPending}>
             标记已执行
           </button>
@@ -630,7 +667,7 @@ export function Plan() {
       <div className="page-head">
         <div>
           <h1 className="page-title">交易计划</h1>
-          <p className="page-desc">条件单与可执行方案 · 程序只给参数，下单由你在券商 / 基金平台完成</p>
+          <p className="page-desc">查看归档条件单、研究方案与持仓跟踪。</p>
         </div>
         <div className="page-actions">
           <div className="tabs" role="tablist" aria-label="计划类型">
@@ -646,6 +683,15 @@ export function Plan() {
           </div>
         </div>
       </div>
+
+      {tab === "plan" && <section className="card plan-daily" aria-labelledby="plan-daily-title">
+        <span className="asset-icon"><WorkspaceIcon name="reports" size={20} /></span>
+        <div><h2 id="plan-daily-title">独立账本的当日票据</h2><p>在对应日报核对执行日、价格和券商快照。</p></div>
+        <div className="page-actions">
+          <Link className="btn secondary" to="/reports?asset=etf">ETF 日报 <WorkspaceIcon name="arrow" size={15} /></Link>
+          <Link className="btn secondary" to="/reports?asset=stock">股票日报 <WorkspaceIcon name="arrow" size={15} /></Link>
+        </div>
+      </section>}
 
       <FreshnessBanner
         freshness={freshness.data}
@@ -695,6 +741,14 @@ export function Plan() {
           <div className="card-head">
             <div>
               <h2 className="card-title">条件单</h2>
+              <label>类型 <select value={planKind ?? ""} onChange={(event) => {
+                const next = new URLSearchParams(searchParams);
+                if (event.target.value) next.set("kind", event.target.value);
+                else next.delete("kind");
+                setSearchParams(next);
+              }}>
+                <option value="">全部</option><option value="etf_real">真实账户 ETF</option>
+              </select></label>
               <div className="card-sub">
                 {plans.data && plans.data.length > 0 ? (
                   <>
@@ -897,6 +951,117 @@ export function Plan() {
         这里会按当前行情持续给出下一步动作（卖出 / 减仓 / 加仓 / 持有），关键价位也会列出来提醒你。
       </div>
 
+      <Modal open={execution != null} title={execution ? `${execution.code} · 计划 #${execution.id}` : ""}
+        onClose={() => { setExecution(null); setExecutionReason(""); changeExecution.reset(); paper.reset(); }}>
+        {actual.isError && <InlineError error={actual.error} />}
+        {actual.data && <>
+          <p>状态 {{ pending: "待执行", partial: "部分成交", filled: "已成交", overfilled: "超计划成交", expired: "已过期",
+            skipped: "已跳过", cancelled: "已取消", rejected: "已拦截", hold: "继续持有" }[actual.data.state] ?? actual.data.state}
+            {" · "}已成交 {actual.data.filled_shares ?? 0} 份 · 剩余 {actual.data.remaining_shares} 份
+            {actual.data.overfilled_shares > 0 && ` · 超计划 ${actual.data.overfilled_shares} 份`}</p>
+          {actual.data.recommendation && <details>
+            <summary>归档推荐依据</summary>
+            <p>目标 {(actual.data.recommendation.target_weight * 100).toFixed(1)}% · 整手后 {(actual.data.recommendation.rounded_weight * 100).toFixed(1)}%</p>
+            {actual.data.recommendation.selection?.as_of && <p>数据日期 {actual.data.recommendation.selection.as_of}</p>}
+            {actual.data.recommendation.selection?.peers?.map((peer) => <p key={peer.code}>{peer.code} · {peer.reason}</p>)}
+          </details>}
+          {actual.data.order_available && execution && (
+            <section className="stack">
+              <h3>限价条件单 · {actual.data.execution_day} 单日有效</h3>
+              <p>{["buy", "add"].includes(execution.action) ? "买入，价格 ≥" : "卖出，价格 ≥"} {fmtNum(actual.data.entry_trigger, 3)}
+                {" · 委托限价 "}{fmtNum(actual.data.entry_limit, 3)}
+                {" · 待处理 "}{actual.data.remaining_shares} 份</p>
+              <p>提交前核对实时价格、佣金、可用资金与已有挂单。</p>
+            </section>
+          )}
+          {actual.data.quote_review && (
+            <section className="stack">
+              <strong>盘中快照 {actual.data.quote_review.source ?? ""}</strong>
+              {actual.data.quote_review.quoted_at && <p>报价时间 {new Date(actual.data.quote_review.quoted_at).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" })}</p>}
+              {actual.data.quote_review.iopv_at && <p>IOPV 时间 {new Date(actual.data.quote_review.iopv_at).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" })}</p>}
+              {actual.data.quote_review.quoted_at && <p>
+                停复牌 {actual.data.quote_review.halted == null ? "待核对" : actual.data.quote_review.halted ? "停牌" : "正常"}
+                {" · 申购 "}{actual.data.quote_review.creation_allowed == null ? "待核对" : actual.data.quote_review.creation_allowed ? "开放" : "限制"}
+                {" · 赎回 "}{actual.data.quote_review.redemption_allowed == null ? "待核对" : actual.data.quote_review.redemption_allowed ? "开放" : "限制"}
+              </p>}
+              {actual.data.quote_review.spread != null && <p>买卖价差 {fmtNum(actual.data.quote_review.spread * 100, 2)}%
+                {actual.data.quote_review.premium != null && ` · 中间价溢价 ${fmtNum(actual.data.quote_review.premium * 100, 2)}%`}</p>}
+              {actual.data.quote_review.issues.map((issue) => <p key={issue}>{issue}</p>)}
+            </section>
+          )}
+          {actual.data.broker_review && <section className="stack">
+            <strong>券商执行核对 {actual.data.broker_review.source ?? ""}</strong>
+            {actual.data.broker_review.observed_at && <p>
+              {new Date(actual.data.broker_review.observed_at).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" })}
+              {actual.data.broker_review.available_cash != null && ` · 可用资金 ${fmtMoney(actual.data.broker_review.available_cash)}`}
+              {actual.data.broker_review.sellable != null && ` · 可卖 ${actual.data.broker_review.sellable} 份`}
+              {actual.data.broker_review.required_cash != null && ` · 剩余买单含费 ${fmtMoney(actual.data.broker_review.required_cash)}`}
+            </p>}
+            {actual.data.broker_review.issues.map((issue) => <p key={issue}>{issue}</p>)}
+            {actual.data.broker_review.average_price != null && <p>
+              券商成交均价 {fmtNum(actual.data.broker_review.average_price, 3)} · 相对限价差 {fmtNum(actual.data.broker_review.price_difference, 3)} 元
+            </p>}
+            {actual.data.broker_review.orders.map((order) => <div key={order.order_id}>
+              {order.order_id} · {({ submitted: "已提交", triggered: "已触发", partial: "部分成交", filled: "已成交",
+                cancelled: "已撤单", rejected: "券商拒绝", expired: "已到期", not_triggered: "未触发" })[order.state] ?? order.state}
+              {order.plan_id === execution?.id ? " · 本计划" : " · 其他委托"}
+              {" · "}{order.filled}/{order.shares} 份{order.reason && ` · ${order.reason}`}
+              {[["提交", order.submitted_at], ["触发", order.triggered_at], ["结束", order.finished_at]].map(([label, value]) =>
+                value && <div key={label}>{label} {new Date(value).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" })}</div>)}
+            </div>)}
+            {execution?.ledger_alias && <Link to={`/account?alias=${encodeURIComponent(execution.ledger_alias)}#broker-review`}>更新券商快照</Link>}
+          </section>}
+          {["expired", "filled", "overfilled", "cancelled", "skipped"].includes(actual.data.state) &&
+            actual.data.execution_day && execution &&
+            <button type="button" className="btn secondary" disabled={paper.isPending}
+              onClick={() => paper.mutate(execution.id)}>查看归档批次纸面回放</button>}
+          {paper.isError && <InlineError error={paper.error} />}
+          {paper.data && (
+            <div className="stack">
+              <strong>{{
+                awaiting_close: "等待该日收盘行情", no_orders: "归档没有委托",
+                corporate_action_review: "该日公司行动待核对", conservative_daily_replay: "单日保守回放",
+              }[paper.data.status] ?? paper.data.status}</strong>
+              {paper.data.orders.map((row) => <div key={row.code}>
+                {row.code} · {row.shares > 0 ? `${row.shares} 份 / ${fmtNum(row.price, 3)} 元` :
+                  ({ intraday_unknown: "日内顺序未知", not_triggered: "开盘未触发", gap_over_limit: "开盘超限价",
+                    suspended: "无开盘报价", limit_down: "开盘跌停", gap_below_limit: "开盘低于卖出底价",
+                    limit_up: "涨停未买入", below_lot: "不足一手",
+                  }[row.status] ?? row.status)}
+              </div>)}
+              {!!paper.data.protection_review?.length && (
+                <section className="stack">
+                  <strong>参考保护价压力检查</strong>
+                  {paper.data.protection_review.map((row) => <div key={row.code}>
+                    {row.code} · {row.issues.map((status) => ({
+                      missing_session: "日线不完整", limit_down: "开盘跌停", gap_below_stop: "开盘跳过保护价",
+                      sellable_short: "可卖份额不足或待确认", fill_unverified: "保护价成交待核对",
+                    }[status] ?? status)).join(" · ")}
+                  </div>)}
+                  {paper.data.protection_close_change != null && <p>
+                    上述原有持仓若全数继续持有，收盘市值变动 {fmtNum(paper.data.protection_close_change, 2)} 元。
+                  </p>}
+                </section>
+              )}
+            </div>
+          )}
+          {!actual.data.order_available && execution && actual.data.remaining_shares > 0 &&
+            ["pending", "partial", "expired"].includes(actual.data.state) &&
+            <p>{actual.data.order_issue ?? (actual.data.execution_day ? "该条件单的有效交易日已结束。" : "早期归档计划。请从真实账本生成当期条件单。")}</p>}
+          {["pending", "partial", "expired"].includes(actual.data.state) && execution && <>
+            <Link className="btn secondary"
+              to={execution.ledger_alias ? `/account?alias=${encodeURIComponent(execution.ledger_alias)}&plan_id=${execution.id}#ledger-import` : `/positions?trade=1&symbol=${encodeURIComponent(execution.code)}&plan_id=${execution.id}`}>录入成交</Link>
+            {["pending", "partial"].includes(actual.data.state) && <>
+            <label>原因 <input value={executionReason} onChange={(e) => setExecutionReason(e.target.value)} /></label>
+            <button className="btn secondary" disabled={changeExecution.isPending || !executionReason.trim()}
+              onClick={() => changeExecution.mutate("cancelled")}>取消余量</button>
+            <button className="btn secondary" disabled={changeExecution.isPending || !executionReason.trim()}
+              onClick={() => changeExecution.mutate("skipped")}>跳过余量</button>
+            {changeExecution.isError && <InlineError error={changeExecution.error} />}
+            </>}
+          </>}
+        </>}
+      </Modal>
       <Modal open={detail != null} title={detail ? `${detail.code} ${detail.name} · 可执行性` : ""} onClose={() => setDetail(null)}>
         {detail && (
           <div className="stack" style={{ gap: 10 }}>
