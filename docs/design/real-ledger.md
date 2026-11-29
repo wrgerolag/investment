@@ -1,8 +1,27 @@
 # 真实账本：交割单导入与组合归因（设计）
 
-> 状态：**P1-P4 已实施（迁移 042）** · 2026-11-28
+> 状态：**P1-P4 已实施（迁移 042）· 2026-11-28**
+> 后续：**2026-11-29 合并 `7559770` 后，账本落库模型以该版本为准，本文档的历史设计部分不再单独演进。**
 > 关联：`docs/VISION.md` L4（归因）、`docs/REFACTOR-DESIGN.md` W3、`docs/CHARTER.md` §6 缺点 5
 > 结论一句话：**现在卡住的不是交割单，是落库位置**——`portfolio` 只有「现在」，没有任何历史。
+
+---
+
+## 0.0 现状（2026-11-29）：两套账本表并存，以 GitHub 版为准
+
+合并 `7559770` 后，产品里有**两组**真实账本表，各自被不同模块使用：
+
+| 表族 | 迁移 | 使用方 | 用途 |
+| --- | --- | --- | --- |
+| `real_account` / `real_event` / `real_snapshot` / `real_position_snapshot` / `real_day_lock` | 042（本文档设计） | `app/ledger/*` | `afc ledger` 命令、收盘复盘、投资簿、券商对账 |
+| `account_ledger` / `account_day` / `etf_plan_batch` / `plan_execution_event` | 043–053 | `app/analysis/real_account.py`、`app/web/api_account.py`、`scripts/account_backup.py`、`tests/test_real_account.py` | Web「真实账本」页、券商流水与计划执行关联、备份恢复 |
+
+**2026-11-29 决定：以上 GitHub 版本（`account_ledger`/`account_day` 为账户主账）为准，
+不再推进两套账本的合并重构。** 本文档的 P1-P4 保留为历史设计记录，说明当时为什么这样建；
+阅读实现请直接看代码与 `docs/real-use.md`。
+
+⚠️ 对后续开发的约束：**不要新增第三套账本表**。要加字段就加到 043 那一族；
+在 `app/ledger/*` 里改 `real_*` 只影响 CLI 侧，不会同步到 Web 账户页。
 
 ---
 
@@ -303,9 +322,12 @@ ledger 侧再加一道：**窗口 <30 天不给 XIRR**——几天赚 10% 年化
 
 测试：`tests/test_real_ledger.py` 30 条纯函数用例（解析/回放/估值/对账/绩效/归因）。
 
-### 9.5 尚未做（超出本次四期）
+### 9.5 当时列为「尚未做」、已在 043–053 落地的部分
 
-- 前端「真实账本」页（当前只有 CLI）
-- 交割单 per-broker 列名映射（现在要求先转标准模板）
-- 计划关联的偏差汇总（`plan_id` 已入库，但还没有按周汇总计划价 vs 成交价）
-- 备份恢复脚本（`scripts/account_backup`）
+以下四条本节写作时还没有，2026-11-29 合并后由另一套实现补齐
+（注意：它们建在 `account_ledger` 那一族上，不是本文的 `real_*` 表）：
+
+- ~~前端「真实账本」页~~ → `web/src/pages/Account.tsx` + `app/web/api_account.py`
+- ~~计划关联的偏差汇总~~ → `etf_plan_batch` / `plan_execution_event`（046、051）
+- ~~备份恢复脚本~~ → `scripts/account_backup.py`
+- ~~交割单 per-broker 列名映射~~ → 仍未做，仍要求先转标准模板（`event_id,date,kind,...`）
